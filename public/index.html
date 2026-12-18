@@ -780,6 +780,15 @@
       { cmd: "/logout", cat: "Akun", hint: "", desc: "Matikan akun AGY aktif (ke status OFF)", autoRun: true }
     ];
 
+    function syncUrlConvId(id) {
+      try {
+        const u = new URL(location.href);
+        if (id) u.searchParams.set("c", id);
+        else u.searchParams.delete("c");
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+
     async function checkSession() {
       const r = await fetch("/api/session");
       const d = await r.json();
@@ -790,6 +799,10 @@
         document.getElementById("app").classList.remove("hidden");
         await Promise.all([loadOverview(), loadChatSessionsList()]);
         loadAgyModels(false);
+        const urlConv = new URLSearchParams(location.search).get("c");
+        if (urlConv && CHAT_STATE.convId !== urlConv) {
+          await openChatSession(urlConv, { silentMissing: true });
+        }
         if (new URLSearchParams(location.search).get("tab") === "vault") openVaultModal();
       } else {
         document.getElementById("login-screen").classList.remove("hidden");
@@ -1252,21 +1265,158 @@
       }
     }
 
-    async function openChatSession(id) {
-      CHAT_STATE.runGen++;
+    async function pollRunUntilDone(runId, aiMsg, isBtw, expectedMinMsgs, myGen, fromReconnect = false) {
+      const st = document.getElementById("chat-status");
+      let receivedDone = false;
+      aiMsg.statusText = fromReconnect
+        ? "Menyambungkan kembali ke proses AGY..."
+        : "Koneksi SSE terputus, menyinkronkan progress dari server...";
+      st.textContent = "Menyinkronkan...";
+      renderChatMessages();
+
+      let wakePoll = null;
+      const onVis = () => { if (!document.hidden && wakePoll) wakePoll(); };
+      document.addEventListener("visibilitychange", onVis);
+      try {
+        const deadline = Date.now() + 300000;
+        let firstImmediate = fromReconnect;
+        while (Date.now() < deadline && myGen === CHAT_STATE.runGen && !receivedDone) {
+          if (firstImmediate) {
+            firstImmediate = false;
+          } else {
+            await new Promise((resolve) => {
+              const t = setTimeout(resolve, 1600);
+              wakePoll = () => { clearTimeout(t); resolve(); };
+            });
+            wakePoll = null;
+          }
+          if (myGen !== CHAT_STATE.runGen) break;
+          try {
+            if (runId) {
+              const rr = await fetch(`/api/agy/chat/run?id=${encodeURIComponent(runId)}`);
+              if (rr.ok) {
+                const rd = await rr.json();
+                if (rd.ok && rd.run) {
+                  const run = rd.run;
+                  const nextConv = run.conversationId || run.sessionId;
+                  if (nextConv && !isBtw && CHAT_STATE.convId !== nextConv) {
+                    CHAT_STATE.convId = nextConv;
+                    syncUrlConvId(CHAT_STATE.convId);
+                    document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+                  }
+                  if (Array.isArray(run.toolCalls) && run.toolCalls.length) aiMsg.toolCalls = run.toolCalls;
+                  if (run.thinking) aiMsg.thinking = run.thinking;
+                  if (run.text) aiMsg.text = run.text;
+                  if (run.statusText) aiMsg.statusText = run.statusText;
+                  if (!run.running) {
+                    receivedDone = true;
+                    if (run.status === "error") {
+                      aiMsg.text = "Error: " + (run.error || "Proses AGY gagal");
+                      st.textContent = "Error";
+                    } else if (run.status === "aborted") {
+                      aiMsg.text = aiMsg.text ? `${aiMsg.text}\n\n*(Dihentikan)*` : "*(Dihentikan)*";
+                      st.textContent = "Dihentikan";
+                    } else {
+                      if (run.meta) aiMsg.meta = run.meta;
+                      if (run.usage?.thinking_tokens) aiMsg.thinkingTokens = run.usage.thinking_tokens;
+                      st.textContent = "Siap";
+                      loadChatSessionsList();
+                      loadOverview();
+                    }
+                    renderChatMessages();
+                    break;
+                  }
+                  renderChatMessages();
+                  continue;
+                }
+              } else if (rr.status === 404 && !CHAT_STATE.convId) {
+                receivedDone = true;
+                aiMsg.text = "Koneksi terputus karena server AGY Web baru saja restart. Silakan muat ulang halaman dan kirim ulang.";
+                st.textContent = "Server restart";
+                break;
+              }
+            }
+            if (CHAT_STATE.convId) {
+              const sr = await fetch("/api/agy/chat/sessions/get", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: CHAT_STATE.convId })
+              });
+              const sd = await sr.json();
+              if (sd.ok && sd.session && !sd.running && (sd.session.messages || []).length >= expectedMinMsgs) {
+                CHAT_STATE.convId = sd.session.id;
+                syncUrlConvId(CHAT_STATE.convId);
+                CHAT_STATE.messages = sd.session.messages;
+                receivedDone = true;
+                st.textContent = "Siap";
+                loadChatSessionsList();
+                loadOverview();
+                break;
+              }
+            }
+          } catch (e) {}
+        }
+        if (!receivedDone && myGen === CHAT_STATE.runGen) {
+          aiMsg.text = aiMsg.text || "Sinkronisasi habis waktu. Cek sesi tersimpan di sidebar.";
+          st.textContent = "Timeout sinkronisasi";
+        }
+      } finally {
+        document.removeEventListener("visibilitychange", onVis);
+        if (myGen === CHAT_STATE.runGen) {
+          aiMsg.streaming = false;
+          CHAT_STATE.abortCtrl = null;
+          CHAT_STATE.activeRunId = "";
+          setSendButtonState(false);
+          renderChatMessages();
+        }
+      }
+      return receivedDone;
+    }
+
+    async function openChatSession(id, opts = {}) {
+      const myGen = ++CHAT_STATE.runGen;
       if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} CHAT_STATE.abortCtrl = null; setSendButtonState(false); }
+      CHAT_STATE.activeRunId = "";
       const r = await fetch("/api/agy/chat/sessions/get", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id })
       });
       const d = await r.json();
-      if (!d.ok || !d.session) return showToast(d.error || "Gagal membuka sesi", true);
+      if (!d.ok || !d.session) {
+        syncUrlConvId("");
+        if (!opts.silentMissing) showToast(d.error || "Gagal membuka sesi", true);
+        return;
+      }
       CHAT_STATE.showAllMsgs = false;
       CHAT_STATE.convId = d.session.id;
+      syncUrlConvId(CHAT_STATE.convId);
       CHAT_STATE.messages = d.session.messages || [];
       if (d.session.model) {
         setSelectedModel(d.session.model);
       }
       document.getElementById("footer-session-badge").textContent = `${d.session.title.slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
+
+      if (d.running && d.activeRun) {
+        const run = d.activeRun;
+        let aiMsg = [...CHAT_STATE.messages].reverse().find(m => m && m.role === "assistant" && (m.runId === run.id || m.streaming));
+        if (!aiMsg) {
+          aiMsg = { role: "assistant", text: "", toolCalls: [], streaming: true, statusText: run.statusText || "Menjalankan..." };
+          CHAT_STATE.messages.push(aiMsg);
+        }
+        aiMsg.streaming = true;
+        if (Array.isArray(run.toolCalls) && run.toolCalls.length) aiMsg.toolCalls = run.toolCalls;
+        if (run.thinking) aiMsg.thinking = run.thinking;
+        if (run.text) aiMsg.text = run.text;
+        if (run.statusText) aiMsg.statusText = run.statusText;
+        CHAT_STATE.activeRunId = run.id;
+        CHAT_STATE.abortCtrl = new AbortController();
+        setSendButtonState(true);
+        renderChatMessages();
+        renderSessionsSidebar();
+        pollRunUntilDone(run.id, aiMsg, false, CHAT_STATE.messages.length, myGen, true);
+        return;
+      }
+
+      document.getElementById("chat-status").textContent = "Siap";
       renderChatMessages();
       renderSessionsSidebar();
     }
@@ -1301,6 +1451,8 @@
       document.getElementById("chat-status").textContent = "Siap";
       CHAT_STATE.showAllMsgs = false;
       CHAT_STATE.convId = "";
+      CHAT_STATE.activeRunId = "";
+      syncUrlConvId("");
       CHAT_STATE.messages = [];
       CHAT_STATE.pendingFiles = [];
       renderPendingFiles();
@@ -1926,9 +2078,17 @@
               const ev = JSON.parse(line.slice(5).trim());
               if (ev.type === "run_id" && ev.runId) {
                 CHAT_STATE.activeRunId = ev.runId;
+                if (ev.sessionId && !isBtw && CHAT_STATE.convId !== ev.sessionId) {
+                  CHAT_STATE.convId = ev.sessionId;
+                  syncUrlConvId(CHAT_STATE.convId);
+                  document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+                  loadChatSessionsList();
+                }
               } else if (ev.type === "conv_id" && ev.conversationId && !isBtw) {
                 CHAT_STATE.convId = ev.conversationId;
+                syncUrlConvId(CHAT_STATE.convId);
                 document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+                loadChatSessionsList();
               } else if (ev.type === "status") {
                 aiMsg.statusText = ev.text;
                 st.textContent = ev.text;
@@ -1962,6 +2122,7 @@
                 aiMsg.streaming = false;
                 if (ev.conversationId) {
                   CHAT_STATE.convId = ev.conversationId;
+                  if (!isBtw) syncUrlConvId(CHAT_STATE.convId);
                   document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
                 }
                 st.textContent = "Siap";
@@ -1983,96 +2144,14 @@
       } finally {
         if (myGen === CHAT_STATE.runGen) {
           if (!receivedDone && (CHAT_STATE.activeRunId || CHAT_STATE.convId)) {
-            aiMsg.statusText = "Koneksi SSE terputus, menyinkronkan progress dari server...";
-            st.textContent = "Menyinkronkan...";
+            await pollRunUntilDone(CHAT_STATE.activeRunId, aiMsg, isBtw, expectedMinMsgs, myGen, false);
+          } else {
+            aiMsg.streaming = false;
+            CHAT_STATE.abortCtrl = null;
+            CHAT_STATE.activeRunId = "";
+            setSendButtonState(false);
             renderChatMessages();
-
-            let wakePoll = null;
-            const onVis = () => { if (!document.hidden && wakePoll) wakePoll(); };
-            document.addEventListener("visibilitychange", onVis);
-            try {
-              const deadline = Date.now() + 300000;
-              while (Date.now() < deadline && myGen === CHAT_STATE.runGen && !receivedDone) {
-                await new Promise((resolve) => {
-                  const t = setTimeout(resolve, 1800);
-                  wakePoll = () => { clearTimeout(t); resolve(); };
-                });
-                wakePoll = null;
-                if (myGen !== CHAT_STATE.runGen) break;
-                try {
-                  if (CHAT_STATE.activeRunId) {
-                    const rr = await fetch(`/api/agy/chat/run?id=${encodeURIComponent(CHAT_STATE.activeRunId)}`);
-                    if (rr.ok) {
-                      const rd = await rr.json();
-                      if (rd.ok && rd.run) {
-                        const run = rd.run;
-                        if (run.conversationId && !isBtw && !CHAT_STATE.convId) {
-                          CHAT_STATE.convId = run.conversationId;
-                          document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
-                        }
-                        if (Array.isArray(run.toolCalls) && run.toolCalls.length) aiMsg.toolCalls = run.toolCalls;
-                        if (run.thinking) aiMsg.thinking = run.thinking;
-                        if (run.text) aiMsg.text = run.text;
-                        if (run.statusText) aiMsg.statusText = run.statusText;
-                        if (!run.running) {
-                          receivedDone = true;
-                          if (run.status === "error") {
-                            aiMsg.text = "Error: " + (run.error || "Proses AGY gagal");
-                            st.textContent = "Error";
-                          } else if (run.status === "aborted") {
-                            aiMsg.text = aiMsg.text ? `${aiMsg.text}\n\n*(Dihentikan)*` : "*(Dihentikan)*";
-                            st.textContent = "Dihentikan";
-                          } else {
-                            if (run.meta) aiMsg.meta = run.meta;
-                            if (run.usage?.thinking_tokens) aiMsg.thinkingTokens = run.usage.thinking_tokens;
-                            st.textContent = "Siap";
-                            loadChatSessionsList();
-                            loadOverview();
-                          }
-                          renderChatMessages();
-                          break;
-                        }
-                        renderChatMessages();
-                        continue;
-                      }
-                    } else if (rr.status === 404 && !CHAT_STATE.convId) {
-                      receivedDone = true;
-                      aiMsg.text = "Koneksi terputus karena server AGY Web baru saja restart. Silakan muat ulang halaman dan kirim ulang.";
-                      st.textContent = "Server restart";
-                      break;
-                    }
-                  }
-                  if (CHAT_STATE.convId) {
-                    const sr = await fetch("/api/agy/chat/sessions/get", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ id: CHAT_STATE.convId })
-                    });
-                    const sd = await sr.json();
-                    if (sd.ok && sd.session && !sd.running && (sd.session.messages || []).length >= expectedMinMsgs) {
-                      CHAT_STATE.messages = sd.session.messages;
-                      receivedDone = true;
-                      st.textContent = "Siap";
-                      loadChatSessionsList();
-                      loadOverview();
-                      break;
-                    }
-                  }
-                } catch (e) {}
-              }
-              if (!receivedDone && myGen === CHAT_STATE.runGen) {
-                aiMsg.text = aiMsg.text || "Sinkronisasi habis waktu. Cek sesi tersimpan di sidebar.";
-                st.textContent = "Timeout sinkronisasi";
-              }
-            } finally {
-              document.removeEventListener("visibilitychange", onVis);
-            }
           }
-          aiMsg.streaming = false;
-          CHAT_STATE.abortCtrl = null;
-          CHAT_STATE.activeRunId = "";
-          setSendButtonState(false);
-          renderChatMessages();
         }
       }
     }

@@ -68,12 +68,14 @@ function startServer(cfg) {
   const authSessions = new Set();
   const activeStreams = new Map();
   const runRegistry = new Map();
+  const idAliases = new Map();
   const pruneRuns = () => {
     if (runRegistry.size <= 80) return;
     const cutoff = Date.now() - 30 * 60 * 1000;
     for (const [k, v] of runRegistry) {
       if (!v.running && v.updatedAt < cutoff) runRegistry.delete(k);
     }
+    if (idAliases.size > 120) idAliases.clear();
   };
   let cachedAgyVersion = "";
   const agyVersionPromise = agy.getAgyVersion(cfg).then(v => { cachedAgyVersion = v; return v; }).catch(() => "unknown");
@@ -265,11 +267,26 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/agy/chat/sessions/get" && req.method === "POST") {
       const { id } = await readJsonBody(req);
+      const resolvedId = idAliases.get(id) || id;
       const db = agy.loadChatSessions(cfg);
-      const sess = db.sessions.find(x => x.id === id);
+      const sess = db.sessions.find(x => x.id === resolvedId) || db.sessions.find(x => x.id === id);
       if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
-      const running = activeStreams.has(id) || Array.from(runRegistry.values()).some(r => r.running && r.conversationId === id);
-      return sendJson(res, 200, { ok: true, session: sess, running });
+      const activeRun = Array.from(runRegistry.values()).find(r =>
+        r.running && (r.id === sess.activeRunId || r.conversationId === sess.id || r.sessionId === sess.id)
+      ) || null;
+      if (!activeRun && (sess.activeRunId || (sess.messages || []).some(m => m && m.streaming))) {
+        delete sess.activeRunId;
+        for (const m of (sess.messages || [])) {
+          if (m && m.streaming) {
+            delete m.streaming;
+            delete m.statusText;
+            delete m.runId;
+            if (!m.text) m.text = "*(Terhenti karena koneksi/restart server)*";
+          }
+        }
+        agy.saveChatSessions(cfg, db);
+      }
+      return sendJson(res, 200, { ok: true, session: sess, running: Boolean(activeRun), activeRun });
     }
 
     if (url.pathname === "/api/agy/chat/run" && req.method === "GET") {
@@ -549,8 +566,42 @@ function startServer(cfg) {
       child._streamKey = streamKey;
       activeStreams.set(streamKey, child);
 
+      const uiUserText = baseText + (attList.length ? "\n" + attList.map(a => `📎 ${a.name}`).join("  ") : "");
+      let currentSessId = isBtw ? "" : (rawConvId || `draft-${runId}`);
+      if (!isBtw && currentSessId) {
+        const dbInit = agy.loadChatSessions(cfg);
+        let sess = dbInit.sessions.find(x => x.id === currentSessId);
+        const nowInit = new Date().toISOString();
+        if (!sess) {
+          sess = {
+            id: currentSessId,
+            title: baseText.slice(0, 48) || "Sesi Chat",
+            model: chosenModel,
+            createdAt: nowInit,
+            updatedAt: nowInit,
+            usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },
+            messages: []
+          };
+          dbInit.sessions.push(sess);
+        }
+        sess.model = chosenModel;
+        sess.updatedAt = nowInit;
+        sess.activeRunId = runId;
+        sess.messages.push({ role: "user", text: uiUserText });
+        sess.messages.push({
+          role: "assistant",
+          text: "",
+          toolCalls: [],
+          streaming: true,
+          statusText: `Memulai ${chosenModel}...`,
+          runId
+        });
+        agy.saveChatSessions(cfg, dbInit);
+      }
+
       const runRecord = {
         id: runId,
+        sessionId: currentSessId,
         conversationId: rawConvId || cliConvId || "",
         running: true,
         status: "running",
@@ -582,7 +633,7 @@ function startServer(cfg) {
         try { if (!clientDisconnected && !res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
       }, 8000);
 
-      emit({ type: "run_id", runId });
+      emit({ type: "run_id", runId, sessionId: currentSessId });
       emit({ type: "status", text: `Memulai ${chosenModel}...` });
 
       let lineBuf = "";
@@ -593,6 +644,75 @@ function startServer(cfg) {
       const toolCalls = [];
       const activeTools = new Map();
 
+      const syncConvIdInDb = (nextConvId) => {
+        if (isBtw || !nextConvId) return;
+        const canMigrate = currentSessId.startsWith("draft-") || isSyntheticId;
+        if (!canMigrate || currentSessId === nextConvId) return;
+        const dbMig = agy.loadChatSessions(cfg);
+        const sess = dbMig.sessions.find(x => x.id === currentSessId);
+        if (sess && !dbMig.sessions.some(x => x.id === nextConvId && x !== sess)) {
+          idAliases.set(currentSessId, nextConvId);
+          sess.id = nextConvId;
+          delete sess.needsReseed;
+          agy.saveChatSessions(cfg, dbMig);
+          currentSessId = nextConvId;
+          runRecord.sessionId = nextConvId;
+        }
+      };
+
+      const finalizeTurnInDb = ({ text, tools = [], meta = "", usage = null, finalConvId = "" }) => {
+        if (isBtw) return;
+        const lookupId = finalConvId || currentSessId;
+        if (!lookupId) return;
+        const dbFin = agy.loadChatSessions(cfg);
+        let sess = dbFin.sessions.find(x => x.id === currentSessId)
+          || dbFin.sessions.find(x => x.id === lookupId)
+          || dbFin.sessions.find(x => x.activeRunId === runId);
+        const nowFin = new Date().toISOString();
+        if (!sess) {
+          sess = {
+            id: lookupId,
+            title: baseText.slice(0, 48) || "Sesi Chat",
+            model: chosenModel,
+            createdAt: nowFin,
+            updatedAt: nowFin,
+            usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },
+            messages: [{ role: "user", text: uiUserText }]
+          };
+          dbFin.sessions.push(sess);
+        }
+        if (finalConvId && (sess.id.startsWith("draft-") || isSyntheticId) && !dbFin.sessions.some(x => x.id === finalConvId && x !== sess)) {
+          idAliases.set(sess.id, finalConvId);
+          sess.id = finalConvId;
+          delete sess.needsReseed;
+        }
+        if (sess.activeRunId === runId) delete sess.activeRunId;
+        sess.model = chosenModel;
+        sess.updatedAt = nowFin;
+        if (usage) {
+          sess.usageTotals = sess.usageTotals || { input: 0, output: 0, thinking: 0, cache: 0, total: 0 };
+          sess.usageTotals.input += usage.input_tokens || 0;
+          sess.usageTotals.output += usage.output_tokens || 0;
+          sess.usageTotals.thinking += usage.thinking_tokens || 0;
+          sess.usageTotals.cache += usage.cache_read_tokens || 0;
+          sess.usageTotals.total += usage.total_tokens || 0;
+        }
+        const phIdx = (sess.messages || []).findIndex(m => m && m.runId === runId);
+        const finalMsg = {
+          role: "assistant",
+          text,
+          toolCalls: tools,
+          ...(meta ? { meta } : {}),
+          ...(usage?.thinking_tokens ? { thinkingTokens: usage.thinking_tokens } : {})
+        };
+        if (phIdx >= 0) {
+          sess.messages[phIdx] = finalMsg;
+        } else {
+          sess.messages.push(finalMsg);
+        }
+        agy.saveChatSessions(cfg, dbFin);
+      };
+
       const handleNdjsonLine = (rawLine) => {
         const line = String(rawLine || "").trim();
         if (!line) return;
@@ -601,6 +721,7 @@ function startServer(cfg) {
           if (ev.conversation_id && ev.conversation_id !== detectedConvId) {
             detectedConvId = ev.conversation_id;
             runRecord.conversationId = detectedConvId;
+            syncConvIdInDb(detectedConvId);
             emit({ type: "conv_id", conversationId: detectedConvId });
           }
           if (ev.event === "step_update" && ev.step_update) {
@@ -608,6 +729,7 @@ function startServer(cfg) {
             if (su.conversation_id && su.conversation_id !== detectedConvId) {
               detectedConvId = su.conversation_id;
               runRecord.conversationId = detectedConvId;
+              syncConvIdInDb(detectedConvId);
               emit({ type: "conv_id", conversationId: detectedConvId });
             }
             if (su.step_type === "tool") {
@@ -684,6 +806,11 @@ function startServer(cfg) {
           runRecord.status = "aborted";
           runRecord.error = "Dihentikan oleh user";
           runRecord.updatedAt = Date.now();
+          finalizeTurnInDb({
+            text: streamText ? `${streamText}\n\n*(Dihentikan oleh user)*` : "*(Dihentikan oleh user)*",
+            tools: toolCalls,
+            finalConvId: detectedConvId || currentSessId
+          });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
         }
@@ -694,6 +821,11 @@ function startServer(cfg) {
           runRecord.status = "error";
           runRecord.error = errMsg;
           runRecord.updatedAt = Date.now();
+          finalizeTurnInDb({
+            text: `Error: ${errMsg}`,
+            tools: toolCalls,
+            finalConvId: detectedConvId || currentSessId
+          });
           emit({ type: "error", error: errMsg });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
@@ -711,6 +843,11 @@ function startServer(cfg) {
           runRecord.status = "error";
           runRecord.error = errMsg;
           runRecord.updatedAt = Date.now();
+          finalizeTurnInDb({
+            text: `Error: ${errMsg}`,
+            tools: toolCalls,
+            finalConvId: detectedConvId || currentSessId
+          });
           emit({ type: "error", error: errMsg });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
@@ -725,45 +862,20 @@ function startServer(cfg) {
         const tokTxt = usage ? ` · ${Number(usage.total_tokens || 0).toLocaleString("id-ID")} tok${thinkTxt}` : "";
         const meta = `${chosenModel}${chosenAgentMode ? " · " + chosenAgentMode : ""} · ${Number(dur || 0).toFixed(1)}s${tokTxt}`;
 
-        if (!isBtw && finalConvId && replyText) {
-          const db = agy.loadChatSessions(cfg);
-          let sess = db.sessions.find(x => x.id === rawConvId) || db.sessions.find(x => x.id === finalConvId);
-          const now = new Date().toISOString();
-          if (!sess) {
-            sess = {
-              id: finalConvId,
-              title: baseText.slice(0, 48) || "Sesi Chat",
-              model: chosenModel,
-              createdAt: now,
-              updatedAt: now,
-              usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },
-              messages: []
-            };
-            db.sessions.push(sess);
-          }
-          if (realConvId && isSyntheticId) {
-            sess.id = realConvId;
-            delete sess.needsReseed;
-          }
-          sess.model = chosenModel;
-          sess.updatedAt = now;
-          if (usage) {
-            sess.usageTotals = sess.usageTotals || { input: 0, output: 0, thinking: 0, cache: 0, total: 0 };
-            sess.usageTotals.input += usage.input_tokens || 0;
-            sess.usageTotals.output += usage.output_tokens || 0;
-            sess.usageTotals.thinking += usage.thinking_tokens || 0;
-            sess.usageTotals.cache += usage.cache_read_tokens || 0;
-            sess.usageTotals.total += usage.total_tokens || 0;
-          }
-          const uiUserText = baseText + (attList.length ? "\n" + attList.map(a => `📎 ${a.name}`).join("  ") : "");
-          sess.messages.push({ role: "user", text: uiUserText });
-          sess.messages.push({ role: "assistant", text: replyText, toolCalls, meta, thinkingTokens: usage?.thinking_tokens || 0 });
-          agy.saveChatSessions(cfg, db);
+        if (!isBtw && (finalConvId || currentSessId)) {
+          finalizeTurnInDb({
+            text: replyText,
+            tools: toolCalls,
+            meta,
+            usage,
+            finalConvId: finalConvId || currentSessId
+          });
         }
 
-        const outConvId = isBtw ? rawConvId : (realConvId || finalConvId);
+        const outConvId = isBtw ? rawConvId : (realConvId || finalConvId || currentSessId);
         runRecord.running = false;
         runRecord.status = "done";
+        runRecord.sessionId = outConvId || "";
         runRecord.conversationId = outConvId || "";
         runRecord.text = replyText;
         runRecord.meta = meta;
