@@ -686,6 +686,29 @@ function startServer(cfg) {
         "--output-format", "stream-json",
         "--model", chosenModel,
         "--mode", chosenAgentMode,
+        ...(() => {
+          if (chosenAgentMode === "plan") {
+            const p = path.join(cfg.dataDir, "mode-plan-settings.json");
+            fs.writeFileSync(p, JSON.stringify({
+              permissions: {
+                allow: ["read_file", "view_file", "grep_search", "find_by_name", "list_dir", "search_web", "read_url_content", "list_resources", "read_resource"],
+                deny: ["write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content", "sed_file", "run_command", "notebook_edit", "notebook_execution"]
+              }
+            }));
+            return ["--settings", p];
+          }
+          if (chosenAgentMode === "accept-edits") {
+            const p = path.join(cfg.dataDir, "mode-edits-settings.json");
+            fs.writeFileSync(p, JSON.stringify({
+              permissions: {
+                allow: ["read_file", "view_file", "grep_search", "find_by_name", "list_dir", "search_web", "read_url_content", "write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content", "sed_file"],
+                deny: ["run_command", "notebook_execution"]
+              }
+            }));
+            return ["--settings", p];
+          }
+          return [];
+        })(),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
         "-p", cliConvId ? `${fullPrompt}${planHint}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${planHint}${reasoningHint}`
