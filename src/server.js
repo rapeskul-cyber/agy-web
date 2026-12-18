@@ -604,7 +604,7 @@ function startServer(cfg) {
 
       const baseText = String(message || "").trim() || "Tolong periksa file yang saya kirim.";
       const attText = attList.length > 0
-        ? "\n\n[Lampiran File dari User:\n" + attList.map(a => `- ${a.name} (${a.size || 0} bytes): ${a.path}`).join("\n") + "\nGunakan view_file / run_command / tool yang sesuai untuk membaca atau memproses file di atas.]"
+        ? "\n\n[Lampiran File dari User:\n" + attList.map(a => `- ${a.name} (${a.size || 0} bytes): ${a.path}`).join("\n") + "\nGunakan read_file / run_command / tool yang sesuai untuk membaca atau memproses file di atas.]"
         : "";
       const fullPrompt = baseText + attText;
       const chosenModel = /^[a-zA-Z0-9._-]+$/.test(String(model || "")) ? String(model) : "gemini-4-hydrogen-medium";

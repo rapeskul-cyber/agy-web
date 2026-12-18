@@ -338,20 +338,23 @@
           <div id="chat-files" class="hidden flex items-center gap-2 flex-wrap px-1"></div>
 
           <!-- Gemini/ChatGPT Pill Composer Box -->
-          <div class="rounded-[26px] p-2.5 sm:p-3 transition-colors shadow-lg"
-            style="background:var(--md-surf);border:1px solid var(--md-outline)">
-            <input type="file" id="chat-fileinput" multiple class="hidden" onchange="onChatFilesPicked(this)" />
+          <div id="chat-composer" class="rounded-[26px] p-2.5 sm:p-3 transition-colors shadow-lg"
+            style="background:var(--md-surf);border:1px solid var(--md-outline)"
+            ondragover="event.preventDefault();this.style.borderColor='var(--md-primary)'"
+            ondragleave="this.style.borderColor='var(--md-outline)'"
+            ondrop="onChatDrop(event, this)">
+            <input type="file" id="chat-fileinput" multiple accept="*/*" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="onChatFilesPicked(this)" />
             <textarea id="chat-input" rows="1" placeholder="Tanya AGY atau ketik / untuk command..."
-              oninput="onChatInput(this)" onkeydown="onChatKeyDown(event)"
+              oninput="onChatInput(this)" onkeydown="onChatKeyDown(event)" onpaste="onChatPaste(event)"
               class="w-full bg-transparent px-2 pt-0.5 pb-2 text-[14.5px] sm:text-sm focus:outline-none resize-none max-h-40 leading-relaxed"
               style="color:var(--md-text)"></textarea>
 
             <div class="flex items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-1 flex-wrap">
-                <button type="button" onclick="document.getElementById('chat-fileinput').click()"
-                  class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition" style="color:var(--md-subtext)" title="Lampirkan file (max 25 MB)">
+                <label for="chat-fileinput" role="button" tabindex="0"
+                  class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition cursor-pointer" style="color:var(--md-subtext)" title="Lampirkan semua format file (max 25 MB)">
                   <i data-lucide="paperclip" class="w-4 h-4"></i>
-                </button>
+                </label>
                 <button type="button" onclick="toggleSlashMenu()"
                   class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition mono font-bold text-sm" style="color:var(--md-primary)" title="Menu Slash Command (/)">/</button>
 
@@ -2130,13 +2133,42 @@
       scrollWrap.scrollTop = scrollWrap.scrollHeight;
     }
 
-    function onChatFilesPicked(inputEl) {
-      for (const f of inputEl.files || []) {
-        if (f.size > 25 * 1024 * 1024) { showToast(`${f.name} melebihi 25 MB`, true); continue; }
+    function addPendingFiles(fileList) {
+      let added = 0;
+      for (const f of fileList || []) {
+        if (!f) continue;
+        if (f.size > 25 * 1024 * 1024) { showToast(`${f.name || "File"} melebihi 25 MB`, true); continue; }
         CHAT_STATE.pendingFiles.push(f);
+        added++;
       }
+      if (added > 0) renderPendingFiles();
+    }
+
+    function onChatFilesPicked(inputEl) {
+      const picked = Array.from(inputEl.files || []);
       inputEl.value = "";
-      renderPendingFiles();
+      addPendingFiles(picked);
+    }
+
+    function onChatDrop(e, boxEl) {
+      e.preventDefault();
+      if (boxEl) boxEl.style.borderColor = "var(--md-outline)";
+      if (e.dataTransfer?.files?.length) addPendingFiles(Array.from(e.dataTransfer.files));
+    }
+
+    function onChatPaste(e) {
+      const items = e.clipboardData?.items || [];
+      const files = [];
+      for (const it of items) {
+        if (it.kind === "file") {
+          const f = it.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        addPendingFiles(files);
+      }
     }
 
     function removePendingFile(idx) {
@@ -2357,19 +2389,37 @@
       renderPendingFiles();
 
       const uploaded = [];
+      const failedFiles = [];
       if (filesToUpload.length > 0) {
         st.textContent = `Mengunggah ${filesToUpload.length} file...`;
         for (const f of filesToUpload) {
           try {
-            const up = await fetch(`/api/agy/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
-            const ud = await up.json();
-            if (ud.ok) uploaded.push(ud);
-            else showToast(ud.error || `Gagal unggah ${f.name}`, true);
+            const ab = await f.arrayBuffer();
+            const up = await fetch(`/api/agy/upload?name=${encodeURIComponent(f.name || "file.bin")}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: ab
+            });
+            const ud = await up.json().catch(() => ({}));
+            if (up.ok && ud.ok) uploaded.push(ud);
+            else {
+              failedFiles.push(f);
+              const errMsg = ud.error || `Gagal unggah ${f.name} (HTTP ${up.status})`;
+              showToast(errMsg, true);
+              st.textContent = errMsg;
+            }
           } catch (e) {
-            showToast(`Gagal unggah ${f.name}`, true);
+            failedFiles.push(f);
+            const errMsg = `Gagal unggah ${f.name}: ${e.message || "network error"}`;
+            showToast(errMsg, true);
+            st.textContent = errMsg;
           }
         }
-        if (!msg && uploaded.length === 0) { st.textContent = "Siap"; return; }
+        if (failedFiles.length > 0) {
+          CHAT_STATE.pendingFiles = [...failedFiles, ...CHAT_STATE.pendingFiles];
+          renderPendingFiles();
+        }
+        if (!msg && uploaded.length === 0) return;
       }
 
       const uiText = (msg || "Tolong periksa file berikut:") + (uploaded.length ? "\n" + uploaded.map(u => `📎 ${u.name}`).join("  ") : "");
