@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const zlib = require("zlib");
 const { spawn } = require("child_process");
 
 const agy = require("./agy");
@@ -664,7 +665,7 @@ function startServer(cfg) {
         ? `[Konteks Riwayat Sebelumnya (Lanjutkan percakapan ini secara konsisten):\n${activeSess.seedSummary || ""}]\n\n`
         : "";
 
-      const chosenAgentMode = agentMode === "plan" ? "plan" : "";
+      const chosenAgentMode = agentMode === "plan" ? "plan" : (agentMode === "accept-edits" ? "accept-edits" : "auto");
       const validDirs = Array.isArray(addDirs)
         ? addDirs.filter(d => typeof d === "string" && path.isAbsolute(d) && !d.includes("..")).slice(0, 5)
         : [];
@@ -673,18 +674,21 @@ function startServer(cfg) {
 
       const webSysHint = "[Konteks Web UI: User membaca balasanmu di AGY Web UI yang SUDAH mendukung preview langsung gambar (.png/.jpg/.webp/.gif/.svg), video (.mp4/.webm/.mov), audio (.mp3/.wav/.ogg/.m4a), dan HTML/SVG. JANGAN bilang tidak bisa mengirim/memutar media di terminal. Jika ada file media lokal atau hasil unduhan, tampilkan dengan format markdown ![nama](file:///path/lengkap) untuk gambar atau [nama](file:///path/lengkap) untuk video/audio agar langsung ter-render/terputar di web.]";
       const brainBlock = !cliConvId ? brain.buildBrainPromptBlock(cfg) : "";
+      const planHint = chosenAgentMode === "plan"
+        ? "\n\n[MODE PLAN AKTIF: DILARANG membuat, mengedit, menghapus file, atau menjalankan perintah yang mengubah sistem. Gunakan tool read-only saja untuk riset, lalu sajikan rencana langkah demi langkah dan tunggu persetujuan user sebelum mengeksekusi apa pun.]"
+        : "";
       const reasoningHint = showReasoning
         ? "\n\n[Instruksi Show Reasoning: Sebelum menulis jawaban akhir, jabarkan langkah penalaran / analisis singkatmu secara terstruktur di dalam tag <reasoning>...</reasoning>, lalu tulis jawaban akhirmu setelah tag </reasoning>.]"
         : "";
 
       const agyArgs = [
-        "--dangerously-skip-permissions",
+        ...(chosenAgentMode === "auto" ? ["--dangerously-skip-permissions"] : []),
         "--output-format", "stream-json",
         "--model", chosenModel,
-        ...(chosenAgentMode ? ["--mode", chosenAgentMode] : []),
+        "--mode", chosenAgentMode,
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${reasoningHint}`
+        "-p", cliConvId ? `${fullPrompt}${planHint}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${planHint}${reasoningHint}`
       ];
 
       const child = spawn(cfg.agyBin, agyArgs, {
@@ -1035,8 +1039,28 @@ function startServer(cfg) {
     }
 
     const htmlPath = path.join(cfg.projectRoot, "public", "index.html");
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate" });
-    return fs.createReadStream(htmlPath).pipe(res);
+    const stHtml = fs.statSync(htmlPath);
+    if (!startServer._htmlCache || startServer._htmlCache.path !== htmlPath || startServer._htmlCache.mtimeMs !== stHtml.mtimeMs) {
+      const rawBuf = fs.readFileSync(htmlPath);
+      startServer._htmlCache = { path: htmlPath, mtimeMs: stHtml.mtimeMs, raw: rawBuf, gz: zlib.gzipSync(rawBuf) };
+    }
+    const acceptEnc = String(req.headers["accept-encoding"] || "");
+    if (/\bgzip\b/i.test(acceptEnc)) {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Encoding": "gzip",
+        "Vary": "Accept-Encoding",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Content-Length": startServer._htmlCache.gz.length
+      });
+      return res.end(startServer._htmlCache.gz);
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      "Content-Length": startServer._htmlCache.raw.length
+    });
+    return res.end(startServer._htmlCache.raw);
   });
 
   server.requestTimeout = 0;

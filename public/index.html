@@ -4,9 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>AGY Web · Antigravity Assistant</title>
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script defer src="https://unpkg.com/lucide@latest" onload="window.lucide&&window.lucide.createIcons()"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <script>window.lucide = window.lucide || { createIcons: function(){} };</script>
   <style>
     :root {
       /* Default: Gemini / ChatGPT Crisp Charcoal */
@@ -1331,8 +1334,9 @@
       { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)", desc: "Penalaran maksimal" }
     ];
     const MODE_OPTIONS = [
-      { id: "", label: "Mode: Eksekusi", desc: "Langsung kerjakan tugas dan tool calling" },
-      { id: "plan", label: "Mode: Plan", desc: "Riset & susun rencana dulu (--mode plan)" }
+      { id: "", label: "Mode: Eksekusi", desc: "Auto-approve penuh (--mode auto)" },
+      { id: "accept-edits", label: "Mode: Edit File", desc: "Izinkan edit file (--mode accept-edits)" },
+      { id: "plan", label: "Mode: Plan", desc: "Riset & susun rencana saja, tanpa eksekusi (--mode plan)" }
     ];
     let SELECTED_MODEL = "gemini-4-hydrogen-medium";
 
@@ -1346,14 +1350,14 @@
     }
 
     function setAgentMode(val) {
-      CHAT_STATE.agentMode = val === "plan" ? "plan" : "";
+      CHAT_STATE.agentMode = (val === "plan" || val === "accept-edits") ? val : "";
       const found = MODE_OPTIONS.find(m => m.id === CHAT_STATE.agentMode) || MODE_OPTIONS[0];
       const lbl = document.getElementById("chat-mode-label");
       if (lbl) lbl.textContent = found.label;
       const btn = document.getElementById("btn-mode-picker");
       if (btn) {
-        btn.style.background = CHAT_STATE.agentMode === "plan" ? "var(--md-pri-cont)" : "var(--md-surf-high)";
-        btn.style.color = CHAT_STATE.agentMode === "plan" ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+        btn.style.background = CHAT_STATE.agentMode ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        btn.style.color = CHAT_STATE.agentMode ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
       }
       showToast(found.label);
     }
