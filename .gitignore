@@ -1,0 +1,17 @@
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Runtime state, OAuth tokens, sessions & uploaded files (NEVER COMMIT)
+data/
+uploads/
+*.token
+agy_vault.json
+agy_chat_sessions.json
+antigravity-oauth-token*
+
+# Logs & OS files
+*.log
+.DS_Store
+node_modules/

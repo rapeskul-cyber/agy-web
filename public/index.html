@@ -1,0 +1,2226 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>AGY Web · Antigravity Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Default: Gemini / ChatGPT Crisp Charcoal */
+      --md-bg: #131314;
+      --md-surf-low: #1b1c1d;
+      --md-surf: #1e1f20;
+      --md-surf-high: #282a2c;
+      --md-surf-highest: #333538;
+      --md-primary: #a8c7fa;
+      --md-on-primary: #062e6f;
+      --md-pri-cont: #23457b;
+      --md-on-pri-cont: #d3e3fd;
+      --md-sec-cont: #2b2d30;
+      --md-on-sec-cont: #e3e3e3;
+      --md-tert-cont: #1f3734;
+      --md-on-tert-cont: #a8dab5;
+      --md-err-cont: #5c1f24;
+      --md-on-err-cont: #ffdadc;
+      --md-text: #e3e3e3;
+      --md-subtext: #9aa0a6;
+      --md-outline: #333537;
+      --user-bubble: #282a2c;
+      --user-text: #e3e3e3;
+    }
+    [data-theme="sage"] {
+      --md-bg: #111411; --md-surf-low: #181c18; --md-surf: #1d211d; --md-surf-high: #262b26; --md-surf-highest: #313631;
+      --md-primary: #a6d3a0; --md-on-primary: #113814; --md-pri-cont: #284f29; --md-on-pri-cont: #c1efbb;
+      --md-sec-cont: #2a332a; --md-on-sec-cont: #d5e8cf; --md-tert-cont: #224d51; --md-on-tert-cont: #bcebf0;
+      --md-err-cont: #6e2329; --md-on-err-cont: #ffdadc;
+      --md-text: #e2e3de; --md-subtext: #9fa89c; --md-outline: #353b34;
+      --user-bubble: #284f29; --user-text: #c1efbb;
+    }
+    [data-theme="ocean"] {
+      --md-bg: #0f131a; --md-surf-low: #161b24; --md-surf: #1b202a; --md-surf-high: #242a37; --md-surf-highest: #2e3545;
+      --md-primary: #8ab4f8; --md-on-primary: #062e6f; --md-pri-cont: #1d4278; --md-on-pri-cont: #d3e3fd;
+      --md-sec-cont: #273040; --md-on-sec-cont: #d4e3ff; --md-tert-cont: #3e2e52; --md-on-tert-cont: #ebd6ff;
+      --md-text: #e2e4ea; --md-subtext: #9aa4b8; --md-outline: #313847;
+      --user-bubble: #1d4278; --user-text: #d3e3fd;
+    }
+    [data-theme="peach"] {
+      --md-bg: #171210; --md-surf-low: #201916; --md-surf: #251e1a; --md-surf-high: #302722; --md-surf-highest: #3b312b;
+      --md-primary: #ffb59b; --md-on-primary: #571f09; --md-pri-cont: #6e311b; --md-on-pri-cont: #ffdbcf;
+      --md-sec-cont: #3b2e28; --md-on-sec-cont: #f3dfd7; --md-tert-cont: #453f22; --md-on-tert-cont: #efe3b4;
+      --md-text: #ede0db; --md-subtext: #b7a49c; --md-outline: #423630;
+      --user-bubble: #6e311b; --user-text: #ffdbcf;
+    }
+    [data-theme="violet"] {
+      --md-bg: #131117; --md-surf-low: #1b1921; --md-surf: #211e28; --md-surf-high: #2b2734; --md-surf-highest: #353040;
+      --md-primary: #d0bcff; --md-on-primary: #381e72; --md-pri-cont: #4a3382; --md-on-pri-cont: #eaddff;
+      --md-sec-cont: #312c3c; --md-on-sec-cont: #e8def8; --md-tert-cont: #553240; --md-on-tert-cont: #ffd8e4;
+      --md-text: #e6e0e9; --md-subtext: #afa8ba; --md-outline: #3d3847;
+      --user-bubble: #4a3382; --user-text: #eaddff;
+    }
+
+    html, body {
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      background: var(--md-bg);
+      color: var(--md-text);
+      height: 100%;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mono { font-family: "JetBrains Mono", monospace; }
+    .m3-input {
+      background: var(--md-surf-high);
+      color: var(--md-text);
+      border: 1px solid var(--md-outline);
+      border-radius: 14px;
+    }
+    .m3-input:focus { outline: none; border-color: var(--md-primary); }
+    .m3-btn { border-radius: 9999px; transition: transform 110ms ease, background 130ms ease, opacity 130ms ease; }
+    .m3-btn:active { transform: scale(0.96); }
+    .m3-btn-pri { background: var(--md-primary); color: var(--md-on-primary); font-weight: 600; }
+    .m3-btn-tonal { background: var(--md-sec-cont); color: var(--md-on-sec-cont); font-weight: 500; }
+    .m3-btn-err { background: var(--md-err-cont); color: var(--md-on-err-cont); font-weight: 600; }
+
+    .gemini-grad {
+      background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--md-outline); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--md-subtext); }
+
+    @media (min-width: 768px) {
+      #sidebar.desktop-collapsed { width: 0 !important; border-right-width: 0 !important; opacity: 0; pointer-events: none; }
+    }
+  </style>
+</head>
+<body class="antialiased select-text">
+
+  <!-- Login Screen -->
+  <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:var(--md-bg)">
+    <div class="w-full max-w-sm rounded-[28px] p-7 space-y-5 shadow-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+          <i data-lucide="sparkles" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg">AGY Web</h1>
+          <p class="text-xs" style="color:var(--md-subtext)">Masuk untuk mengakses workspace</p>
+        </div>
+      </div>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs mb-1.5" style="color:var(--md-subtext)">Password Akses</label>
+          <input id="login-pw" type="password" placeholder="Masukkan password..." required class="m3-input w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <p id="login-err" class="hidden text-xs text-rose-300"></p>
+        <button type="submit" class="m3-btn m3-btn-pri w-full py-2.5 text-sm">Lanjutkan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app" class="hidden h-[100dvh] w-full flex overflow-hidden">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="hidden fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] md:hidden"></div>
+
+    <!-- Left Navigation Sidebar (Gemini / ChatGPT style) -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[276px] shrink-0 flex flex-col -translate-x-full md:translate-x-0 transition-all duration-200 overflow-hidden"
+      style="background:var(--md-surf-low);border-right:1px solid var(--md-outline)">
+
+      <!-- Sidebar Top -->
+      <div class="p-3 space-y-2.5 shrink-0">
+        <div class="flex items-center justify-between px-1">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </span>
+            <span class="font-bold text-sm tracking-tight">AGY Web</span>
+            <span id="sb-agy-ver" class="text-[10px] mono px-1.5 py-0.5 rounded-md" style="background:var(--md-surf-high);color:var(--md-subtext)">CLI</span>
+          </div>
+          <button onclick="toggleSidebar(false)" class="md:hidden w-8 h-8 rounded-full flex items-center justify-center hover:opacity-80" style="color:var(--md-subtext)" title="Tutup sidebar">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button onclick="resetAgyChat(); if(window.innerWidth<768) toggleSidebar(false);"
+            class="flex-1 flex items-center gap-2 px-3 py-2.5 rounded-2xl text-xs font-semibold transition hover:brightness-110 active:scale-[0.98]"
+            style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
+            <i data-lucide="square-pen" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+            <span>Chat Baru</span>
+          </button>
+          <button onclick="openImportModal(); if(window.innerWidth<768) toggleSidebar(false);"
+            class="px-3 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 transition hover:brightness-110 active:scale-[0.98] shrink-0"
+            style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)" title="Import sesi dari AGY CLI, AGY IDE, atau harness lain">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Import</span>
+          </button>
+        </div>
+
+        <div class="relative">
+          <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" style="color:var(--md-subtext)"></i>
+          <input id="session-search" type="text" oninput="renderSessionsSidebar()" placeholder="Cari percakapan..."
+            class="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-transparent focus:outline-none"
+            style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" />
+        </div>
+      </div>
+
+      <!-- Sidebar History List -->
+      <div id="sidebar-sessions" class="flex-1 overflow-y-auto px-2 pb-3 space-y-3 text-xs">
+        <div class="px-2 py-4 text-center text-[11px]" style="color:var(--md-subtext)">Memuat riwayat...</div>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="p-2.5 space-y-1.5 shrink-0" style="border-top:1px solid var(--md-outline)">
+        <!-- Workspace Trigger -->
+        <button onclick="promptChangeWorkspace()" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-[11px] hover:bg-white/5 transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i>
+            <span id="sb-workspace" class="mono truncate" style="color:var(--md-text)">Workspace...</span>
+          </div>
+          <span class="text-[10px] shrink-0" style="color:var(--md-subtext)">Ubah</span>
+        </button>
+
+        <!-- Account / Quota Modal Trigger -->
+        <button onclick="openVaultModal()" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-[11px] hover:bg-white/5 transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="sb-acct-dot" class="w-2 h-2 rounded-full shrink-0 bg-emerald-400"></span>
+            <span id="sb-acct-email" class="truncate font-medium">Memeriksa akun...</span>
+          </div>
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-subtext)"></i>
+        </button>
+
+        <!-- Theme Picker & Logout -->
+        <div class="flex items-center justify-between px-2 pt-1">
+          <div class="flex items-center gap-1.5" title="Pilih Tema">
+            <button onclick="setM3Theme('charcoal')" class="w-4 h-4 rounded-full bg-[#333538] border border-white/30" title="Charcoal (Gemini/GPT)"></button>
+            <button onclick="setM3Theme('sage')" class="w-4 h-4 rounded-full bg-[#a6d3a0] border border-black/30" title="Sage"></button>
+            <button onclick="setM3Theme('ocean')" class="w-4 h-4 rounded-full bg-[#8ab4f8] border border-black/30" title="Ocean"></button>
+            <button onclick="setM3Theme('peach')" class="w-4 h-4 rounded-full bg-[#ffb59b] border border-black/30" title="Peach"></button>
+            <button onclick="setM3Theme('violet')" class="w-4 h-4 rounded-full bg-[#d0bcff] border border-black/30" title="Violet"></button>
+          </div>
+          <button id="btn-logout" onclick="logout()" class="hidden text-[11px] px-2.5 py-1 rounded-full font-medium hover:opacity-85" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Keluar</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Workspace Column -->
+    <main class="flex-1 flex flex-col min-w-0 h-full relative">
+
+      <!-- Clean Minimal Top Bar -->
+      <header class="h-14 shrink-0 px-3 sm:px-5 flex items-center justify-between gap-2" style="border-bottom:1px solid color-mix(in srgb, var(--md-outline) 45%, transparent)">
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <button onclick="toggleSidebar()" class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 hover:bg-white/5 transition" style="color:var(--md-subtext)" title="Buka/Tutup Sidebar">
+            <i data-lucide="panel-left" class="w-5 h-5"></i>
+          </button>
+
+          <!-- Top-Left Model Picker Pill (Custom Material You Picker) -->
+          <div class="flex items-center gap-1 min-w-0">
+            <button type="button" onclick="openPicker('model')" id="btn-model-picker"
+              class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold py-1.5 px-2.5 rounded-xl hover:bg-white/5 transition min-w-0 max-w-[165px] sm:max-w-xs"
+              style="color:var(--md-text)">
+              <span id="chat-model-label" class="truncate">Gemini 4 Hydrogen (Medium)</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 opacity-75"></i>
+            </button>
+            <button onclick="loadAgyModels(true)" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 hover:bg-white/5 transition" style="color:var(--md-subtext)" title="Muat ulang daftar model CLI">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="chat-status" class="hidden sm:inline-block text-[11px] mono px-2.5 py-1 rounded-full" style="background:var(--md-surf);color:var(--md-subtext)">Siap</span>
+          <button onclick="openVaultModal()" id="hdr-quota-pill" class="m3-btn px-3 py-1.5 text-[11px] font-medium flex items-center gap-1.5 hover:brightness-110"
+            style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
+            <span id="hdr-acct-dot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+            <span id="hdr-acct-label" class="truncate max-w-[110px] sm:max-w-[160px]">Kuota &amp; Akun</span>
+          </button>
+          <button onclick="resetAgyChat()" class="md:hidden w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/5" style="color:var(--md-text)" title="Chat Baru">
+            <i data-lucide="square-pen" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Conversation Canvas -->
+      <div id="chat-scroll" class="flex-1 overflow-y-auto px-3 sm:px-6">
+        <div class="max-w-3xl mx-auto w-full min-h-full flex flex-col">
+
+          <!-- Welcome Empty State (shown when no messages yet) -->
+          <div id="welcome-screen" class="flex-1 flex flex-col items-center justify-center py-8 sm:py-12 px-2 space-y-7">
+            <div class="text-center space-y-2.5 max-w-lg">
+              <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl mb-1" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+                <i data-lucide="sparkles" class="w-6 h-6"></i>
+              </div>
+              <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">
+                <span class="gemini-grad">Halo!</span> Ada yang bisa dibantu?
+              </h2>
+              <p id="welcome-sub" class="text-xs sm:text-sm" style="color:var(--md-subtext)">
+                Terhubung langsung ke harness resmi Google Antigravity CLI.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-2xl">
+              <button onclick="quickPrompt('/quota')" class="text-left p-3.5 rounded-2xl transition hover:brightness-110 active:scale-[0.99] space-y-1"
+                style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <i data-lucide="gauge" class="w-4 h-4" style="color:var(--md-primary)"></i>
+                  <span>Cek Sisa Kuota</span>
+                </div>
+                <p class="text-[11px]" style="color:var(--md-subtext)">Pantau sisa limit 5 jam &amp; mingguan (`/quota`)</p>
+              </button>
+
+              <button onclick="quickPrompt('/diff')" class="text-left p-3.5 rounded-2xl transition hover:brightness-110 active:scale-[0.99] space-y-1"
+                style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <i data-lucide="git-compare" class="w-4 h-4" style="color:var(--md-primary)"></i>
+                  <span>Review Perubahan</span>
+                </div>
+                <p class="text-[11px]" style="color:var(--md-subtext)">Lihat `git diff` / file terbaru di workspace (`/diff`)</p>
+              </button>
+
+              <button onclick="quickPrompt('Tolong jelaskan struktur file dan arsitektur utama di workspace ini secara ringkas.')" class="text-left p-3.5 rounded-2xl transition hover:brightness-110 active:scale-[0.99] space-y-1"
+                style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <i data-lucide="folder-search" class="w-4 h-4" style="color:var(--md-primary)"></i>
+                  <span>Pelajari Workspace</span>
+                </div>
+                <p class="text-[11px]" style="color:var(--md-subtext)">Baca project aktif &amp; rangkum komponen intinya</p>
+              </button>
+
+              <button onclick="quickPrompt('/help')" class="text-left p-3.5 rounded-2xl transition hover:brightness-110 active:scale-[0.99] space-y-1"
+                style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <i data-lucide="command" class="w-4 h-4" style="color:var(--md-primary)"></i>
+                  <span>Daftar Slash Command</span>
+                </div>
+                <p class="text-[11px]" style="color:var(--md-subtext)">Lihat semua perintah `/` seperti `/fork`, `/compact`, `/plan`</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Chat Messages -->
+          <div id="chat-messages" class="hidden py-5 space-y-6 text-[14.5px] sm:text-[14px]"></div>
+        </div>
+      </div>
+
+      <!-- Sticky Floating Composer Dock -->
+      <div class="shrink-0 px-3 sm:px-6 pb-3 pt-1">
+        <div class="max-w-3xl mx-auto w-full relative space-y-1.5">
+
+          <!-- Slash Command Floating Palette -->
+          <div id="chat-slashmenu" class="hidden absolute bottom-full mb-2 left-0 right-0 z-30 rounded-2xl max-h-64 overflow-y-auto p-1.5 shadow-2xl space-y-0.5"
+            style="background:var(--md-surf-high);border:1px solid var(--md-outline)"></div>
+
+          <!-- Extra Dirs & Pending Attachments Chips -->
+          <div id="chat-dirs" class="hidden flex items-center gap-1.5 flex-wrap px-1"></div>
+          <div id="chat-files" class="hidden flex items-center gap-2 flex-wrap px-1"></div>
+
+          <!-- Gemini/ChatGPT Pill Composer Box -->
+          <div class="rounded-[26px] p-2.5 sm:p-3 transition-colors shadow-lg"
+            style="background:var(--md-surf);border:1px solid var(--md-outline)">
+            <input type="file" id="chat-fileinput" multiple class="hidden" onchange="onChatFilesPicked(this)" />
+            <textarea id="chat-input" rows="1" placeholder="Tanya AGY atau ketik / untuk command..."
+              oninput="onChatInput(this)" onkeydown="onChatKeyDown(event)"
+              class="w-full bg-transparent px-2 pt-0.5 pb-2 text-[14.5px] sm:text-sm focus:outline-none resize-none max-h-40 leading-relaxed"
+              style="color:var(--md-text)"></textarea>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <div class="flex items-center gap-1 flex-wrap">
+                <button type="button" onclick="document.getElementById('chat-fileinput').click()"
+                  class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition" style="color:var(--md-subtext)" title="Lampirkan file (max 25 MB)">
+                  <i data-lucide="paperclip" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="toggleSlashMenu()"
+                  class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition mono font-bold text-sm" style="color:var(--md-primary)" title="Menu Slash Command (/)">/</button>
+
+                <button type="button" onclick="openPicker('mode')" id="btn-mode-picker"
+                  class="h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 hover:brightness-110 transition"
+                  style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)" title="Mode kerja agent">
+                  <span id="chat-mode-label">Mode: Eksekusi</span>
+                  <i data-lucide="chevron-down" class="w-3 h-3 opacity-75"></i>
+                </button>
+              </div>
+
+              <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
+                class="m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0" title="Kirim pesan">
+                <i data-lucide="arrow-up" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Micro Caption Footer -->
+          <div class="flex items-center justify-between px-3 text-[10.5px]" style="color:var(--md-subtext)">
+            <button onclick="promptChangeWorkspace()" class="mono truncate max-w-[70%] hover:underline text-left" title="Klik untuk ganti workspace">
+              📁 <span id="footer-workspace">...</span>
+            </button>
+            <span id="footer-session-badge" class="mono truncate">Sesi Baru</span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Vault, Quota & Host Settings Modal -->
+  <div id="vault-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeVaultModal()">
+    <div class="w-full sm:max-w-2xl max-h-[88dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
+      style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)">
+
+      <!-- Modal Header -->
+      <div class="px-5 py-4 flex items-center justify-between shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+            <i data-lucide="gauge" class="w-4 h-4"></i>
+          </span>
+          <div>
+            <h3 class="font-bold text-sm">Kuota, Brankas Akun &amp; Sistem</h3>
+            <p id="agy-auth-status" class="text-[11px]" style="color:var(--md-subtext)">Memeriksa akun...</p>
+          </div>
+        </div>
+        <button onclick="closeVaultModal()" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" style="color:var(--md-subtext)">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+
+        <!-- Actions Row -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="checkAgyUsage()" id="btn-usage" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Cek Kuota
+          </button>
+          <button onclick="startAgyLogin()" class="m3-btn m3-btn-pri px-3.5 py-2 text-xs flex items-center gap-1.5">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Tambah Akun
+          </button>
+          <button onclick="agyLogout()" class="m3-btn m3-btn-err px-3.5 py-2 text-xs flex items-center gap-1.5">
+            <i data-lucide="power-off" class="w-3.5 h-3.5"></i> Matikan Semua
+          </button>
+        </div>
+
+        <!-- Quota Bars -->
+        <div id="agy-quota-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="p-3.5 rounded-2xl text-xs col-span-full" style="background:var(--md-surf);color:var(--md-subtext)">
+            Klik <b>Cek Kuota</b> untuk memuat sisa limit 5 jam &amp; mingguan dari CLI resmi.
+          </div>
+        </div>
+
+        <!-- OAuth Box -->
+        <div id="agy-login-box" class="hidden p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf-high);border:1px solid var(--md-outline)">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold" style="color:var(--md-primary)">Login OAuth AGY Baru</span>
+            <button onclick="document.getElementById('agy-login-box').classList.add('hidden')" class="text-xs" style="color:var(--md-subtext)">Tutup</button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <a id="agy-oauth-link" href="#" target="_blank" class="m3-btn m3-btn-pri px-4 py-2.5 text-xs text-center">1. Buka Link Google</a>
+            <input id="agy-oauth-code" type="text" placeholder="2. Paste authorization code / callback URL..." class="m3-input flex-1 px-3.5 py-2.5 text-sm sm:text-xs" />
+            <button onclick="completeAgyLogin()" class="m3-btn m3-btn-tonal px-4 py-2.5 text-xs">3. Submit</button>
+          </div>
+          <p id="agy-login-msg" class="text-[11px]" style="color:var(--md-subtext)"></p>
+        </div>
+
+        <!-- Account Vault -->
+        <div class="p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf)">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold">Brankas Akun AGY (Maks 1 Aktif)</span>
+            <span id="agy-vault-count" class="text-[11px] mono" style="color:var(--md-subtext)">0 akun</span>
+          </div>
+          <div id="agy-vault-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div style="color:var(--md-subtext)">Memuat akun...</div>
+          </div>
+        </div>
+
+        <!-- Workspace & Host Stats -->
+        <div class="p-3.5 rounded-2xl space-y-3" style="background:var(--md-surf)">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold">Workspace &amp; Host Info</span>
+            <button onclick="promptChangeWorkspace()" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Ganti Workspace</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl" style="background:var(--md-surf-high)">
+              <div class="text-[10px]" style="color:var(--md-subtext)">Token Sesi</div>
+              <div id="stat-tokens" class="mono font-bold mt-0.5">0</div>
+            </div>
+            <div class="p-2.5 rounded-xl" style="background:var(--md-surf-high)">
+              <div class="text-[10px]" style="color:var(--md-subtext)">Jumlah Chat</div>
+              <div id="stat-sessions" class="mono font-bold mt-0.5">0</div>
+            </div>
+            <div class="p-2.5 rounded-xl" style="background:var(--md-surf-high)">
+              <div class="text-[10px]" style="color:var(--md-subtext)">RAM Host</div>
+              <div id="stat-ram" class="mono font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl" style="background:var(--md-surf-high)">
+              <div class="text-[10px]" style="color:var(--md-subtext)">Runtime</div>
+              <div id="stat-host" class="mono font-bold text-[11px] mt-0.5 truncate">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Session Multi-Harness Modal -->
+  <div id="import-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeImportModal()">
+    <div class="w-full sm:max-w-2xl max-h-[88dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
+      style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)">
+
+      <div class="px-5 py-4 flex items-center justify-between shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+            <i data-lucide="download" class="w-4 h-4"></i>
+          </span>
+          <div class="min-w-0">
+            <h3 class="font-bold text-sm truncate">Import Sesi dari Harness Lain</h3>
+            <p class="text-[11px] truncate" style="color:var(--md-subtext)">AGY CLI, Antigravity IDE, Hermes, Claude Code, Codex, Gemini CLI &amp; Paste.</p>
+          </div>
+        </div>
+        <button onclick="closeImportModal()" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 shrink-0" style="color:var(--md-subtext)">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="px-4 sm:px-5 pt-3 pb-2 space-y-2.5 shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div id="import-source-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-[11px]"></div>
+        <div id="import-search-row" class="flex items-center gap-2">
+          <input id="import-search" type="text" oninput="renderImportList()" placeholder="Cari judul, workspace, atau ID sesi..."
+            class="m3-input flex-1 px-3 py-2 text-xs" />
+          <button onclick="loadImportDiscover()" class="m3-btn m3-btn-tonal px-3 py-2 text-xs shrink-0">Segarkan</button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5">
+        <div id="import-list-box" class="space-y-2"></div>
+
+        <div id="import-paste-box" class="hidden space-y-3">
+          <div class="text-xs" style="color:var(--md-subtext)">
+            Tempelkan riwayat chat format <b>JSON / JSONL / Markdown</b> (<code class="mono">User: ... / Assistant: ...</code>), atau pilih file ekspor sesi:
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="import-paste-title" type="text" placeholder="Judul sesi (opsional)..." class="m3-input flex-1 px-3.5 py-2 text-xs" />
+            <label class="m3-btn m3-btn-tonal px-4 py-2 text-xs text-center cursor-pointer shrink-0">
+              Pilih File (.json/.jsonl/.md/.txt)
+              <input type="file" accept=".json,.jsonl,.md,.txt,.log" class="hidden" onchange="onImportFilePicked(this)" />
+            </label>
+          </div>
+          <textarea id="import-paste-content" rows="8" placeholder="Paste isi percakapan di sini..." class="m3-input w-full p-3.5 text-xs mono"></textarea>
+          <div class="flex justify-end">
+            <button onclick="submitPasteImport()" class="m3-btn m3-btn-pri px-5 py-2 text-xs">Import &amp; Buka Sesi</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- M3 Media Lightbox -->
+  <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm p-4" onclick="if(event.target===this)closeLightbox()">
+    <div class="w-full max-w-3xl flex items-center justify-between mb-3">
+      <span id="m3-lb-title" class="text-xs mono truncate text-white/80"></span>
+      <div class="flex items-center gap-2">
+        <a id="m3-lb-dl" href="#" download class="m3-btn m3-btn-tonal px-3.5 py-1.5 text-xs">Unduh</a>
+        <button onclick="closeLightbox()" class="m3-btn m3-btn-err px-3.5 py-1.5 text-xs">Tutup</button>
+      </div>
+    </div>
+    <img id="m3-lb-img" src="" class="max-w-full max-h-[82vh] rounded-2xl object-contain" />
+  </div>
+
+  <!-- M3 Snackbar -->
+  <div id="m3-snackbar" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-2xl text-xs font-medium shadow-2xl opacity-0 translate-y-2 transition-all duration-200 flex items-center gap-2"
+    style="background:var(--md-surf-highest);color:var(--md-text);border:1px solid var(--md-outline)">
+    <span id="m3-snack-dot" class="w-2 h-2 rounded-full shrink-0" style="background:var(--md-primary)"></span>
+    <span id="m3-snack-msg" class="truncate"></span>
+  </div>
+
+  <!-- M3 Custom Option Picker (Replaces native Android grey <select> dialogs) -->
+  <div id="m3-picker" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closePicker()">
+    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] p-4 pb-6 sm:pb-4 space-y-3 shadow-2xl" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
+      <div class="w-9 h-1 rounded-full mx-auto sm:hidden opacity-40" style="background:var(--md-subtext)"></div>
+      <div class="flex items-center justify-between px-1">
+        <h3 id="m3-picker-title" class="font-bold text-sm">Pilih</h3>
+        <button onclick="closePicker()" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-xs" style="color:var(--md-subtext)">✕</button>
+      </div>
+      <div id="m3-picker-list" class="space-y-1.5 max-h-[60dvh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- M3 Dialog / Bottom Sheet -->
+  <div id="m3-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeM3Modal(null)">
+    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] p-5 pb-7 sm:pb-5 space-y-4 shadow-2xl" style="background:var(--md-surf);color:var(--md-text);border-top:1px solid var(--md-outline)">
+      <div class="w-9 h-1 rounded-full mx-auto sm:hidden opacity-40" style="background:var(--md-subtext)"></div>
+      <div class="space-y-1.5">
+        <h3 id="m3-modal-title" class="font-bold text-base"></h3>
+        <p id="m3-modal-desc" class="text-xs leading-relaxed" style="color:var(--md-subtext)"></p>
+      </div>
+      <input id="m3-modal-input" type="text" class="hidden m3-input w-full px-3.5 py-2.5 text-sm sm:text-xs"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();submitM3Modal();}else if(event.key==='Escape'){closeM3Modal(null);}" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeM3Modal(null)" class="m3-btn m3-btn-tonal px-4 py-2 text-xs">Batal</button>
+        <button id="m3-modal-ok" onclick="submitM3Modal()" class="m3-btn m3-btn-pri px-5 py-2 text-xs">Lanjut</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function setM3Theme(name) {
+      if (!name || name === "charcoal") document.documentElement.removeAttribute("data-theme");
+      else document.documentElement.setAttribute("data-theme", name);
+      try { localStorage.setItem("m3_theme", name || "charcoal"); } catch (e) {}
+    }
+    try { const t = localStorage.getItem("m3_theme"); if (t) setM3Theme(t); } catch (e) {}
+
+    function toggleSidebar(forceOpen = null) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebar-backdrop");
+      const isMobile = window.innerWidth < 768;
+      if (isMobile) {
+        const shouldOpen = forceOpen !== null ? forceOpen : sb.classList.contains("-translate-x-full");
+        sb.classList.toggle("-translate-x-full", !shouldOpen);
+        bd.classList.toggle("hidden", !shouldOpen);
+      } else {
+        const shouldOpen = forceOpen !== null ? forceOpen : sb.classList.contains("desktop-collapsed");
+        sb.classList.toggle("desktop-collapsed", !shouldOpen);
+      }
+    }
+
+    function openVaultModal() {
+      document.getElementById("vault-modal").classList.remove("hidden");
+      loadOverview();
+      if (OVERVIEW?.agyLoggedIn) checkAgyUsage();
+    }
+    function closeVaultModal() {
+      document.getElementById("vault-modal").classList.add("hidden");
+    }
+
+    let snackTimer = null;
+    function showToast(msg, isErr = false) {
+      const box = document.getElementById("m3-snackbar");
+      const dot = document.getElementById("m3-snack-dot");
+      document.getElementById("m3-snack-msg").textContent = msg;
+      dot.style.background = isErr ? "#f28b82" : "var(--md-primary)";
+      box.style.background = isErr ? "var(--md-err-cont)" : "var(--md-surf-highest)";
+      box.style.color = isErr ? "var(--md-on-err-cont)" : "var(--md-text)";
+      box.classList.remove("opacity-0", "translate-y-2");
+      if (snackTimer) clearTimeout(snackTimer);
+      snackTimer = setTimeout(() => box.classList.add("opacity-0", "translate-y-2"), 2600);
+    }
+
+    let modalResolver = null;
+    let modalMode = "confirm";
+    function closeM3Modal(val) {
+      document.getElementById("m3-modal").classList.add("hidden");
+      if (modalResolver) { const r = modalResolver; modalResolver = null; r(val); }
+    }
+    function submitM3Modal() {
+      if (modalMode === "prompt") closeM3Modal(document.getElementById("m3-modal-input").value);
+      else closeM3Modal(true);
+    }
+    function m3Confirm(title, desc, okLabel = "Ya, Lanjut", danger = false) {
+      return new Promise((resolve) => {
+        modalResolver = resolve; modalMode = "confirm";
+        document.getElementById("m3-modal-title").textContent = title;
+        document.getElementById("m3-modal-desc").textContent = desc;
+        document.getElementById("m3-modal-input").classList.add("hidden");
+        const okBtn = document.getElementById("m3-modal-ok");
+        okBtn.textContent = okLabel;
+        okBtn.className = danger ? "m3-btn m3-btn-err px-5 py-2 text-xs" : "m3-btn m3-btn-pri px-5 py-2 text-xs";
+        document.getElementById("m3-modal").classList.remove("hidden");
+      });
+    }
+    function m3Prompt(title, desc, defVal = "", placeholder = "") {
+      return new Promise((resolve) => {
+        modalResolver = resolve; modalMode = "prompt";
+        document.getElementById("m3-modal-title").textContent = title;
+        document.getElementById("m3-modal-desc").textContent = desc;
+        const inp = document.getElementById("m3-modal-input");
+        inp.value = defVal;
+        inp.placeholder = placeholder;
+        inp.classList.remove("hidden");
+        const okBtn = document.getElementById("m3-modal-ok");
+        okBtn.textContent = "Simpan";
+        okBtn.className = "m3-btn m3-btn-pri px-5 py-2 text-xs";
+        document.getElementById("m3-modal").classList.remove("hidden");
+        setTimeout(() => inp.focus(), 60);
+      });
+    }
+
+    const fmtNum = (n) => (n || 0).toLocaleString("id-ID");
+    const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+    let OVERVIEW = null;
+    let SESSIONS_CACHE = [];
+
+    const CHAT_STATE = {
+      convId: "",
+      messages: [],
+      pendingFiles: [],
+      addDirs: [],
+      agentMode: "",
+      slashIdx: 0,
+      abortCtrl: null,
+      runGen: 0,
+      showAllMsgs: false
+    };
+
+    const SLASH_COMMANDS = [
+      { cmd: "/help", cat: "Bantuan", hint: "", desc: "Tampilkan daftar lengkap slash command", autoRun: true },
+      { cmd: "/usage", cat: "Kuota", hint: "", desc: "Cek sisa kuota 5 jam & mingguan", autoRun: true },
+      { cmd: "/quota", cat: "Kuota", hint: "", desc: "Alias /usage — cek sisa kuota model", autoRun: true },
+      { cmd: "/credits", cat: "Kuota", hint: "", desc: "Cek sisa AI credits", autoRun: true },
+      { cmd: "/context", cat: "Sesi", hint: "", desc: "Lihat pemakaian token & konteks sesi aktif", autoRun: true },
+      { cmd: "/clear", cat: "Sesi", hint: "", desc: "Reset sesi chat & mulai percakapan baru", autoRun: true },
+      { cmd: "/new", cat: "Sesi", hint: "", desc: "Alias /clear — mulai sesi baru", autoRun: true },
+      { cmd: "/rename", cat: "Sesi", hint: "<nama baru>", desc: "Ganti nama sesi aktif", autoRun: false },
+      { cmd: "/resume", cat: "Sesi", hint: "", desc: "Muat daftar sesi tersimpan", autoRun: true },
+      { cmd: "/import", cat: "Sesi", hint: "", desc: "Import sesi dari AGY CLI, IDE, Hermes, Claude, Codex", autoRun: true },
+      { cmd: "/fork", cat: "Sesi", hint: "[judul]", desc: "Cabangkan percakapan ke sesi paralel baru", autoRun: true },
+      { cmd: "/branch", cat: "Sesi", hint: "[judul]", desc: "Alias /fork — cabangkan sesi", autoRun: true },
+      { cmd: "/rewind", cat: "Sesi", hint: "[jumlah]", desc: "Mundurkan percakapan n turn terakhir", autoRun: true },
+      { cmd: "/undo", cat: "Sesi", hint: "[jumlah]", desc: "Alias /rewind — batalkan turn terakhir", autoRun: true },
+      { cmd: "/compact", cat: "Sesi", hint: "[fokus]", desc: "Ringkas riwayat sesi jadi checkpoint hemat token", autoRun: true },
+      { cmd: "/copy", cat: "Utilitas", hint: "[ke-n]", desc: "Salin balasan agent terakhir ke clipboard", autoRun: true },
+      { cmd: "/diff", cat: "Workspace", hint: "[folder]", desc: "Lihat git diff / file terbaru diubah", autoRun: true },
+      { cmd: "/tasks", cat: "Workspace", hint: "", desc: "Cek stream aktif & proses host", autoRun: true },
+      { cmd: "/add-dir", cat: "Workspace", hint: "<path|list|clear>", desc: "Tambah folder workspace (--add-dir)", autoRun: false },
+      { cmd: "/cd", cat: "Workspace", hint: "<path>", desc: "Ganti direktori kerja utama workspace", autoRun: false },
+      { cmd: "/model", cat: "Config", hint: "[model] [prompt]", desc: "Lihat atau ganti model aktif", autoRun: true },
+      { cmd: "/effort", cat: "Config", hint: "<low|medium|high|xhigh>", desc: "Ubah level effort Gemini 4 Hydrogen", autoRun: false },
+      { cmd: "/mode", cat: "Config", hint: "<exec|plan>", desc: "Pilih mode Eksekusi langsung atau Plan (--mode plan)", autoRun: false },
+      { cmd: "/config", cat: "Config", hint: "", desc: "Lihat konfigurasi sesi saat ini", autoRun: true },
+      { cmd: "/skills", cat: "CLI", hint: "", desc: "Daftar Agent Skills yang tersedia", autoRun: true },
+      { cmd: "/agents", cat: "CLI", hint: "", desc: "Daftar custom agents terpasang", autoRun: true },
+      { cmd: "/hooks", cat: "CLI", hint: "", desc: "Daftar hook event aktif", autoRun: true },
+      { cmd: "/permissions", cat: "CLI", hint: "", desc: "Cek aturan izin tool CLI", autoRun: true },
+      { cmd: "/plugin", cat: "CLI", hint: "[list|enable|disable|install] [nama]", desc: "Kelola plugin AGY CLI", autoRun: false },
+      { cmd: "/changelog", cat: "CLI", hint: "", desc: "Catatan rilis AGY CLI terbaru", autoRun: true },
+      { cmd: "/plan", cat: "Reasoning", hint: "<tugas>", desc: "Riset & susun rencana sebelum eksekusi", autoRun: false },
+      { cmd: "/grill-me", cat: "Reasoning", hint: "<tugas>", desc: "Wawancara interaktif untuk mengunci desain", autoRun: false },
+      { cmd: "/goal", cat: "Reasoning", hint: "<target>", desc: "Jalan otonomus sampai target selesai terverifikasi", autoRun: false },
+      { cmd: "/boost", cat: "Reasoning", hint: "<tugas>", desc: "Deep reasoning multi-perspektif", autoRun: false },
+      { cmd: "/swarm", cat: "Reasoning", hint: "<tugas>", desc: "Jalankan swarm multi-agent paralel", autoRun: false },
+      { cmd: "/teamwork", cat: "Reasoning", hint: "<tugas>", desc: "Kolaborasi tim multi-agent proyek besar", autoRun: false },
+      { cmd: "/btw", cat: "Utilitas", hint: "<pertanyaan>", desc: "Tanya cepat tanpa mengubah konteks sesi utama", autoRun: false },
+      { cmd: "/schedule", cat: "Skill", hint: "<kapan> <tugas>", desc: "Jadwalkan timer atau cron job", autoRun: false },
+      { cmd: "/learn", cat: "Skill", hint: "<instruksi>", desc: "Simpan koreksi sebagai rule/skill permanen", autoRun: false },
+      { cmd: "/agy-customizations", cat: "Skill", hint: "[pertanyaan]", desc: "Panduan buat skill, rule, hook, plugin, MCP", autoRun: false },
+      { cmd: "/antigravity-guide", cat: "Skill", hint: "[pertanyaan]", desc: "Tanya dokumentasi resmi Google Antigravity", autoRun: false },
+      { cmd: "/logout", cat: "Akun", hint: "", desc: "Matikan akun AGY aktif (ke status OFF)", autoRun: true }
+    ];
+
+    async function checkSession() {
+      const r = await fetch("/api/session");
+      const d = await r.json();
+      document.getElementById("btn-logout").classList.toggle("hidden", !d.authEnabled);
+      if (d.authenticated) {
+        document.getElementById("login-screen").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+        await Promise.all([loadOverview(), loadChatSessionsList()]);
+        loadAgyModels(false);
+        if (new URLSearchParams(location.search).get("tab") === "vault") openVaultModal();
+      } else {
+        document.getElementById("login-screen").classList.remove("hidden");
+        document.getElementById("app").classList.add("hidden");
+      }
+      lucide.createIcons();
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = document.getElementById("login-pw").value;
+      const err = document.getElementById("login-err");
+      err.classList.add("hidden");
+      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
+      if (r.ok) checkSession();
+      else { err.textContent = "Password salah!"; err.classList.remove("hidden"); }
+    });
+
+    async function logout() {
+      await fetch("/api/logout", { method: "POST" });
+      let IMPORT_CACHE = null;
+    let IMPORT_FILTER = "all";
+
+    function openImportModal() {
+      document.getElementById("import-modal").classList.remove("hidden");
+      lucide.createIcons();
+      loadImportDiscover();
+    }
+
+    function closeImportModal() {
+      document.getElementById("import-modal").classList.add("hidden");
+    }
+
+    function setImportFilter(src) {
+      IMPORT_FILTER = src;
+      renderImportPills();
+      renderImportList();
+    }
+
+    function renderImportPills() {
+      const counts = IMPORT_CACHE?.counts || {};
+      const total = IMPORT_CACHE?.sessions?.length || 0;
+      const defs = [
+        ["all", "Semua", total],
+        ["agy-cli", "AGY CLI", counts["agy-cli"] || 0],
+        ["agy-ide", "AGY IDE", counts["agy-ide"] || 0],
+        ["hermes", "Hermes", counts["hermes"] || 0],
+        ["claude-code", "Claude Code", counts["claude-code"] || 0],
+        ["codex-cli", "Codex CLI", counts["codex-cli"] || 0],
+        ["gemini-cli", "Gemini CLI", counts["gemini-cli"] || 0],
+        ["paste", "Paste / File", null]
+      ];
+      document.getElementById("import-source-pills").innerHTML = defs.map(([id, label, cnt]) => {
+        const active = IMPORT_FILTER === id;
+        return `<button type="button" onclick="setImportFilter('${id}')" class="shrink-0 px-3 py-1.5 rounded-full font-semibold transition"
+          style="background:${active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+          ${esc(label)}${cnt !== null ? ` <span class="opacity-75 mono">(${cnt})</span>` : ""}
+        </button>`;
+      }).join("");
+    }
+
+    async function loadImportDiscover() {
+      document.getElementById("import-list-box").innerHTML = `<div class="p-4 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Memindai sesi dari harness lokal...</div>`;
+      try {
+        const r = await fetch("/api/agy/chat/import/discover");
+        const d = await r.json();
+        IMPORT_CACHE = d;
+        renderImportPills();
+        renderImportList();
+      } catch (e) {
+        document.getElementById("import-list-box").innerHTML = `<div class="p-4 rounded-2xl text-xs text-rose-300" style="background:var(--md-err-cont)">Gagal memindai sesi lokal.</div>`;
+      }
+    }
+
+    let IMPORT_VISIBLE_ITEMS = [];
+    function renderImportList() {
+      const isPaste = IMPORT_FILTER === "paste";
+      document.getElementById("import-paste-box").classList.toggle("hidden", !isPaste);
+      document.getElementById("import-list-box").classList.toggle("hidden", isPaste);
+      document.getElementById("import-search-row").classList.toggle("hidden", isPaste);
+      if (isPaste) return;
+
+      const listBox = document.getElementById("import-list-box");
+      const q = (document.getElementById("import-search").value || "").trim().toLowerCase();
+      const items = (IMPORT_CACHE?.sessions || []).filter(s => {
+        if (IMPORT_FILTER !== "all" && s.source !== IMPORT_FILTER) return false;
+        if (q && !(`${s.title} ${s.preview} ${s.workspace} ${s.sourceId} ${s.sourceLabel}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      IMPORT_VISIBLE_ITEMS = items;
+
+      if (items.length === 0) {
+        listBox.innerHTML = `<div class="p-5 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Tidak ada sesi ditemukan di kategori ini. Kamu juga bisa pakai tab <b>Paste / File</b>.</div>`;
+        return;
+      }
+
+      listBox.innerHTML = items.map((s, idx) => `
+        <div class="p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:var(--md-surf-high);color:var(--md-primary)">${esc(s.sourceLabel)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] mono" style="background:${s.nativeResume ? "var(--md-pri-cont)" : "var(--md-sec-cont)"};color:${s.nativeResume ? "var(--md-on-pri-cont)" : "var(--md-on-sec-cont)"}">${s.nativeResume ? "Native Resume" : "Context Seed"}</span>
+              ${s.alreadyImported ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">Sudah di Web</span>` : ""}
+              <span class="text-[10px] mono" style="color:var(--md-subtext)">${new Date(s.updatedAt).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+            <div class="font-semibold text-xs truncate" title="${esc(s.title)}">${esc(s.title)}</div>
+            <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.preview || s.sourceId)}</div>
+            ${s.workspace ? `<div class="text-[10px] mono truncate opacity-80" style="color:var(--md-subtext)">📁 ${esc(s.workspace)}</div>` : ""}
+          </div>
+          <button onclick="runImportByIdx(${idx})" class="m3-btn ${s.alreadyImported ? "m3-btn-tonal" : "m3-btn-pri"} px-3.5 py-2 text-[11px] shrink-0">
+            ${s.alreadyImported ? "Buka Sesi" : "Import & Buka"}
+          </button>
+        </div>
+      `).join("");
+    }
+
+    async function runImportByIdx(idx) {
+      const item = IMPORT_VISIBLE_ITEMS[idx];
+      if (!item) return;
+      return runImportItem(item.source, item.sourceId, item.title);
+    }
+
+    async function runImportItem(source, sourceId, title) {
+      try {
+        const r = await fetch("/api/agy/chat/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source, sourceId, title })
+        });
+        const d = await r.json();
+        if (!d.ok || !d.session) return showToast(d.error || "Gagal mengimpor sesi", true);
+        closeImportModal();
+        await loadChatSessionsList();
+        await openChatSession(d.session.id);
+        showToast(d.alreadyExisted ? "Membuka sesi tersimpan" : "Sesi berhasil diimpor!");
+      } catch (e) {
+        showToast("Error jaringan saat import sesi", true);
+      }
+    }
+
+    function onImportFilePicked(inputEl) {
+      const f = inputEl.files && inputEl.files[0];
+      if (!f) return;
+      if (f.size > 4 * 1024 * 1024) { showToast("Ukuran file maksimal 4 MB", true); inputEl.value = ""; return; }
+      const titleInp = document.getElementById("import-paste-title");
+      if (!titleInp.value.trim()) titleInp.value = f.name.replace(/\.[^.]+$/, "");
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById("import-paste-content").value = String(reader.result || "");
+      };
+      reader.readAsText(f);
+      inputEl.value = "";
+    }
+
+    async function submitPasteImport() {
+      const title = document.getElementById("import-paste-title").value.trim();
+      const content = document.getElementById("import-paste-content").value.trim();
+      if (!content) return showToast("Tempelkan teks atau pilih file dulu", true);
+      try {
+        const r = await fetch("/api/agy/chat/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "paste", title, content })
+        });
+        const d = await r.json();
+        if (!d.ok || !d.session) return showToast(d.error || "Gagal import transkrip", true);
+        document.getElementById("import-paste-title").value = "";
+        document.getElementById("import-paste-content").value = "";
+        closeImportModal();
+        await loadChatSessionsList();
+        await openChatSession(d.session.id);
+        showToast("Transkrip berhasil diimpor!");
+      } catch (e) {
+        showToast("Error jaringan saat import", true);
+      }
+    }
+
+    checkSession();
+    }
+
+    async function loadOverview() {
+      const r = await fetch("/api/overview");
+      if (r.status === 401) return checkSession();
+      const d = await r.json();
+      OVERVIEW = d;
+
+      document.getElementById("sb-agy-ver").textContent = `v${d.host.agyVersion}`;
+      document.getElementById("sb-workspace").textContent = d.host.workspaceDir;
+      document.getElementById("footer-workspace").textContent = d.host.workspaceDir;
+      document.getElementById("welcome-sub").textContent = `Official agy ${d.host.agyVersion} · Workspace: ${d.host.workspaceDir}`;
+
+      const dotCls = d.agyLoggedIn ? "w-2 h-2 rounded-full bg-emerald-400 shrink-0" : "w-2 h-2 rounded-full bg-rose-400 shrink-0";
+      document.getElementById("sb-acct-dot").className = dotCls;
+      document.getElementById("hdr-acct-dot").className = dotCls;
+      document.getElementById("sb-acct-email").textContent = d.agyLoggedIn ? (d.agyEmail || "Akun Aktif") : "Semua Akun OFF";
+      document.getElementById("hdr-acct-label").textContent = d.agyLoggedIn ? (d.agyEmail || "Aktif") : "Akun OFF";
+
+      document.getElementById("agy-auth-status").innerHTML = d.agyLoggedIn
+        ? `<span style="color:var(--md-primary)">● Aktif:</span> <span class="font-semibold">${esc(d.agyEmail || "Akun Aktif")}</span>`
+        : `<span style="color:var(--md-subtext)">○ Semua OFF</span> · Pilih akun di Brankas untuk menyalakan`;
+
+      const accs = d.agyAccounts || [];
+      document.getElementById("agy-vault-count").textContent = `${accs.length} akun`;
+      const vList = document.getElementById("agy-vault-list");
+      if (accs.length === 0) {
+        vList.innerHTML = `<div class="col-span-full" style="color:var(--md-subtext)">Belum ada akun tersimpan. Klik <b>+ Tambah Akun</b> untuk login OAuth.</div>`;
+      } else {
+        vList.innerHTML = accs.map(a => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl" style="background:${a.active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${a.active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+            <div class="min-w-0">
+              <div class="truncate font-semibold">${esc(a.email)}</div>
+              <div class="text-[10px] opacity-85">${a.active ? "● ON (Aktif)" : "○ OFF"}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${a.active ? `<button onclick="agyLogout()" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10.5px]">Matikan</button>` : `<button onclick="activateAgyAccount('${esc(a.email)}')" class="m3-btn m3-btn-pri px-2.5 py-1 text-[10.5px]">Pakai</button>`}
+              <button onclick="deleteAgyAccount('${esc(a.email)}')" class="m3-btn m3-btn-err px-2 py-1 text-[10.5px]">✕</button>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("stat-tokens").textContent = fmtNum(d.sessionStats?.total || 0);
+      document.getElementById("stat-sessions").textContent = fmtNum(d.sessionStats?.count || 0);
+      document.getElementById("stat-ram").textContent = `${d.host.ram.usedMB}/${d.host.ram.totalMB} MB`;
+      document.getElementById("stat-host").textContent = `${d.host.user} · ${d.host.nodeVersion}`;
+    }
+
+    async function promptChangeWorkspace() {
+      const cur = OVERVIEW?.host?.workspaceDir || "";
+      const next = await m3Prompt("Ganti Folder Workspace", "Masukkan path folder kerja untuk AGY CLI:", cur, "/path/to/project");
+      if (!next || !next.trim() || next.trim() === cur) return;
+      const r = await fetch("/api/workspace", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: next.trim() })
+      });
+      const d = await r.json();
+      if (!d.ok) return showToast(d.error || "Gagal mengganti workspace", true);
+      showToast(`Workspace: ${d.workspaceDir}`);
+      loadOverview();
+    }
+
+    function quickPrompt(text) {
+      const inp = document.getElementById("chat-input");
+      inp.value = text;
+      sendAgyChat();
+    }
+
+    function pushChatSysMsg(mdText, label = "Perintah Slash") {
+      CHAT_STATE.messages.push({ role: "assistant", text: mdText, toolCalls: [], meta: label });
+      renderChatMessages();
+    }
+
+    let MODEL_OPTIONS = [
+      { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (Low)", desc: "Cepat & hemat token" },
+      { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)", desc: "Seimbang untuk tugas harian" },
+      { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)", desc: "Penalaran mendalam" },
+      { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)", desc: "Penalaran maksimal" }
+    ];
+    const MODE_OPTIONS = [
+      { id: "", label: "Mode: Eksekusi", desc: "Langsung kerjakan tugas dan tool calling" },
+      { id: "plan", label: "Mode: Plan", desc: "Riset & susun rencana dulu (--mode plan)" }
+    ];
+    let SELECTED_MODEL = "gemini-4-hydrogen-medium";
+
+    function setSelectedModel(id) {
+      const found = MODEL_OPTIONS.find(m => m.id === id);
+      if (!found) return false;
+      SELECTED_MODEL = found.id;
+      const lbl = document.getElementById("chat-model-label");
+      if (lbl) lbl.textContent = found.label;
+      return true;
+    }
+
+    function setAgentMode(val) {
+      CHAT_STATE.agentMode = val === "plan" ? "plan" : "";
+      const found = MODE_OPTIONS.find(m => m.id === CHAT_STATE.agentMode) || MODE_OPTIONS[0];
+      const lbl = document.getElementById("chat-mode-label");
+      if (lbl) lbl.textContent = found.label;
+      const btn = document.getElementById("btn-mode-picker");
+      if (btn) {
+        btn.style.background = CHAT_STATE.agentMode === "plan" ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        btn.style.color = CHAT_STATE.agentMode === "plan" ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+      }
+      showToast(found.label);
+    }
+
+    let ACTIVE_PICKER_KIND = "";
+    function openPicker(kind) {
+      ACTIVE_PICKER_KIND = kind;
+      const title = document.getElementById("m3-picker-title");
+      const list = document.getElementById("m3-picker-list");
+      const items = kind === "model" ? MODEL_OPTIONS : MODE_OPTIONS;
+      const current = kind === "model" ? SELECTED_MODEL : CHAT_STATE.agentMode;
+      title.textContent = kind === "model" ? "Pilih Model AGY" : "Pilih Mode Kerja";
+      list.innerHTML = items.map((it, idx) => {
+        const active = it.id === current;
+        return `
+          <button type="button" onclick="pickM3Option(${idx})"
+            class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center justify-between gap-3 transition hover:brightness-110"
+            style="background:${active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">${esc(it.label)}</div>
+              ${it.desc ? `<div class="text-[11px] opacity-80 truncate">${esc(it.desc)}</div>` : ""}
+            </div>
+            <span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-xs font-bold"
+              style="background:${active ? "var(--md-primary)" : "transparent"};color:${active ? "var(--md-on-primary)" : "transparent"};border:1.5px solid ${active ? "var(--md-primary)" : "var(--md-outline)"}">✓</span>
+          </button>`;
+      }).join("");
+      document.getElementById("m3-picker").classList.remove("hidden");
+    }
+
+    function closePicker() {
+      document.getElementById("m3-picker").classList.add("hidden");
+    }
+
+    function pickM3Option(idx) {
+      const items = ACTIVE_PICKER_KIND === "model" ? MODEL_OPTIONS : MODE_OPTIONS;
+      const chosen = items[idx];
+      closePicker();
+      if (!chosen) return;
+      if (ACTIVE_PICKER_KIND === "model") {
+        setSelectedModel(chosen.id);
+        showToast(`Model: ${chosen.label}`);
+      } else {
+        setAgentMode(chosen.id);
+      }
+    }
+
+    function renderAddDirs() {
+      const box = document.getElementById("chat-dirs");
+      if (!CHAT_STATE.addDirs.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+      box.classList.remove("hidden");
+      box.innerHTML = CHAT_STATE.addDirs.map((d, i) => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] mono" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">
+          📁 ${esc(d)}
+          <button type="button" onclick="removeAddDir(${i})" class="ml-0.5 font-bold hover:opacity-70">✕</button>
+        </span>
+      `).join("");
+    }
+
+    function removeAddDir(idx) {
+      CHAT_STATE.addDirs.splice(idx, 1);
+      renderAddDirs();
+    }
+
+    function getFilteredSlash(query) {
+      const q = query.trim().toLowerCase();
+      if (!q.startsWith("/") || q.includes(" ")) return [];
+      return SLASH_COMMANDS.filter(c => c.cmd.startsWith(q) || c.desc.toLowerCase().includes(q.slice(1))).slice(0, 14);
+    }
+
+    function renderSlashMenu(items) {
+      const menu = document.getElementById("chat-slashmenu");
+      if (!items.length) { menu.classList.add("hidden"); menu.innerHTML = ""; return; }
+      if (CHAT_STATE.slashIdx >= items.length) CHAT_STATE.slashIdx = 0;
+      menu.classList.remove("hidden");
+      menu.innerHTML = items.map((c, idx) => `
+        <button type="button" onclick="pickSlashCmd('${c.cmd}',${c.autoRun})"
+          class="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs transition"
+          style="background:${idx === CHAT_STATE.slashIdx ? "var(--md-pri-cont)" : "transparent"};color:${idx === CHAT_STATE.slashIdx ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+          <div class="min-w-0">
+            <span class="font-bold mono">${esc(c.cmd)}</span>
+            ${c.hint ? `<span class="text-[10px] opacity-75 mono ml-1">${esc(c.hint)}</span>` : ""}
+            <div class="text-[11px] opacity-80 truncate">${esc(c.desc)}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] shrink-0" style="background:var(--md-surf);color:var(--md-subtext)">${esc(c.cat)}</span>
+        </button>
+      `).join("");
+    }
+
+    function toggleSlashMenu() {
+      const inp = document.getElementById("chat-input");
+      const menu = document.getElementById("chat-slashmenu");
+      if (!menu.classList.contains("hidden")) { menu.classList.add("hidden"); return; }
+      if (!inp.value.startsWith("/")) inp.value = "/";
+      inp.focus();
+      CHAT_STATE.slashIdx = 0;
+      renderSlashMenu(SLASH_COMMANDS);
+    }
+
+    function pickSlashCmd(cmd, autoRun) {
+      const inp = document.getElementById("chat-input");
+      document.getElementById("chat-slashmenu").classList.add("hidden");
+      if (autoRun) { inp.value = cmd; sendAgyChat(); }
+      else { inp.value = cmd + " "; inp.focus(); }
+    }
+
+    function onChatInput(el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 160) + "px";
+      const val = el.value;
+      if (val.startsWith("/") && !val.includes(" ") && !val.includes("\n")) {
+        CHAT_STATE.slashIdx = 0;
+        renderSlashMenu(getFilteredSlash(val));
+      } else {
+        document.getElementById("chat-slashmenu").classList.add("hidden");
+      }
+    }
+
+    function onChatKeyDown(event) {
+      const menu = document.getElementById("chat-slashmenu");
+      const val = document.getElementById("chat-input").value;
+      if (!menu.classList.contains("hidden")) {
+        const items = (val === "/" || !val.startsWith("/")) ? SLASH_COMMANDS : getFilteredSlash(val);
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          CHAT_STATE.slashIdx = (CHAT_STATE.slashIdx + 1) % Math.max(1, items.length);
+          return renderSlashMenu(items);
+        }
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          CHAT_STATE.slashIdx = (CHAT_STATE.slashIdx - 1 + items.length) % Math.max(1, items.length);
+          return renderSlashMenu(items);
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          return menu.classList.add("hidden");
+        }
+        if ((event.key === "Enter" || event.keyCode === 13) && !event.shiftKey) {
+          const picked = items[CHAT_STATE.slashIdx];
+          if (picked && val.trim() !== picked.cmd && !val.includes(" ")) {
+            event.preventDefault();
+            return pickSlashCmd(picked.cmd, picked.autoRun);
+          }
+        }
+      }
+      if ((event.key === "Enter" || event.keyCode === 13) && !event.shiftKey) {
+        event.preventDefault();
+        sendAgyChat();
+      }
+    }
+
+    function setSendButtonState(streaming) {
+      const btn = document.getElementById("btn-chat-send");
+      if (streaming) {
+        btn.className = "m3-btn m3-btn-err w-9 h-9 flex items-center justify-center shrink-0";
+        btn.title = "Hentikan";
+        btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>`;
+      } else {
+        btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
+        btn.title = "Kirim pesan";
+        btn.innerHTML = `<i data-lucide="arrow-up" class="w-4 h-4"></i>`;
+      }
+      lucide.createIcons();
+    }
+
+    function onSendOrStop() {
+      if (CHAT_STATE.abortCtrl) {
+        CHAT_STATE.runGen++;
+        try { CHAT_STATE.abortCtrl.abort(); } catch (e) {}
+        CHAT_STATE.abortCtrl = null;
+        const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
+        if (last && last.streaming) {
+          last.streaming = false;
+          last.text = last.text ? `${last.text}\n\n*(Dihentikan oleh user)*` : "*(Dihentikan oleh user)*";
+        }
+        document.getElementById("chat-status").textContent = "Dihentikan";
+        setSendButtonState(false);
+        renderChatMessages();
+        return;
+      }
+      sendAgyChat();
+    }
+
+    function dateGroupLabel(iso) {
+      if (!iso) return "Lainnya";
+      const d = new Date(iso);
+      const now = new Date();
+      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const startItem = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const diffDays = Math.round((startToday - startItem) / 86400000);
+      if (diffDays <= 0) return "Hari Ini";
+      if (diffDays === 1) return "Kemarin";
+      if (diffDays <= 7) return "7 Hari Terakhir";
+      return "Lebih Lama";
+    }
+
+    function renderSessionsSidebar() {
+      const box = document.getElementById("sidebar-sessions");
+      const q = (document.getElementById("session-search").value || "").trim().toLowerCase();
+      const filtered = SESSIONS_CACHE.filter(s => !q || String(s.title || "").toLowerCase().includes(q));
+      if (filtered.length === 0) {
+        box.innerHTML = `<div class="px-2 py-6 text-center text-[11px]" style="color:var(--md-subtext)">${q ? "Tidak ada chat yang cocok." : "Belum ada riwayat chat."}</div>`;
+        return;
+      }
+      const groups = {};
+      for (const s of filtered) {
+        const g = dateGroupLabel(s.updatedAt);
+        if (!groups[g]) groups[g] = [];
+        groups[g].push(s);
+      }
+      box.innerHTML = Object.entries(groups).map(([label, items]) => `
+        <div class="space-y-0.5">
+          <div class="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider" style="color:var(--md-subtext)">${esc(label)}</div>
+          ${items.map(s => {
+            const active = s.id === CHAT_STATE.convId;
+            return `
+              <div class="group flex items-center gap-1 px-2.5 py-2 rounded-xl transition cursor-pointer"
+                style="background:${active ? "var(--md-pri-cont)" : "transparent"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}"
+                onclick="openChatSession('${esc(s.id)}'); if(window.innerWidth<768) toggleSidebar(false);">
+                <span class="flex-1 truncate text-[12px] font-medium" title="${esc(s.title)}">${esc(s.title)}</span>
+                <div class="flex items-center gap-1 shrink-0 opacity-75 md:opacity-0 md:group-hover:opacity-100 transition" onclick="event.stopPropagation()">
+                  <button onclick="renameChatSession('${esc(s.id)}','${esc(s.title)}')" class="w-5 h-5 rounded-md flex items-center justify-center hover:bg-black/20 text-[11px]" title="Ganti nama">✎</button>
+                  <button onclick="deleteChatSession('${esc(s.id)}')" class="w-5 h-5 rounded-md flex items-center justify-center hover:bg-black/20 text-rose-300 text-[11px]" title="Hapus">✕</button>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>
+      `).join("");
+    }
+
+    async function loadChatSessionsList() {
+      try {
+        const r = await fetch("/api/agy/chat/sessions");
+        const d = await r.json();
+        SESSIONS_CACHE = d.sessions || [];
+        renderSessionsSidebar();
+      } catch (e) {
+        document.getElementById("sidebar-sessions").innerHTML = `<div class="px-2 py-4 text-center text-[11px] text-rose-300">Gagal memuat sesi.</div>`;
+      }
+    }
+
+    async function openChatSession(id) {
+      CHAT_STATE.runGen++;
+      if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} CHAT_STATE.abortCtrl = null; setSendButtonState(false); }
+      const r = await fetch("/api/agy/chat/sessions/get", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id })
+      });
+      const d = await r.json();
+      if (!d.ok || !d.session) return showToast(d.error || "Gagal membuka sesi", true);
+      CHAT_STATE.showAllMsgs = false;
+      CHAT_STATE.convId = d.session.id;
+      CHAT_STATE.messages = d.session.messages || [];
+      if (d.session.model) {
+        setSelectedModel(d.session.model);
+      }
+      document.getElementById("footer-session-badge").textContent = `${d.session.title.slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
+      renderChatMessages();
+      renderSessionsSidebar();
+    }
+
+    async function renameChatSession(id, oldTitle) {
+      const next = await m3Prompt("Ganti Nama Sesi", "Masukkan nama baru untuk percakapan ini:", oldTitle || "", "Judul sesi...");
+      if (!next || !next.trim()) return;
+      const r = await fetch("/api/agy/chat/sessions/rename", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title: next.trim() })
+      });
+      if (r.ok) {
+        if (id === CHAT_STATE.convId) document.getElementById("footer-session-badge").textContent = `${next.trim().slice(0, 22)} (${id.slice(0, 8)})`;
+        loadChatSessionsList();
+      }
+    }
+
+    async function deleteChatSession(id) {
+      if (!await m3Confirm("Hapus Sesi Chat", "Riwayat percakapan ini akan dihapus permanen.", "Hapus", true)) return;
+      const r = await fetch("/api/agy/chat/sessions/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id })
+      });
+      if (r.ok) {
+        if (id === CHAT_STATE.convId) resetAgyChat();
+        loadChatSessionsList();
+      }
+    }
+
+    function resetAgyChat() {
+      CHAT_STATE.runGen++;
+      if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} CHAT_STATE.abortCtrl = null; }
+      setSendButtonState(false);
+      document.getElementById("chat-status").textContent = "Siap";
+      CHAT_STATE.showAllMsgs = false;
+      CHAT_STATE.convId = "";
+      CHAT_STATE.messages = [];
+      CHAT_STATE.pendingFiles = [];
+      renderPendingFiles();
+      document.getElementById("footer-session-badge").textContent = "Sesi Baru";
+      renderChatMessages();
+      renderSessionsSidebar();
+    }
+
+    async function loadAgyModels(notify = false) {
+      const st = document.getElementById("chat-status");
+      if (notify) st.textContent = "Memuat model...";
+      try {
+        const r = await fetch("/api/agy/models");
+        const d = await r.json();
+        if (d.ok && d.models && d.models.length > 0) {
+          MODEL_OPTIONS = d.models.map(m => ({ id: m.id, label: m.label, desc: m.id }));
+          if (!setSelectedModel(SELECTED_MODEL)) setSelectedModel(MODEL_OPTIONS[0].id);
+          if (notify) { st.textContent = "Siap"; showToast(`${d.models.length} model dimuat`); }
+        } else if (notify) {
+          st.textContent = "Siap";
+          showToast(d.error || "Gagal memuat model", true);
+        }
+      } catch (e) {
+        if (notify) st.textContent = "Error jaringan";
+      }
+    }
+
+    function openLightbox(url, title) {
+      document.getElementById("m3-lb-img").src = url;
+      document.getElementById("m3-lb-title").textContent = title || "Preview Gambar";
+      document.getElementById("m3-lb-dl").href = url;
+      document.getElementById("m3-lightbox").classList.remove("hidden");
+    }
+    function closeLightbox() {
+      document.getElementById("m3-lightbox").classList.add("hidden");
+      document.getElementById("m3-lb-img").src = "";
+    }
+
+    function fmtSec(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function toggleM3Audio(btn) {
+      const wrap = btn.closest(".m3-audio-card");
+      const aud = wrap.querySelector("audio");
+      const icon = btn.querySelector("span");
+      if (aud.paused) {
+        document.querySelectorAll(".m3-audio-card audio").forEach(a => {
+          if (a !== aud && !a.paused) { a.pause(); a.closest(".m3-audio-card").querySelector("button span").textContent = "▶"; }
+        });
+        aud.play();
+        icon.textContent = "❚❚";
+      } else {
+        aud.pause();
+        icon.textContent = "▶";
+      }
+    }
+
+    function initM3Audio(aud) {
+      const wrap = aud.closest(".m3-audio-card");
+      const seek = wrap.querySelector("input[type=range]");
+      const timeEl = wrap.querySelector(".m3-aud-time");
+      const btnSpan = wrap.querySelector("button span");
+      aud.ontimeupdate = () => {
+        if (aud.duration) seek.value = Math.round((aud.currentTime / aud.duration) * 100);
+        timeEl.textContent = `${fmtSec(aud.currentTime)} / ${fmtSec(aud.duration || 0)}`;
+      };
+      aud.onloadedmetadata = () => { timeEl.textContent = `0:00 / ${fmtSec(aud.duration)}`; };
+      aud.onended = () => { btnSpan.textContent = "▶"; seek.value = 0; };
+      seek.oninput = () => { if (aud.duration) aud.currentTime = (seek.value / 100) * aud.duration; };
+    }
+
+    function copyCodeBlock(btn) {
+      const pre = btn.closest(".code-wrap").querySelector("pre");
+      if (!pre) return;
+      navigator.clipboard.writeText(pre.textContent).then(() => {
+        showToast("Kode tersalin!");
+        const orig = btn.textContent;
+        btn.textContent = "Tersalin!";
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+      });
+    }
+
+    function copyMsgText(idx) {
+      const msg = CHAT_STATE.messages[idx];
+      if (!msg || !msg.text) return;
+      navigator.clipboard.writeText(msg.text).then(() => showToast("Teks balasan tersalin!"));
+    }
+
+    function toggleHtmlPreview(btn) {
+      const wrap = btn.closest(".code-wrap");
+      const frame = wrap.querySelector("iframe");
+      const pre = wrap.querySelector("pre");
+      if (frame.classList.contains("hidden")) {
+        frame.srcdoc = pre.textContent;
+        frame.classList.remove("hidden");
+        pre.classList.add("hidden");
+        btn.textContent = "Lihat Kode";
+      } else {
+        frame.classList.add("hidden");
+        pre.classList.remove("hidden");
+        btn.textContent = "Preview HTML";
+      }
+    }
+
+    function mediaUrl(src) {
+      if (/^https?:\/\//i.test(src)) return src;
+      return "/api/media?path=" + encodeURIComponent(src.replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\/\//, "/").replace(/^file:\/\//, ""));
+    }
+
+    function renderMd(raw) {
+      const codeBlocks = [];
+      let s = esc(String(raw || "").trim());
+      s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const cleanLang = (lang || "text").toLowerCase();
+        const isHtml = cleanLang === "html" || cleanLang === "svg";
+        codeBlocks.push(`
+          <div class="code-wrap my-3 rounded-2xl overflow-hidden" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="flex items-center justify-between px-3.5 py-2 text-[11px] mono" style="background:var(--md-surf-high);color:var(--md-subtext)">
+              <span class="font-semibold">${esc(cleanLang)}</span>
+              <div class="flex gap-3">
+                ${isHtml ? `<button onclick="toggleHtmlPreview(this)" class="font-semibold hover:opacity-80" style="color:var(--md-primary)">Preview HTML</button>` : ""}
+                <button onclick="copyCodeBlock(this)" class="font-semibold hover:opacity-80" style="color:var(--md-primary)">Salin kode</button>
+              </div>
+            </div>
+            <pre class="p-3.5 overflow-x-auto mono text-[12px] leading-relaxed whitespace-pre" style="color:var(--md-text)">${code.replace(/\n$/, "")}</pre>
+            ${isHtml ? `<iframe sandbox="allow-scripts" class="hidden w-full h-64 bg-white border-0"></iframe>` : ""}
+          </div>`);
+        return `@@CODEBLOCK_${idx}@@`;
+      });
+
+      const mediaTag = (label, href) => {
+        const clean = href.replace(/&amp;/g, "&");
+        if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
+          const u = mediaUrl(clean);
+          return `<div class="my-3"><img onclick="openLightbox('${esc(u)}','${esc(label)}')" src="${esc(u)}" alt="${esc(label)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /><div class="text-[11px] mono mt-1" style="color:var(--md-subtext)">${esc(label)} · tap untuk perbesar</div></div>`;
+        }
+        if (/\.(mp4|webm|mov)(\?.*)?$/i.test(clean)) {
+          const u = mediaUrl(clean);
+          return `<div class="my-3"><video controls playsinline class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"><source src="${esc(u)}" /></video><div class="text-[11px] mono mt-1" style="color:var(--md-subtext)">${esc(label)}</div></div>`;
+        }
+        if (/\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(clean)) {
+          const u = mediaUrl(clean);
+          return `
+            <div class="m3-audio-card my-3 p-3.5 rounded-2xl max-w-sm space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+              <div class="flex items-center gap-3">
+                <button type="button" onclick="toggleM3Audio(this)" class="m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0 text-xs"><span>▶</span></button>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-semibold truncate">${esc(label)}</div>
+                  <div class="m3-aud-time text-[10px] mono" style="color:var(--md-subtext)">0:00 / 0:00</div>
+                </div>
+                <a href="${esc(u)}" download class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10px] shrink-0">Unduh</a>
+              </div>
+              <input type="range" min="0" max="100" value="0" class="w-full h-1.5 rounded-full cursor-pointer" style="accent-color:var(--md-primary)" />
+              <audio preload="metadata" onloadedmetadata="initM3Audio(this)" oncanplay="if(!this.ontimeupdate)initM3Audio(this)"><source src="${esc(u)}" /></audio>
+            </div>`;
+        }
+        if (/^file:\/\//i.test(clean)) {
+          return `<span class="inline-flex items-center px-2 py-0.5 rounded-md mono text-[12px]" style="background:var(--md-surf-high);color:var(--md-primary)" title="${esc(clean)}">${esc(label)}</span>`;
+        }
+        return `<a href="${esc(clean)}" target="_blank" rel="noopener" class="underline font-medium" style="color:var(--md-primary)">${esc(label)}</a>`;
+      };
+
+      const inlineFmt = (str) => str
+        .replace(/!?\[([^\]]*)\]\(([^)]+)\)/g, (_, lbl, url) => mediaTag(lbl || "media", url))
+        .replace(/`([^`]+)`/g, `<code class="px-1.5 py-0.5 rounded-md mono text-[12px]" style="background:var(--md-surf-high);color:var(--md-primary)">$1</code>`)
+        .replace(/\*\*([^*]+)\*\*/g, `<strong class="font-semibold text-white">$1</strong>`)
+        .replace(/\*([^*]+)\*/g, `<em class="italic opacity-90">$1</em>`);
+
+      const lines = s.split("\n");
+      const out = [];
+      let tableRows = [];
+      const flushTable = () => {
+        if (tableRows.length === 0) return;
+        const rowsHtml = tableRows.filter(r => !/^\|?[\s:-]+(\|[\s:-]+)+\|?$/.test(r)).map((r, i) => {
+          const cells = r.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+          const tag = i === 0 ? "th" : "td";
+          const cls = i === 0 ? "px-3.5 py-2.5 font-semibold text-left" : "px-3.5 py-2";
+          return `<tr style="${i === 0 ? "background:var(--md-surf-high)" : "border-top:1px solid var(--md-outline)"}">${cells.map(c => `<${tag} class="${cls}">${inlineFmt(c)}</${tag}>`).join("")}</tr>`;
+        }).join("");
+        out.push(`<div class="my-3 overflow-x-auto rounded-2xl" style="border:1px solid var(--md-outline)"><table class="w-full text-xs">${rowsHtml}</table></div>`);
+        tableRows = [];
+      };
+
+      for (const line of lines) {
+        if (/^\s*\|.*\|\s*$/.test(line)) { tableRows.push(line.trim()); continue; }
+        flushTable();
+        const cbMatch = line.trim().match(/^@@CODEBLOCK_(\d+)@@$/);
+        if (cbMatch) { out.push(codeBlocks[Number(cbMatch[1])]); continue; }
+        if (/^#{1,3}\s+/.test(line)) {
+          out.push(`<div class="font-bold text-[15px] pt-2.5 pb-1">${inlineFmt(line.replace(/^#{1,3}\s+/, ""))}</div>`);
+        } else if (/^&gt;\s?/.test(line)) {
+          out.push(`<div class="my-1.5 px-3.5 py-2 rounded-r-xl text-[13px]" style="border-left:3px solid var(--md-primary);background:var(--md-surf);color:var(--md-subtext)">${inlineFmt(line.replace(/^&gt;\s?/, ""))}</div>`);
+        } else if (/^\s*[-*]\s+/.test(line)) {
+          const indent = line.match(/^\s*/)[0].length >= 2 ? "pl-5" : "pl-2";
+          out.push(`<div class="${indent} flex gap-2 leading-[1.65]"><span class="shrink-0" style="color:var(--md-primary)">•</span><span>${inlineFmt(line.replace(/^\s*[-*]\s+/, ""))}</span></div>`);
+        } else if (/^\s*\d+\.\s+/.test(line)) {
+          const m = line.match(/^\s*(\d+\.)\s+(.*)$/);
+          out.push(`<div class="pl-1.5 flex gap-2 leading-[1.65] pt-0.5"><span class="font-semibold shrink-0" style="color:var(--md-primary)">${m[1]}</span><span>${inlineFmt(m[2])}</span></div>`);
+        } else if (line.trim() === "") {
+          out.push(`<div class="h-2"></div>`);
+        } else {
+          out.push(`<div class="leading-[1.65]">${inlineFmt(line)}</div>`);
+        }
+      }
+      flushTable();
+      return out.join("");
+    }
+
+    function renderChatMessages() {
+      const welcome = document.getElementById("welcome-screen");
+      const box = document.getElementById("chat-messages");
+      const scrollWrap = document.getElementById("chat-scroll");
+      if (CHAT_STATE.messages.length === 0) {
+        welcome.classList.remove("hidden");
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      welcome.classList.add("hidden");
+      box.classList.remove("hidden");
+
+      const renderOneMsg = (m, realIdx) => {
+        if (m.role === "user") {
+          return `
+            <div class="flex justify-end">
+              <div class="max-w-[85%] sm:max-w-[78%] rounded-[22px] rounded-br-[6px] px-4 py-2.5 whitespace-pre-wrap break-words leading-relaxed"
+                style="background:var(--user-bubble);color:var(--user-text)">${esc(m.text)}</div>
+            </div>`;
+        }
+
+        const toolsHtml = (m.toolCalls && m.toolCalls.length > 0)
+          ? `<div class="mb-2.5 space-y-1.5">${m.toolCalls.map(tc => `
+              <details ${tc.state === "ACTIVE" ? "open" : ""} class="rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <summary class="cursor-pointer font-medium mono flex items-center gap-1.5" style="color:var(--md-primary)">
+                  <span>${tc.state === "ACTIVE" ? "⏳ Menjalankan:" : "✓"}</span>
+                  <span>${esc(tc.name)}</span>
+                  <span class="opacity-70 font-normal">${tc.state === "ACTIVE" ? "..." : `(${Number(tc.duration || 0).toFixed(2)}s)`}</span>
+                </summary>
+                <div class="mt-2 space-y-1.5 mono text-[11px]" style="color:var(--md-subtext)">
+                  <div class="break-all">Args: ${esc(JSON.stringify(tc.parameters))}</div>
+                  ${tc.output ? `<pre class="p-2.5 rounded-xl overflow-auto max-h-40 whitespace-pre-wrap" style="background:var(--md-bg);color:var(--md-text)">${esc(tc.output)}</pre>` : ""}
+                </div>
+              </details>`).join("")}</div>`
+          : "";
+
+        const typingHtml = m.streaming
+          ? `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`
+          : "";
+
+        const actionsHtml = !m.streaming
+          ? `<div class="flex items-center justify-between flex-wrap gap-2 mt-2.5 pt-1 text-[11px]" style="color:var(--md-subtext)">
+              <div class="flex items-center gap-1">
+                <button onclick="copyMsgText(${realIdx})" class="px-2 py-1 rounded-lg hover:bg-white/5 flex items-center gap-1 transition" title="Salin teks">
+                  <span>Salin</span>
+                </button>
+                ${CHAT_STATE.convId ? `<button onclick="quickPrompt('/fork')" class="px-2 py-1 rounded-lg hover:bg-white/5 transition" title="Cabangkan sesi dari sini">Fork</button>` : ""}
+              </div>
+              ${m.meta ? `<span class="mono text-[10.5px] opacity-80">${esc(m.meta)}</span>` : ""}
+            </div>`
+          : "";
+
+        const bodyHtml = m.streaming
+          ? `<div class="whitespace-pre-wrap leading-[1.65]">${esc(m.text)}</div>`
+          : `<div class="space-y-0.5">${renderMd(m.text)}</div>`;
+
+        return `
+          <div class="flex items-start gap-3">
+            <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${m.streaming ? "animate-pulse" : ""}"
+              style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+              <span class="text-xs font-bold">✦</span>
+            </div>
+            <div class="min-w-0 flex-1 break-words">
+              ${toolsHtml}${bodyHtml}${typingHtml}${actionsHtml}
+            </div>
+          </div>`;
+      };
+
+      const lastIdx = CHAT_STATE.messages.length - 1;
+      const last = CHAT_STATE.messages[lastIdx];
+      if (last && last.streaming && box.lastElementChild && box.lastElementChild.dataset && box.lastElementChild.dataset.streaming === "1") {
+        box.lastElementChild.outerHTML = renderOneMsg(last, lastIdx).replace('<div class="flex items-start gap-3">', '<div data-streaming="1" class="flex items-start gap-3">');
+      } else {
+        const limit = CHAT_STATE.showAllMsgs ? CHAT_STATE.messages.length : 30;
+        const hiddenCount = Math.max(0, CHAT_STATE.messages.length - limit);
+        const startOffset = hiddenCount;
+        const visibleMsgs = hiddenCount > 0 ? CHAT_STATE.messages.slice(-limit) : CHAT_STATE.messages;
+        const moreBtn = hiddenCount > 0
+          ? `<div class="text-center pb-2"><button onclick="CHAT_STATE.showAllMsgs=true;renderChatMessages();" class="m3-btn m3-btn-tonal px-4 py-1.5 text-xs">Muat ${hiddenCount} pesan sebelumnya</button></div>`
+          : "";
+        box.innerHTML = moreBtn + visibleMsgs.map((m, idx) => {
+          const html = renderOneMsg(m, startOffset + idx);
+          return (idx === visibleMsgs.length - 1 && m.streaming)
+            ? html.replace('<div class="flex items-start gap-3">', '<div data-streaming="1" class="flex items-start gap-3">')
+            : html;
+        }).join("");
+      }
+      scrollWrap.scrollTop = scrollWrap.scrollHeight;
+    }
+
+    function onChatFilesPicked(inputEl) {
+      for (const f of inputEl.files || []) {
+        if (f.size > 25 * 1024 * 1024) { showToast(`${f.name} melebihi 25 MB`, true); continue; }
+        CHAT_STATE.pendingFiles.push(f);
+      }
+      inputEl.value = "";
+      renderPendingFiles();
+    }
+
+    function removePendingFile(idx) {
+      CHAT_STATE.pendingFiles.splice(idx, 1);
+      renderPendingFiles();
+    }
+
+    function renderPendingFiles() {
+      const box = document.getElementById("chat-files");
+      if (!CHAT_STATE.pendingFiles.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+      box.classList.remove("hidden");
+      box.innerHTML = CHAT_STATE.pendingFiles.map((f, i) => `
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px]" style="background:var(--md-sec-cont);color:var(--md-on-sec-cont)">
+          <span class="truncate max-w-[160px]">📎 ${esc(f.name)}</span>
+          <span class="opacity-70 mono">${(f.size / 1024).toFixed(0)}KB</span>
+          <button type="button" onclick="removePendingFile(${i})" class="ml-1 font-bold hover:opacity-70">✕</button>
+        </div>
+      `).join("");
+    }
+
+    async function sendAgyChat() {
+      const inp = document.getElementById("chat-input");
+      const st = document.getElementById("chat-status");
+      const msg = inp.value.trim();
+      const filesToUpload = [...CHAT_STATE.pendingFiles];
+      if (!msg && filesToUpload.length === 0) return;
+      const model = SELECTED_MODEL;
+
+      inp.value = ""; inp.style.height = "auto";
+      document.getElementById("chat-slashmenu").classList.add("hidden");
+
+      let effectiveMsg = msg;
+      let isBtw = false;
+      let overrideMode = CHAT_STATE.agentMode;
+
+      if (msg.startsWith("/")) {
+        const sp = msg.trim().match(/^\/([a-zA-Z0-9_-]+)(?:\s+([\s\S]*))?$/);
+        if (sp) {
+          const cmd = sp[1].toLowerCase();
+          const arg = (sp[2] || "").trim();
+
+          if (cmd === "clear" || cmd === "new") {
+            resetAgyChat();
+            showToast("Chat baru siap");
+            return;
+          }
+          if (cmd === "help") {
+            const rows = SLASH_COMMANDS.map(c => `| \`${c.cmd}${c.hint ? " " + c.hint : ""}\` | ${c.cat} | ${c.desc} |`).join("\n");
+            return pushChatSysMsg(`### Daftar Slash Commands (\`/\`)\n\n| Command | Kategori | Fungsi |\n| --- | --- | --- |\n${rows}`, "/help");
+          }
+          if (cmd === "cd") {
+            if (!arg) return pushChatSysMsg(`📁 Workspace aktif sekarang: \`${OVERVIEW?.host?.workspaceDir || "-"}\`\n\nGunakan \`/cd /path/folder\` untuk mengganti.`, "/cd");
+            const wr = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: arg }) });
+            const wd = await wr.json();
+            if (!wd.ok) return showToast(wd.error || "Folder tidak valid", true);
+            await loadOverview();
+            return pushChatSysMsg(`📁 Workspace diubah ke: \`${wd.workspaceDir}\``, "/cd");
+          }
+          if (cmd === "rename") {
+            if (!CHAT_STATE.convId) return showToast("Mulai chat dulu sebelum rename sesi", true);
+            const title = arg || await m3Prompt("Ganti Nama Sesi", "Masukkan nama baru:", "", "Judul sesi...");
+            if (!title || !title.trim()) return;
+            const rr = await fetch("/api/agy/chat/sessions/rename", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: CHAT_STATE.convId, title: title.trim() }) });
+            if (rr.ok) {
+              document.getElementById("footer-session-badge").textContent = `${title.trim().slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
+              loadChatSessionsList();
+              pushChatSysMsg(`✅ Nama sesi diubah menjadi **${title.trim()}**.`, "/rename");
+            }
+            return;
+          }
+          if (["resume", "switch", "conversation"].includes(cmd)) {
+            await loadChatSessionsList();
+            const txt = SESSIONS_CACHE.length ? SESSIONS_CACHE.map((s, i) => `${i + 1}. **${s.title}** (\`${s.id.slice(0, 8)}\`, ${s.messageCount} pesan)`).join("\n") : "Belum ada sesi tersimpan.";
+            return pushChatSysMsg(`### Daftar Sesi Tersimpan\n\n${txt}\n\n*Pilih sesi di sidebar kiri untuk memuatnya.*`, "/resume");
+          }
+          if (cmd === "import") {
+            openImportModal();
+            return;
+          }
+          if (cmd === "fork" || cmd === "branch") {
+            if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk di-fork", true);
+            const fr = await fetch("/api/agy/chat/sessions/fork", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: CHAT_STATE.convId, title: arg }) });
+            const fd = await fr.json();
+            if (!fd.ok) return showToast(fd.error || "Gagal fork sesi", true);
+            CHAT_STATE.convId = fd.session.id;
+            CHAT_STATE.messages = fd.session.messages || [];
+            document.getElementById("footer-session-badge").textContent = `${fd.session.title.slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
+            renderChatMessages();
+            loadChatSessionsList();
+            showToast("Sesi dicabangkan (/fork)!");
+            return;
+          }
+          if (cmd === "rewind" || cmd === "undo") {
+            if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk di-rewind", true);
+            const turns = Math.max(1, parseInt(arg, 10) || 1);
+            const rr = await fetch("/api/agy/chat/sessions/rewind", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: CHAT_STATE.convId, turns }) });
+            const rd = await rr.json();
+            if (!rd.ok) return showToast(rd.error || "Gagal rewind", true);
+            CHAT_STATE.messages = rd.session.messages || [];
+            renderChatMessages();
+            loadChatSessionsList();
+            showToast(`Mundur ${rd.removed} turn`);
+            return;
+          }
+          if (cmd === "compact") {
+            if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk diringkas", true);
+            st.textContent = "Meringkas sesi...";
+            try {
+              const cr = await fetch("/api/agy/chat/sessions/compact", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: CHAT_STATE.convId, note: arg, model })
+              });
+              const cd = await cr.json();
+              if (!cd.ok) showToast(cd.error || "Gagal compact", true);
+              else {
+                CHAT_STATE.convId = cd.session.id;
+                CHAT_STATE.messages = cd.session.messages || [];
+                document.getElementById("footer-session-badge").textContent = `${cd.session.title.slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
+                renderChatMessages();
+                loadChatSessionsList();
+                showToast("Sesi diringkas (/compact)!");
+              }
+            } finally { st.textContent = "Siap"; }
+            return;
+          }
+          if (cmd === "copy") {
+            const assistants = CHAT_STATE.messages.filter(m => m.role === "assistant" && m.text);
+            const nth = Math.max(1, parseInt(arg, 10) || 1);
+            const target = assistants[assistants.length - nth];
+            if (!target) return showToast("Belum ada balasan untuk disalin", true);
+            await navigator.clipboard.writeText(target.text).catch(() => {});
+            showToast(`Balasan ke-${nth} terakhir tersalin!`);
+            return;
+          }
+          if (cmd === "mode") {
+            if (!arg) return pushChatSysMsg(`Mode aktif: **${CHAT_STATE.agentMode === "plan" ? "plan" : "eksekusi"}**. Pilihan: \`exec\` (eksekusi langsung) atau \`plan\` (\`--mode plan\`).`, "/mode");
+            const rawM = arg.toLowerCase();
+            if (!["exec", "default", "plan"].includes(rawM)) return showToast("Mode valid: exec atau plan", true);
+            const val = rawM === "plan" ? "plan" : "";
+            setAgentMode(val);
+            return pushChatSysMsg(`⚙️ Mode diubah ke **${val || "eksekusi"}**.`, "/mode");
+          }
+          if (cmd === "thinking") {
+            return pushChatSysMsg("ℹ️ `agy` CLI mode headless (`stream-json`) tidak mengirim teks proses berpikir mentah (hanya statistik `thinking_tokens` di footer balasan). Gunakan dropdown model **Low / Medium / High / XHigh** untuk mengatur kedalaman berpikir.", "/thinking");
+          }
+          if (cmd === "effort") {
+            const lv = arg.toLowerCase();
+            if (!["low", "medium", "high", "xhigh"].includes(lv)) return pushChatSysMsg("Pilih level: `/effort low`, `medium`, `high`, atau `xhigh`.", "/effort");
+            const targetModel = `gemini-4-hydrogen-${lv}`;
+            setSelectedModel(targetModel);
+            return pushChatSysMsg(`⚡ Effort model diubah ke **${lv}** (\`${targetModel}\`).`, "/effort");
+          }
+          if (cmd === "model") {
+            if (!arg) {
+              const opts = MODEL_OPTIONS.map(o => `- \`${o.id}\` — ${o.label}${o.id === SELECTED_MODEL ? " **(Aktif)**" : ""}`).join("\n");
+              return pushChatSysMsg(`### Model Tersedia\n\n${opts}\n\nKetik \`/model <id>\` untuk ganti atau \`/model <id> <prompt>\` untuk 1x jalan.`, "/model");
+            }
+            const parts = arg.split(/\s+/);
+            const mId = parts[0];
+            const restPrompt = parts.slice(1).join(" ").trim();
+            if (!setSelectedModel(mId)) return showToast(`Model tidak ditemukan: ${mId}`, true);
+            if (!restPrompt) return pushChatSysMsg(`🤖 Model aktif diubah ke **${mId}**.`, "/model");
+            effectiveMsg = restPrompt;
+          } else if (cmd === "add-dir") {
+            if (!arg || arg === "list") {
+              return pushChatSysMsg(CHAT_STATE.addDirs.length ? `📁 **Workspace Tambahan:**\n${CHAT_STATE.addDirs.map(d => `- \`${d}\``).join("\n")}` : "Belum ada folder tambahan. Gunakan `/add-dir /path/folder`.", "/add-dir");
+            }
+            if (arg === "clear") {
+              CHAT_STATE.addDirs = [];
+              renderAddDirs();
+              return pushChatSysMsg("📁 Semua folder `--add-dir` dibersihkan.", "/add-dir");
+            }
+            const ar = await fetch("/api/agy/slash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "add-dir", args: arg }) });
+            const ad = await ar.json();
+            if (!ad.ok) return showToast(ad.error || "Folder tidak valid", true);
+            if (!CHAT_STATE.addDirs.includes(ad.path)) CHAT_STATE.addDirs.push(ad.path);
+            renderAddDirs();
+            return pushChatSysMsg(`📁 Folder ditambahkan: \`${ad.path}\``, "/add-dir");
+          } else if (cmd === "context") {
+            let totals = null;
+            if (CHAT_STATE.convId) {
+              const cr = await fetch("/api/agy/slash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "context", conversationId: CHAT_STATE.convId }) });
+              const cd = await cr.json();
+              totals = cd.session?.usageTotals || null;
+            }
+            return pushChatSysMsg(`### Context & Token Sesi\n\n| Item | Nilai |\n| --- | --- |\n| Sesi ID | \`${CHAT_STATE.convId || "baru"}\` |\n| Workspace | \`${OVERVIEW?.host?.workspaceDir || "-"}\` |\n| Model | \`${model}\` |\n| Jumlah Pesan | ${CHAT_STATE.messages.length} |\n| Extra Dir | ${CHAT_STATE.addDirs.length ? CHAT_STATE.addDirs.map(d => "`" + d + "`").join(", ") : "-"} |\n| Input / Output / Think / Total | ${totals ? `${fmtNum(totals.input)} / ${fmtNum(totals.output)} / ${fmtNum(totals.thinking)} / **${fmtNum(totals.total)}**` : "0 (belum ada turn)"} |`, "/context");
+          } else if (cmd === "config" || cmd === "settings") {
+            return pushChatSysMsg(`### Konfigurasi Chat\n\n- **Workspace:** \`${OVERVIEW?.host?.workspaceDir || "-"}\`\n- **Model:** \`${model}\`\n- **Mode:** \`${CHAT_STATE.agentMode || "eksekusi"}\`\n- **Add Dirs:** ${CHAT_STATE.addDirs.length ? CHAT_STATE.addDirs.join(", ") : "(none)"}`, "/config");
+          } else if (cmd === "logout") {
+            agyLogout();
+            return;
+          } else if (["usage", "quota", "credits", "skills", "agents", "hooks", "permissions", "plugin", "plugins", "changelog", "diff", "tasks"].includes(cmd)) {
+            st.textContent = `Menjalankan /${cmd}...`;
+            try {
+              const sr = await fetch("/api/agy/slash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: cmd, args: arg }) });
+              const sd = await sr.json();
+              pushChatSysMsg(sd.markdown || sd.error || "(kosong)", `/${cmd}`);
+            } finally { st.textContent = "Siap"; }
+            return;
+          } else if (cmd === "btw") {
+            if (!arg) return showToast("Ketik pertanyaan setelah /btw", true);
+            isBtw = true;
+            effectiveMsg = `[Pertanyaan Sampingan /btw — jawab ringkas tanpa mengubah tugas utama]: ${arg}`;
+          } else if (cmd === "plan") {
+            overrideMode = "plan";
+            effectiveMsg = msg;
+          }
+        }
+      }
+
+      CHAT_STATE.pendingFiles = [];
+      renderPendingFiles();
+
+      const uploaded = [];
+      if (filesToUpload.length > 0) {
+        st.textContent = `Mengunggah ${filesToUpload.length} file...`;
+        for (const f of filesToUpload) {
+          try {
+            const up = await fetch(`/api/agy/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+            const ud = await up.json();
+            if (ud.ok) uploaded.push(ud);
+            else showToast(ud.error || `Gagal unggah ${f.name}`, true);
+          } catch (e) {
+            showToast(`Gagal unggah ${f.name}`, true);
+          }
+        }
+        if (!msg && uploaded.length === 0) { st.textContent = "Siap"; return; }
+      }
+
+      const uiText = (msg || "Tolong periksa file berikut:") + (uploaded.length ? "\n" + uploaded.map(u => `📎 ${u.name}`).join("  ") : "");
+      CHAT_STATE.messages.push({ role: "user", text: uiText });
+      const aiMsg = { role: "assistant", text: "", toolCalls: [], streaming: true, statusText: "Menghubungi AGY..." };
+      CHAT_STATE.messages.push(aiMsg);
+      renderChatMessages();
+      st.textContent = `Memanggil ${model}...`;
+
+      const myGen = ++CHAT_STATE.runGen;
+      if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} }
+      CHAT_STATE.abortCtrl = new AbortController();
+      setSendButtonState(true);
+
+      try {
+        const r = await fetch("/api/agy/chat/stream", {
+          method: "POST",
+          signal: CHAT_STATE.abortCtrl.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: effectiveMsg,
+            model: SELECTED_MODEL,
+            conversationId: CHAT_STATE.convId,
+            attachments: uploaded,
+            agentMode: overrideMode,
+            addDirs: CHAT_STATE.addDirs,
+            isBtw
+          })
+        });
+        if (!r.ok || !r.body) {
+          const errD = await r.json().catch(() => ({}));
+          aiMsg.text = "Error: " + (errD.error || "Gagal streaming AGY");
+          aiMsg.streaming = false;
+          st.textContent = "Error";
+          renderChatMessages();
+          return;
+        }
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        while (true) {
+          if (myGen !== CHAT_STATE.runGen) break;
+          const { value, done } = await reader.read();
+          if (done || myGen !== CHAT_STATE.runGen) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split("\n\n");
+          buf = parts.pop();
+          for (const part of parts) {
+            const line = part.trim();
+            if (!line.startsWith("data:")) continue;
+            try {
+              const ev = JSON.parse(line.slice(5).trim());
+              if (ev.type === "status") {
+                aiMsg.statusText = ev.text;
+                st.textContent = ev.text;
+              } else if (ev.type === "tool_start") {
+                aiMsg.toolCalls.push(ev.tool);
+                aiMsg.statusText = `Menjalankan ${ev.tool.name}...`;
+                st.textContent = `Tool: ${ev.tool.name}...`;
+              } else if (ev.type === "tool_done") {
+                const idx = aiMsg.toolCalls.findIndex(t => t.index === ev.tool.index);
+                if (idx >= 0) aiMsg.toolCalls[idx] = ev.tool;
+                else aiMsg.toolCalls.push(ev.tool);
+                aiMsg.statusText = "Menyusun jawaban...";
+              } else if (ev.type === "thinking") {
+                aiMsg.thinking = (aiMsg.thinking || "") + ev.text;
+                aiMsg.statusText = "Sedang berpikir...";
+                st.textContent = "Berpikir...";
+              } else if (ev.type === "delta") {
+                aiMsg.text += ev.text;
+                aiMsg.statusText = "Mengetik...";
+                st.textContent = "Mengetik...";
+              } else if (ev.type === "error") {
+                aiMsg.text = "Error: " + ev.error;
+                aiMsg.streaming = false;
+                st.textContent = "Error";
+              } else if (ev.type === "done") {
+                if (ev.response) aiMsg.text = ev.response;
+                if (ev.meta) aiMsg.meta = ev.meta;
+                if (ev.usage?.thinking_tokens) aiMsg.thinkingTokens = ev.usage.thinking_tokens;
+                aiMsg.streaming = false;
+                if (ev.conversationId) {
+                  CHAT_STATE.convId = ev.conversationId;
+                  document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+                }
+                st.textContent = "Siap";
+                loadChatSessionsList();
+                loadOverview();
+              }
+              renderChatMessages();
+            } catch (e) {}
+          }
+        }
+      } catch (e) {
+        if (myGen === CHAT_STATE.runGen && e.name !== "AbortError") {
+          aiMsg.text = "Error jaringan saat streaming dari AGY.";
+          aiMsg.streaming = false;
+          st.textContent = "Error jaringan";
+          renderChatMessages();
+        }
+      } finally {
+        if (myGen === CHAT_STATE.runGen) {
+          aiMsg.streaming = false;
+          CHAT_STATE.abortCtrl = null;
+          setSendButtonState(false);
+          renderChatMessages();
+        }
+      }
+    }
+
+    async function checkAgyUsage() {
+      const btn = document.getElementById("btn-usage");
+      const grid = document.getElementById("agy-quota-grid");
+      btn.disabled = true;
+      grid.innerHTML = `<div class="p-3.5 rounded-2xl text-xs col-span-full" style="background:var(--md-surf);color:var(--md-subtext)">Mengambil kuota dari agy CLI...</div>`;
+      try {
+        const r = await fetch("/api/agy/usage");
+        const d = await r.json();
+        if (!d.ok || !d.quotas || d.quotas.length === 0) {
+          grid.innerHTML = `<div class="rounded-2xl p-3.5 text-xs col-span-full" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal cek kuota: ${esc(d.raw || "Belum login")}</div>`;
+        } else {
+          grid.innerHTML = d.quotas.map(q => {
+            const color = q.percent > 50 ? "var(--md-primary)" : q.percent > 20 ? "#f5c469" : "#f28b82";
+            const dt = q.resetAt ? new Date(q.resetAt) : null;
+            const resetStr = !q.resetAt ? "-" : (dt && !isNaN(dt.getTime()) ? dt.toLocaleString("id-ID") : q.resetAt);
+            const winLabel = q.window === "Weekly Limit Remaining" ? "Sisa Kuota Mingguan" : q.window === "Five Hour Limit Remaining" ? "Sisa Kuota 5 Jam" : q.window;
+            return `
+              <div class="p-3.5 rounded-2xl space-y-2" style="background:var(--md-surf-high)">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">${esc(winLabel)}</span>
+                  <span class="mono font-bold">${q.percent}%</span>
+                </div>
+                <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--md-bg)">
+                  <div class="h-full rounded-full" style="width:${q.percent}%;background:${color}"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px]" style="color:var(--md-subtext)">
+                  <span>${esc(q.model)}</span>
+                  <span class="mono">${esc(resetStr)}</span>
+                </div>
+              </div>`;
+          }).join("");
+        }
+      } catch (e) {
+        grid.innerHTML = `<div class="rounded-2xl p-3.5 text-xs col-span-full" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Error jaringan saat cek kuota.</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function activateAgyAccount(email) {
+      const r = await fetch("/api/agy/vault/activate", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email })
+      });
+      const d = await r.json();
+      showToast(d.message || d.error || "Selesai", !d.ok);
+      await loadOverview();
+      checkAgyUsage();
+    }
+
+    async function deleteAgyAccount(email) {
+      if (!await m3Confirm("Hapus Akun dari Brankas", `Hapus ${email} dari daftar akun tersimpan?`, "Hapus", true)) return;
+      const r = await fetch("/api/agy/vault/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email })
+      });
+      const d = await r.json();
+      if (!d.ok) showToast(d.error || "Gagal hapus", true); else showToast("Akun dihapus dari brankas");
+      loadOverview();
+    }
+
+    async function agyLogout() {
+      if (!await m3Confirm("Matikan Akun AGY", "Lepas akun aktif sementara? Semua akun tetap tersimpan di Brankas dalam status OFF.", "Matikan", true)) return;
+      const r = await fetch("/api/agy/logout", { method: "POST" });
+      const d = await r.json();
+      showToast(d.message || "Semua akun dimatikan (OFF)");
+      document.getElementById("agy-quota-grid").innerHTML = `<div class="p-3.5 rounded-2xl text-xs col-span-full" style="background:var(--md-surf);color:var(--md-subtext)">Semua akun sedang OFF. Klik <b>Pakai</b> pada akun di Brankas untuk menyalakan.</div>`;
+      loadOverview();
+    }
+
+    async function startAgyLogin() {
+      const box = document.getElementById("agy-login-box");
+      const msg = document.getElementById("agy-login-msg");
+      const link = document.getElementById("agy-oauth-link");
+      box.classList.remove("hidden");
+      link.href = "#";
+      msg.style.color = "var(--md-subtext)";
+      msg.textContent = "Membuat link OAuth Google via agy CLI...";
+      try {
+        const r = await fetch("/api/agy/login/start", { method: "POST" });
+        const d = await r.json();
+        if (d.ok && d.url) {
+          link.href = d.url;
+          msg.style.color = "var(--md-primary)";
+          msg.textContent = "Link siap! Klik tombol 1, login Google, lalu paste authorization code di kotak 2 dan klik Submit.";
+        } else {
+          msg.style.color = "#f28b82";
+          msg.textContent = "Error: " + (d.error || "Gagal membuat link");
+        }
+      } catch (e) {
+        msg.style.color = "#f28b82";
+        msg.textContent = "Error jaringan saat membuat link login.";
+      }
+    }
+
+    async function completeAgyLogin() {
+      const code = document.getElementById("agy-oauth-code").value.trim();
+      const msg = document.getElementById("agy-login-msg");
+      if (!code || code.length < 10) {
+        msg.style.color = "#f28b82";
+        msg.textContent = "Validasi gagal: Authorization code / callback URL terlalu pendek.";
+        return;
+      }
+      msg.style.color = "var(--md-subtext)";
+      msg.textContent = "Memverifikasi kode login...";
+      try {
+        const r = await fetch("/api/agy/login/complete", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          msg.style.color = "var(--md-primary)";
+          msg.textContent = d.message || "Berhasil login!";
+          document.getElementById("agy-oauth-code").value = "";
+          loadOverview();
+          checkAgyUsage();
+        } else {
+          msg.style.color = "#f28b82";
+          msg.textContent = d.error || "Login gagal!";
+        }
+      } catch (e) {
+        msg.style.color = "#f28b82";
+        msg.textContent = "Error jaringan saat verifikasi kode.";
+      }
+    }
+
+    let IMPORT_CACHE = null;
+    let IMPORT_FILTER = "all";
+
+    function openImportModal() {
+      document.getElementById("import-modal").classList.remove("hidden");
+      lucide.createIcons();
+      loadImportDiscover();
+    }
+
+    function closeImportModal() {
+      document.getElementById("import-modal").classList.add("hidden");
+    }
+
+    function setImportFilter(src) {
+      IMPORT_FILTER = src;
+      renderImportPills();
+      renderImportList();
+    }
+
+    function renderImportPills() {
+      const counts = IMPORT_CACHE?.counts || {};
+      const total = IMPORT_CACHE?.sessions?.length || 0;
+      const defs = [
+        ["all", "Semua", total],
+        ["agy-cli", "AGY CLI", counts["agy-cli"] || 0],
+        ["agy-ide", "AGY IDE", counts["agy-ide"] || 0],
+        ["hermes", "Hermes", counts["hermes"] || 0],
+        ["claude-code", "Claude Code", counts["claude-code"] || 0],
+        ["codex-cli", "Codex CLI", counts["codex-cli"] || 0],
+        ["gemini-cli", "Gemini CLI", counts["gemini-cli"] || 0],
+        ["paste", "Paste / File", null]
+      ];
+      document.getElementById("import-source-pills").innerHTML = defs.map(([id, label, cnt]) => {
+        const active = IMPORT_FILTER === id;
+        return `<button type="button" onclick="setImportFilter('${id}')" class="shrink-0 px-3 py-1.5 rounded-full font-semibold transition"
+          style="background:${active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+          ${esc(label)}${cnt !== null ? ` <span class="opacity-75 mono">(${cnt})</span>` : ""}
+        </button>`;
+      }).join("");
+    }
+
+    async function loadImportDiscover() {
+      document.getElementById("import-list-box").innerHTML = `<div class="p-4 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Memindai sesi dari harness lokal...</div>`;
+      try {
+        const r = await fetch("/api/agy/chat/import/discover");
+        const d = await r.json();
+        IMPORT_CACHE = d;
+        renderImportPills();
+        renderImportList();
+      } catch (e) {
+        document.getElementById("import-list-box").innerHTML = `<div class="p-4 rounded-2xl text-xs text-rose-300" style="background:var(--md-err-cont)">Gagal memindai sesi lokal.</div>`;
+      }
+    }
+
+    let IMPORT_VISIBLE_ITEMS = [];
+    function renderImportList() {
+      const isPaste = IMPORT_FILTER === "paste";
+      document.getElementById("import-paste-box").classList.toggle("hidden", !isPaste);
+      document.getElementById("import-list-box").classList.toggle("hidden", isPaste);
+      document.getElementById("import-search-row").classList.toggle("hidden", isPaste);
+      if (isPaste) return;
+
+      const listBox = document.getElementById("import-list-box");
+      const q = (document.getElementById("import-search").value || "").trim().toLowerCase();
+      const items = (IMPORT_CACHE?.sessions || []).filter(s => {
+        if (IMPORT_FILTER !== "all" && s.source !== IMPORT_FILTER) return false;
+        if (q && !(`${s.title} ${s.preview} ${s.workspace} ${s.sourceId} ${s.sourceLabel}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      IMPORT_VISIBLE_ITEMS = items;
+
+      if (items.length === 0) {
+        listBox.innerHTML = `<div class="p-5 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Tidak ada sesi ditemukan di kategori ini. Kamu juga bisa pakai tab <b>Paste / File</b>.</div>`;
+        return;
+      }
+
+      listBox.innerHTML = items.map((s, idx) => `
+        <div class="p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:var(--md-surf-high);color:var(--md-primary)">${esc(s.sourceLabel)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] mono" style="background:${s.nativeResume ? "var(--md-pri-cont)" : "var(--md-sec-cont)"};color:${s.nativeResume ? "var(--md-on-pri-cont)" : "var(--md-on-sec-cont)"}">${s.nativeResume ? "Native Resume" : "Context Seed"}</span>
+              ${s.alreadyImported ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">Sudah di Web</span>` : ""}
+              <span class="text-[10px] mono" style="color:var(--md-subtext)">${new Date(s.updatedAt).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+            <div class="font-semibold text-xs truncate" title="${esc(s.title)}">${esc(s.title)}</div>
+            <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.preview || s.sourceId)}</div>
+            ${s.workspace ? `<div class="text-[10px] mono truncate opacity-80" style="color:var(--md-subtext)">📁 ${esc(s.workspace)}</div>` : ""}
+          </div>
+          <button onclick="runImportByIdx(${idx})" class="m3-btn ${s.alreadyImported ? "m3-btn-tonal" : "m3-btn-pri"} px-3.5 py-2 text-[11px] shrink-0">
+            ${s.alreadyImported ? "Buka Sesi" : "Import & Buka"}
+          </button>
+        </div>
+      `).join("");
+    }
+
+    async function runImportByIdx(idx) {
+      const item = IMPORT_VISIBLE_ITEMS[idx];
+      if (!item) return;
+      return runImportItem(item.source, item.sourceId, item.title);
+    }
+
+    async function runImportItem(source, sourceId, title) {
+      try {
+        const r = await fetch("/api/agy/chat/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source, sourceId, title })
+        });
+        const d = await r.json();
+        if (!d.ok || !d.session) return showToast(d.error || "Gagal mengimpor sesi", true);
+        closeImportModal();
+        await loadChatSessionsList();
+        await openChatSession(d.session.id);
+        showToast(d.alreadyExisted ? "Membuka sesi tersimpan" : "Sesi berhasil diimpor!");
+      } catch (e) {
+        showToast("Error jaringan saat import sesi", true);
+      }
+    }
+
+    function onImportFilePicked(inputEl) {
+      const f = inputEl.files && inputEl.files[0];
+      if (!f) return;
+      if (f.size > 4 * 1024 * 1024) { showToast("Ukuran file maksimal 4 MB", true); inputEl.value = ""; return; }
+      const titleInp = document.getElementById("import-paste-title");
+      if (!titleInp.value.trim()) titleInp.value = f.name.replace(/\.[^.]+$/, "");
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById("import-paste-content").value = String(reader.result || "");
+      };
+      reader.readAsText(f);
+      inputEl.value = "";
+    }
+
+    async function submitPasteImport() {
+      const title = document.getElementById("import-paste-title").value.trim();
+      const content = document.getElementById("import-paste-content").value.trim();
+      if (!content) return showToast("Tempelkan teks atau pilih file dulu", true);
+      try {
+        const r = await fetch("/api/agy/chat/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "paste", title, content })
+        });
+        const d = await r.json();
+        if (!d.ok || !d.session) return showToast(d.error || "Gagal import transkrip", true);
+        document.getElementById("import-paste-title").value = "";
+        document.getElementById("import-paste-content").value = "";
+        closeImportModal();
+        await loadChatSessionsList();
+        await openChatSession(d.session.id);
+        showToast("Transkrip berhasil diimpor!");
+      } catch (e) {
+        showToast("Error jaringan saat import", true);
+      }
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
