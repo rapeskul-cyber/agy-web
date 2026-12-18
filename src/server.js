@@ -9,6 +9,7 @@ const { spawn } = require("child_process");
 
 const agy = require("./agy");
 const importer = require("./importer");
+const brain = require("./brain");
 
 const MIME_MEDIA = {
   ".png": "image/png",
@@ -283,6 +284,38 @@ function startServer(cfg) {
       const { code } = await readJsonBody(req);
       const d = await agy.completeHostLogin(cfg, code);
       return sendJson(res, d.ok ? 200 : (d.status || 400), d);
+    }
+
+    if (url.pathname === "/api/agy/brain" && req.method === "GET") {
+      return sendJson(res, 200, brain.getBrainState(cfg));
+    }
+
+    if (url.pathname === "/api/agy/brain/save" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, brain.saveBrainState(cfg, body || {}));
+    }
+
+    if (url.pathname === "/api/agy/brain/reset-soul" && req.method === "POST") {
+      return sendJson(res, 200, brain.saveBrainState(cfg, { soul: brain.DEFAULT_SOUL_MD }));
+    }
+
+    if (url.pathname === "/api/agy/brain/skill/read" && req.method === "POST") {
+      const { path: targetPath } = await readJsonBody(req);
+      const found = brain.scanSkills(cfg, true).find(s => s.path === targetPath);
+      if (!found) return sendJson(res, 404, { ok: false, error: "Skill tidak ditemukan." });
+      return sendJson(res, 200, { ok: true, skill: found });
+    }
+
+    if (url.pathname === "/api/agy/brain/skill/save" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const resSave = brain.saveCustomSkill(cfg, body || {});
+      return sendJson(res, resSave.ok ? 200 : 400, { ...resSave, skills: brain.scanSkills(cfg, false) });
+    }
+
+    if (url.pathname === "/api/agy/brain/skill/delete" && req.method === "POST") {
+      const { slug } = await readJsonBody(req);
+      const resDel = brain.deleteCustomSkill(cfg, slug);
+      return sendJson(res, resDel.ok ? 200 : 400, { ...resDel, skills: brain.scanSkills(cfg, false) });
     }
 
     if (url.pathname === "/api/agy/chat/sessions" && req.method === "GET") {
@@ -570,6 +603,7 @@ function startServer(cfg) {
       for (const d of validDirs) { dirFlags.push("--add-dir", d); }
 
       const webSysHint = "[Konteks Web UI: User membaca balasanmu di AGY Web UI yang SUDAH mendukung preview langsung gambar (.png/.jpg/.webp/.gif/.svg), video (.mp4/.webm/.mov), audio (.mp3/.wav/.ogg/.m4a), dan HTML/SVG. JANGAN bilang tidak bisa mengirim/memutar media di terminal. Jika ada file media lokal atau hasil unduhan, tampilkan dengan format markdown ![nama](file:///path/lengkap) untuk gambar atau [nama](file:///path/lengkap) untuk video/audio agar langsung ter-render/terputar di web.]";
+      const brainBlock = !cliConvId ? brain.buildBrainPromptBlock(cfg) : "";
       const reasoningHint = showReasoning
         ? "\n\n[Instruksi Show Reasoning: Sebelum menulis jawaban akhir, jabarkan langkah penalaran / analisis singkatmu secara terstruktur di dalam tag <reasoning>...</reasoning>, lalu tulis jawaban akhirmu setelah tag </reasoning>.]"
         : "";
@@ -581,7 +615,7 @@ function startServer(cfg) {
         ...(chosenAgentMode ? ["--mode", chosenAgentMode] : []),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${reasoningHint}`
+        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${reasoningHint}`
       ];
 
       const child = spawn(cfg.agyBin, agyArgs, {

@@ -182,6 +182,15 @@
 
       <!-- Sidebar Footer -->
       <div class="p-2.5 space-y-1.5 shrink-0" style="border-top:1px solid var(--md-outline)">
+        <!-- Hermes-Style Brain Trigger -->
+        <button onclick="openBrainModal(); if(window.innerWidth<768) toggleSidebar(false);" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-[11px] hover:bg-white/5 transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="brain" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i>
+            <span class="truncate font-medium">Brain · Soul &amp; Memory</span>
+          </div>
+          <span id="sb-brain-badge" class="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">ON</span>
+        </button>
+
         <!-- Workspace Trigger -->
         <button onclick="promptChangeWorkspace()" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-[11px] hover:bg-white/5 transition">
           <div class="flex items-center gap-2 min-w-0">
@@ -480,6 +489,84 @@
     </div>
   </div>
 
+  <!-- Hermes-Style Brain & Skills Modal -->
+  <div id="brain-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeBrainModal()">
+    <div class="w-full sm:max-w-3xl max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
+      style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)">
+
+      <div class="px-5 py-4 flex items-center justify-between shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+            <i data-lucide="brain" class="w-4 h-4"></i>
+          </span>
+          <div class="min-w-0">
+            <div class="font-bold text-sm truncate">Hermes Brain &amp; Skills</div>
+            <div class="text-[11px] truncate" style="color:var(--md-subtext)">Auto-inject SOUL.md, MEMORY.md, USER.md &amp; SKILL.md di setiap sesi baru</div>
+          </div>
+        </div>
+        <button onclick="closeBrainModal()" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" style="color:var(--md-subtext)">✕</button>
+      </div>
+
+      <div class="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0" style="background:var(--md-surf);border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <button type="button" onclick="setBrainTab('soul')" id="brain-tab-soul" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">SOUL.md</button>
+          <button type="button" onclick="setBrainTab('memory')" id="brain-tab-memory" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">MEMORY.md</button>
+          <button type="button" onclick="setBrainTab('user')" id="brain-tab-user" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">USER.md</button>
+          <button type="button" onclick="setBrainTab('skills')" id="brain-tab-skills" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">Skills (<span id="brain-skills-cnt">0</span>)</button>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="brain-toggle-enabled" type="checkbox" onchange="saveBrainToggles()" class="accent-[#a8c7fa]" />
+            <span>Auto-Inject</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="Sinkronkan blok Brain ke ~/.gemini/GEMINI.md">
+            <input id="brain-toggle-sync" type="checkbox" onchange="saveBrainToggles()" class="accent-[#a8c7fa]" />
+            <span>Sync GEMINI.md</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="brain-editor-pane" class="p-5 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="flex items-center justify-between gap-2 text-[11px]" style="color:var(--md-subtext)">
+          <span id="brain-file-path" class="mono truncate">-</span>
+          <span id="brain-char-badge" class="mono shrink-0 px-2 py-0.5 rounded-full" style="background:var(--md-surf-high)">0 chars</span>
+        </div>
+        <textarea id="brain-editor-text" rows="12" oninput="updateBrainCharCounter()"
+          class="w-full flex-1 min-h-[240px] rounded-2xl p-3.5 text-xs mono leading-relaxed outline-none resize-y"
+          style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <button id="brain-btn-reset-soul" type="button" onclick="resetSoulDefault()" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Reset Default Proaktif</button>
+          <div class="ml-auto flex items-center gap-2">
+            <button type="button" onclick="saveBrainFile()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Simpan Perubahan</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="brain-skills-pane" class="hidden p-5 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="flex items-center gap-2">
+          <input id="brain-skill-search" type="text" oninput="renderBrainSkillsList()" placeholder="Cari skill (nama, deskripsi, sumber)..."
+            class="flex-1 px-3.5 py-2 rounded-full text-xs outline-none"
+            style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
+          <button type="button" onclick="toggleNewSkillForm()" class="m3-btn m3-btn-pri px-3.5 py-2 text-xs shrink-0">+ Buat Skill</button>
+        </div>
+
+        <div id="brain-new-skill-box" class="hidden p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="brain-ns-name" type="text" placeholder="Nama skill (contoh: deploy-vps)" class="px-3 py-2 rounded-xl text-xs mono outline-none" style="background:var(--md-bg);color:var(--md-text);border:1px solid var(--md-outline)" />
+            <input id="brain-ns-desc" type="text" placeholder="Deskripsi singkat kapan skill dipakai" class="px-3 py-2 rounded-xl text-xs outline-none" style="background:var(--md-bg);color:var(--md-text);border:1px solid var(--md-outline)" />
+          </div>
+          <textarea id="brain-ns-content" rows="5" placeholder="Isi SKILL.md (opsional, boleh markdown atau frontmatter YAML lengkap)..." class="w-full p-3 rounded-xl text-xs mono outline-none" style="background:var(--md-bg);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="toggleNewSkillForm(false)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Batal</button>
+            <button type="button" onclick="submitNewSkill()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan SKILL.md</button>
+          </div>
+        </div>
+
+        <div id="brain-skills-list" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Import Session Multi-Harness Modal -->
   <div id="import-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeImportModal()">
     <div class="w-full sm:max-w-2xl max-h-[88dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
@@ -748,6 +835,8 @@
       { cmd: "/rename", cat: "Sesi", hint: "<nama baru>", desc: "Ganti nama sesi aktif", autoRun: false },
       { cmd: "/resume", cat: "Sesi", hint: "", desc: "Muat daftar sesi tersimpan", autoRun: true },
       { cmd: "/import", cat: "Sesi", hint: "", desc: "Import sesi dari AGY CLI, IDE, Hermes, Claude, Codex", autoRun: true },
+      { cmd: "/brain", cat: "Memori", hint: "", desc: "Buka editor SOUL.md, MEMORY.md, USER.md & Skills", autoRun: true },
+      { cmd: "/memory", cat: "Memori", hint: "", desc: "Kelola memori persisten lintas sesi", autoRun: true },
       { cmd: "/fork", cat: "Sesi", hint: "[judul]", desc: "Cabangkan percakapan ke sesi paralel baru", autoRun: true },
       { cmd: "/branch", cat: "Sesi", hint: "[judul]", desc: "Alias /fork — cabangkan sesi", autoRun: true },
       { cmd: "/rewind", cat: "Sesi", hint: "[jumlah]", desc: "Mundurkan percakapan n turn terakhir", autoRun: true },
@@ -802,6 +891,7 @@
         document.getElementById("app").classList.remove("hidden");
         await Promise.all([loadOverview(), loadChatSessionsList()]);
         loadAgyModels(false);
+        loadBrainState().catch(() => {});
         const urlConv = new URLSearchParams(location.search).get("c");
         if (urlConv && CHAT_STATE.convId !== urlConv) {
           await openChatSession(urlConv, { silentMissing: true });
@@ -826,7 +916,214 @@
 
     async function logout() {
       await fetch("/api/logout", { method: "POST" });
-      checkSession();
+      let BRAIN_STATE = null;
+    let BRAIN_TAB = "soul";
+
+    function updateBrainBadge(enabled) {
+      const badge = document.getElementById("sb-brain-badge");
+      if (!badge) return;
+      badge.textContent = enabled ? "ON" : "OFF";
+      badge.style.background = enabled ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+      badge.style.color = enabled ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+    }
+
+    async function loadBrainState() {
+      const r = await fetch("/api/agy/brain");
+      const d = await r.json();
+      if (!d.ok) return;
+      BRAIN_STATE = d;
+      updateBrainBadge(Boolean(d.config?.enabled));
+      document.getElementById("brain-toggle-enabled").checked = Boolean(d.config?.enabled);
+      document.getElementById("brain-toggle-sync").checked = Boolean(d.config?.syncGeminiMd);
+      document.getElementById("brain-skills-cnt").textContent = (d.skills || []).length;
+      renderBrainTab();
+    }
+
+    function openBrainModal(tab = "soul") {
+      BRAIN_TAB = tab || "soul";
+      document.getElementById("brain-modal").classList.remove("hidden");
+      lucide.createIcons();
+      loadBrainState();
+    }
+
+    function closeBrainModal() {
+      document.getElementById("brain-modal").classList.add("hidden");
+    }
+
+    function setBrainTab(tab) {
+      BRAIN_TAB = tab;
+      renderBrainTab();
+    }
+
+    function updateBrainCharCounter() {
+      const txt = document.getElementById("brain-editor-text").value || "";
+      const limits = { soul: BRAIN_STATE?.config?.maxSoulChars || 3500, memory: BRAIN_STATE?.config?.maxMemoryChars || 4000, user: BRAIN_STATE?.config?.maxUserChars || 2500 };
+      const maxC = limits[BRAIN_TAB] || 3500;
+      const badge = document.getElementById("brain-char-badge");
+      badge.textContent = `${fmtNum(txt.length)} / ${fmtNum(maxC)} chars`;
+      badge.style.color = txt.length > maxC ? "#f28b82" : "var(--md-subtext)";
+    }
+
+    function renderBrainTab() {
+      ["soul", "memory", "user", "skills"].forEach(t => {
+        const el = document.getElementById(`brain-tab-${t}`);
+        if (!el) return;
+        const active = BRAIN_TAB === t;
+        el.style.background = active ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        el.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-text)";
+      });
+      const isSkills = BRAIN_TAB === "skills";
+      document.getElementById("brain-editor-pane").classList.toggle("hidden", isSkills);
+      document.getElementById("brain-skills-pane").classList.toggle("hidden", !isSkills);
+      if (!BRAIN_STATE) return;
+      if (isSkills) {
+        renderBrainSkillsList();
+        return;
+      }
+      const pathMap = { soul: BRAIN_STATE.paths?.soulPath, memory: BRAIN_STATE.paths?.memoryPath, user: BRAIN_STATE.paths?.userPath };
+      document.getElementById("brain-file-path").textContent = pathMap[BRAIN_TAB] || "";
+      document.getElementById("brain-editor-text").value = BRAIN_STATE.files?.[BRAIN_TAB] || "";
+      document.getElementById("brain-btn-reset-soul").classList.toggle("hidden", BRAIN_TAB !== "soul");
+      updateBrainCharCounter();
+    }
+
+    async function saveBrainToggles() {
+      const enabled = document.getElementById("brain-toggle-enabled").checked;
+      const syncGeminiMd = document.getElementById("brain-toggle-sync").checked;
+      const r = await fetch("/api/agy/brain/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: { enabled, syncGeminiMd } })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        updateBrainBadge(enabled);
+        showToast(`Brain ${enabled ? "ON" : "OFF"}${syncGeminiMd ? " · Synced ke GEMINI.md" : ""}`);
+      }
+    }
+
+    async function saveBrainFile() {
+      if (BRAIN_TAB === "skills") return;
+      const content = document.getElementById("brain-editor-text").value;
+      const payload = { [BRAIN_TAB]: content };
+      const r = await fetch("/api/agy/brain/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        showToast(`${BRAIN_TAB.toUpperCase()}.md disimpan!`);
+        updateBrainCharCounter();
+      } else {
+        showToast(d.error || "Gagal menyimpan file", true);
+      }
+    }
+
+    async function resetSoulDefault() {
+      if (!await m3Confirm("Reset SOUL.md?", "Isi SOUL.md akan dikembalikan ke template proaktif default.", "Reset", false)) return;
+      const r = await fetch("/api/agy/brain/reset-soul", { method: "POST" });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        renderBrainTab();
+        showToast("SOUL.md di-reset ke default proaktif");
+      }
+    }
+
+    function toggleNewSkillForm(forceVal = null) {
+      const box = document.getElementById("brain-new-skill-box");
+      const show = forceVal !== null ? forceVal : box.classList.contains("hidden");
+      box.classList.toggle("hidden", !show);
+    }
+
+    async function submitNewSkill() {
+      const name = document.getElementById("brain-ns-name").value.trim();
+      const description = document.getElementById("brain-ns-desc").value.trim();
+      const content = document.getElementById("brain-ns-content").value;
+      if (!name) return showToast("Nama skill wajib diisi", true);
+      const r = await fetch("/api/agy/brain/skill/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description, content })
+      });
+      const d = await r.json();
+      if (!d.ok) return showToast(d.error || "Gagal menyimpan skill", true);
+      document.getElementById("brain-ns-name").value = "";
+      document.getElementById("brain-ns-desc").value = "";
+      document.getElementById("brain-ns-content").value = "";
+      toggleNewSkillForm(false);
+      await loadBrainState();
+      showToast(`Skill "${d.slug}" disimpan!`);
+    }
+
+    async function viewSkillDetail(idx) {
+      const s = BRAIN_VISIBLE_SKILLS[idx];
+      if (!s) return;
+      const r = await fetch("/api/agy/brain/skill/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: s.path })
+      });
+      const d = await r.json();
+      if (!d.ok || !d.skill) return showToast(d.error || "Gagal membaca skill", true);
+      if (s.editable) {
+        document.getElementById("brain-ns-name").value = s.slug || s.name;
+        document.getElementById("brain-ns-desc").value = s.description || "";
+        document.getElementById("brain-ns-content").value = d.skill.content || "";
+        toggleNewSkillForm(true);
+      } else {
+        await m3Confirm(`Skill: ${s.name}`, `${s.path}\n\n${(d.skill.content || "").slice(0, 1200)}`, "Tutup", false);
+      }
+    }
+
+    async function removeCustomSkill(slug) {
+      if (!await m3Confirm("Hapus Custom Skill?", `Skill "${slug}" akan dihapus permanen.`, "Hapus", true)) return;
+      const r = await fetch("/api/agy/brain/skill/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        await loadBrainState();
+        showToast(`Skill "${slug}" dihapus`);
+      }
+    }
+
+    let BRAIN_VISIBLE_SKILLS = [];
+    function renderBrainSkillsList() {
+      const box = document.getElementById("brain-skills-list");
+      const q = (document.getElementById("brain-skill-search").value || "").trim().toLowerCase();
+      const all = BRAIN_STATE?.skills || [];
+      const items = all.filter(s => !q || `${s.name} ${s.description} ${s.source} ${s.category}`.toLowerCase().includes(q));
+      BRAIN_VISIBLE_SKILLS = items;
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-4 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Belum ada SKILL.md ditemukan. Klik <b>+ Buat Skill</b> untuk menambahkan.</div>`;
+        return;
+      }
+      box.innerHTML = items.map((s, idx) => `
+        <div class="p-3 rounded-2xl flex items-center justify-between gap-3" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-semibold text-xs mono">${esc(s.name)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${esc(s.source)}</span>
+              ${s.category && s.category !== "general" ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-surf-high);color:var(--md-subtext)">${esc(s.category)}</span>` : ""}
+            </div>
+            <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.description || s.path)}</div>
+            <div class="text-[10px] mono truncate opacity-75" style="color:var(--md-subtext)">${esc(s.path)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="viewSkillDetail(${idx})" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-[11px]">${s.editable ? "Edit" : "Lihat"}</button>
+            ${s.editable ? `<button type="button" onclick="removeCustomSkill('${esc(s.slug || s.name)}')" class="m3-btn m3-btn-err px-2.5 py-1.5 text-[11px]">✕</button>` : ""}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    checkSession();
     }
 
     async function restartWebServer() {
@@ -1906,6 +2203,10 @@
             openImportModal();
             return;
           }
+          if (cmd === "brain" || cmd === "memory" || cmd === "soul") {
+            openBrainModal(cmd === "memory" ? "memory" : "soul");
+            return;
+          }
           if (cmd === "fork" || cmd === "branch") {
             if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk di-fork", true);
             const fr = await fetch("/api/agy/chat/sessions/fork", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: CHAT_STATE.convId, title: arg }) });
@@ -2472,6 +2773,213 @@
       } catch (e) {
         showToast("Error jaringan saat import", true);
       }
+    }
+
+    let BRAIN_STATE = null;
+    let BRAIN_TAB = "soul";
+
+    function updateBrainBadge(enabled) {
+      const badge = document.getElementById("sb-brain-badge");
+      if (!badge) return;
+      badge.textContent = enabled ? "ON" : "OFF";
+      badge.style.background = enabled ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+      badge.style.color = enabled ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+    }
+
+    async function loadBrainState() {
+      const r = await fetch("/api/agy/brain");
+      const d = await r.json();
+      if (!d.ok) return;
+      BRAIN_STATE = d;
+      updateBrainBadge(Boolean(d.config?.enabled));
+      document.getElementById("brain-toggle-enabled").checked = Boolean(d.config?.enabled);
+      document.getElementById("brain-toggle-sync").checked = Boolean(d.config?.syncGeminiMd);
+      document.getElementById("brain-skills-cnt").textContent = (d.skills || []).length;
+      renderBrainTab();
+    }
+
+    function openBrainModal(tab = "soul") {
+      BRAIN_TAB = tab || "soul";
+      document.getElementById("brain-modal").classList.remove("hidden");
+      lucide.createIcons();
+      loadBrainState();
+    }
+
+    function closeBrainModal() {
+      document.getElementById("brain-modal").classList.add("hidden");
+    }
+
+    function setBrainTab(tab) {
+      BRAIN_TAB = tab;
+      renderBrainTab();
+    }
+
+    function updateBrainCharCounter() {
+      const txt = document.getElementById("brain-editor-text").value || "";
+      const limits = { soul: BRAIN_STATE?.config?.maxSoulChars || 3500, memory: BRAIN_STATE?.config?.maxMemoryChars || 4000, user: BRAIN_STATE?.config?.maxUserChars || 2500 };
+      const maxC = limits[BRAIN_TAB] || 3500;
+      const badge = document.getElementById("brain-char-badge");
+      badge.textContent = `${fmtNum(txt.length)} / ${fmtNum(maxC)} chars`;
+      badge.style.color = txt.length > maxC ? "#f28b82" : "var(--md-subtext)";
+    }
+
+    function renderBrainTab() {
+      ["soul", "memory", "user", "skills"].forEach(t => {
+        const el = document.getElementById(`brain-tab-${t}`);
+        if (!el) return;
+        const active = BRAIN_TAB === t;
+        el.style.background = active ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        el.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-text)";
+      });
+      const isSkills = BRAIN_TAB === "skills";
+      document.getElementById("brain-editor-pane").classList.toggle("hidden", isSkills);
+      document.getElementById("brain-skills-pane").classList.toggle("hidden", !isSkills);
+      if (!BRAIN_STATE) return;
+      if (isSkills) {
+        renderBrainSkillsList();
+        return;
+      }
+      const pathMap = { soul: BRAIN_STATE.paths?.soulPath, memory: BRAIN_STATE.paths?.memoryPath, user: BRAIN_STATE.paths?.userPath };
+      document.getElementById("brain-file-path").textContent = pathMap[BRAIN_TAB] || "";
+      document.getElementById("brain-editor-text").value = BRAIN_STATE.files?.[BRAIN_TAB] || "";
+      document.getElementById("brain-btn-reset-soul").classList.toggle("hidden", BRAIN_TAB !== "soul");
+      updateBrainCharCounter();
+    }
+
+    async function saveBrainToggles() {
+      const enabled = document.getElementById("brain-toggle-enabled").checked;
+      const syncGeminiMd = document.getElementById("brain-toggle-sync").checked;
+      const r = await fetch("/api/agy/brain/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: { enabled, syncGeminiMd } })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        updateBrainBadge(enabled);
+        showToast(`Brain ${enabled ? "ON" : "OFF"}${syncGeminiMd ? " · Synced ke GEMINI.md" : ""}`);
+      }
+    }
+
+    async function saveBrainFile() {
+      if (BRAIN_TAB === "skills") return;
+      const content = document.getElementById("brain-editor-text").value;
+      const payload = { [BRAIN_TAB]: content };
+      const r = await fetch("/api/agy/brain/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        showToast(`${BRAIN_TAB.toUpperCase()}.md disimpan!`);
+        updateBrainCharCounter();
+      } else {
+        showToast(d.error || "Gagal menyimpan file", true);
+      }
+    }
+
+    async function resetSoulDefault() {
+      if (!await m3Confirm("Reset SOUL.md?", "Isi SOUL.md akan dikembalikan ke template proaktif default.", "Reset", false)) return;
+      const r = await fetch("/api/agy/brain/reset-soul", { method: "POST" });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        renderBrainTab();
+        showToast("SOUL.md di-reset ke default proaktif");
+      }
+    }
+
+    function toggleNewSkillForm(forceVal = null) {
+      const box = document.getElementById("brain-new-skill-box");
+      const show = forceVal !== null ? forceVal : box.classList.contains("hidden");
+      box.classList.toggle("hidden", !show);
+    }
+
+    async function submitNewSkill() {
+      const name = document.getElementById("brain-ns-name").value.trim();
+      const description = document.getElementById("brain-ns-desc").value.trim();
+      const content = document.getElementById("brain-ns-content").value;
+      if (!name) return showToast("Nama skill wajib diisi", true);
+      const r = await fetch("/api/agy/brain/skill/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description, content })
+      });
+      const d = await r.json();
+      if (!d.ok) return showToast(d.error || "Gagal menyimpan skill", true);
+      document.getElementById("brain-ns-name").value = "";
+      document.getElementById("brain-ns-desc").value = "";
+      document.getElementById("brain-ns-content").value = "";
+      toggleNewSkillForm(false);
+      await loadBrainState();
+      showToast(`Skill "${d.slug}" disimpan!`);
+    }
+
+    async function viewSkillDetail(idx) {
+      const s = BRAIN_VISIBLE_SKILLS[idx];
+      if (!s) return;
+      const r = await fetch("/api/agy/brain/skill/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: s.path })
+      });
+      const d = await r.json();
+      if (!d.ok || !d.skill) return showToast(d.error || "Gagal membaca skill", true);
+      if (s.editable) {
+        document.getElementById("brain-ns-name").value = s.slug || s.name;
+        document.getElementById("brain-ns-desc").value = s.description || "";
+        document.getElementById("brain-ns-content").value = d.skill.content || "";
+        toggleNewSkillForm(true);
+      } else {
+        await m3Confirm(`Skill: ${s.name}`, `${s.path}\n\n${(d.skill.content || "").slice(0, 1200)}`, "Tutup", false);
+      }
+    }
+
+    async function removeCustomSkill(slug) {
+      if (!await m3Confirm("Hapus Custom Skill?", `Skill "${slug}" akan dihapus permanen.`, "Hapus", true)) return;
+      const r = await fetch("/api/agy/brain/skill/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        await loadBrainState();
+        showToast(`Skill "${slug}" dihapus`);
+      }
+    }
+
+    let BRAIN_VISIBLE_SKILLS = [];
+    function renderBrainSkillsList() {
+      const box = document.getElementById("brain-skills-list");
+      const q = (document.getElementById("brain-skill-search").value || "").trim().toLowerCase();
+      const all = BRAIN_STATE?.skills || [];
+      const items = all.filter(s => !q || `${s.name} ${s.description} ${s.source} ${s.category}`.toLowerCase().includes(q));
+      BRAIN_VISIBLE_SKILLS = items;
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-4 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Belum ada SKILL.md ditemukan. Klik <b>+ Buat Skill</b> untuk menambahkan.</div>`;
+        return;
+      }
+      box.innerHTML = items.map((s, idx) => `
+        <div class="p-3 rounded-2xl flex items-center justify-between gap-3" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-semibold text-xs mono">${esc(s.name)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${esc(s.source)}</span>
+              ${s.category && s.category !== "general" ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-surf-high);color:var(--md-subtext)">${esc(s.category)}</span>` : ""}
+            </div>
+            <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.description || s.path)}</div>
+            <div class="text-[10px] mono truncate opacity-75" style="color:var(--md-subtext)">${esc(s.path)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="viewSkillDetail(${idx})" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-[11px]">${s.editable ? "Edit" : "Lihat"}</button>
+            ${s.editable ? `<button type="button" onclick="removeCustomSkill('${esc(s.slug || s.name)}')" class="m3-btn m3-btn-err px-2.5 py-1.5 text-[11px]">✕</button>` : ""}
+          </div>
+        </div>
+      `).join("");
     }
 
     checkSession();
