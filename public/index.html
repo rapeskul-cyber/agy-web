@@ -245,6 +245,9 @@
             <span id="hdr-acct-dot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             <span id="hdr-acct-label" class="truncate max-w-[110px] sm:max-w-[160px]">Kuota &amp; Akun</span>
           </button>
+          <button onclick="restartWebServer()" id="btn-server-restart" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition shrink-0" style="color:var(--md-subtext)" title="Restart Server AGY Web">
+            <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+          </button>
           <button onclick="resetAgyChat()" class="md:hidden w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/5" style="color:var(--md-text)" title="Chat Baru">
             <i data-lucide="square-pen" class="w-4 h-4"></i>
           </button>
@@ -824,6 +827,40 @@
     async function logout() {
       await fetch("/api/logout", { method: "POST" });
       checkSession();
+    }
+
+    async function restartWebServer() {
+      const msg = CHAT_STATE.abortCtrl
+        ? "Ada proses chat yang sedang berjalan. Restart sekarang akan menghentikannya dan memuat ulang server."
+        : "Server AGY Web akan di-restart dan halaman otomatis dimuat ulang.";
+      if (!await m3Confirm("Restart Server AGY Web?", msg, "Restart", false)) return;
+      const btn = document.getElementById("btn-server-restart");
+      const oldBoot = SERVER_BOOT_ID;
+      if (btn) btn.classList.add("animate-spin");
+      showToast("Me-restart server AGY Web...");
+      try {
+        const r = await fetch("/api/server/restart", { method: "POST" });
+        if (!r.ok) throw new Error("Gagal memicu restart");
+        const deadline = Date.now() + 25000;
+        while (Date.now() < deadline) {
+          await new Promise(res => setTimeout(res, 700));
+          try {
+            const sr = await fetch("/api/session", { cache: "no-store" });
+            if (sr.ok) {
+              const sd = await sr.json();
+              if (sd.bootId && sd.bootId !== oldBoot) {
+                showToast("Server aktif kembali! Memuat ulang...");
+                setTimeout(() => location.reload(), 250);
+                return;
+              }
+            }
+          } catch (e) {}
+        }
+        location.reload();
+      } catch (e) {
+        if (btn) btn.classList.remove("animate-spin");
+        showToast("Gagal me-restart server", true);
+      }
     }
 
     async function loadOverview() {

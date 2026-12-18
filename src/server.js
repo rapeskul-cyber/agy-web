@@ -116,6 +116,40 @@ function startServer(cfg) {
       return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     }
 
+    if (url.pathname === "/api/server/restart" && req.method === "POST") {
+      const isSystemd = Boolean(process.env.INVOCATION_ID);
+      sendJson(res, 200, {
+        ok: true,
+        mode: isSystemd ? "systemd" : "daemon",
+        message: "Server AGY Web sedang restart..."
+      });
+      setTimeout(() => {
+        try { server.stopAllStreams?.(); } catch (e) {}
+        if (isSystemd && process.platform === "linux") {
+          const ch = spawn("systemctl", ["restart", "agy-web"], { detached: true, stdio: "ignore" });
+          ch.unref();
+          return;
+        }
+        const cliEntry = path.join(cfg.projectRoot, "bin", "agy-web.js");
+        const restartArgs = [
+          cliEntry, "restart",
+          "-H", cfg.host,
+          "-p", String(cfg.port),
+          "-d", cfg.workspaceDir,
+          "--data-dir", cfg.dataDir,
+          ...(cfg.authEnabled && cfg.password && !cfg.generatedPassword ? ["--password", cfg.password] : [])
+        ];
+        const ch = spawn(process.execPath, restartArgs, {
+          cwd: cfg.projectRoot,
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true
+        });
+        ch.unref();
+      }, 350);
+      return;
+    }
+
     if (url.pathname === "/api/overview" && req.method === "GET") {
       if (!cachedAgyVersion) await agyVersionPromise;
       const vaultInfo = agy.getVaultStatus(cfg);
