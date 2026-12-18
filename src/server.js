@@ -691,8 +691,27 @@ function startServer(cfg) {
             const p = path.join(cfg.dataDir, "mode-plan-settings.json");
             fs.writeFileSync(p, JSON.stringify({
               permissions: {
-                allow: ["read_file", "view_file", "grep_search", "find_by_name", "list_dir", "search_web", "read_url_content", "list_resources", "read_resource"],
-                deny: ["write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content", "sed_file", "run_command", "notebook_edit", "notebook_execution"]
+                allow: [
+                  "read_file", "read_file(*)",
+                  "view_file", "view_file(*)",
+                  "grep_search", "grep_search(*)",
+                  "find_by_name", "find_by_name(*)",
+                  "list_dir", "list_dir(*)",
+                  "search_web", "search_web(*)",
+                  "read_url_content", "read_url_content(*)",
+                  "list_resources", "read_resource"
+                ],
+                deny: [
+                  "write_file", "write_file(*)",
+                  "write_to_file", "write_to_file(*)",
+                  "edit_file", "edit_file(*)",
+                  "replace_file_content", "replace_file_content(*)",
+                  "multi_replace_file_content", "multi_replace_file_content(*)",
+                  "sed_file", "sed_file(*)",
+                  "run_command", "run_command(*)",
+                  "notebook_edit", "notebook_edit(*)",
+                  "notebook_execution", "notebook_execution(*)"
+                ]
               }
             }));
             return ["--settings", p];
@@ -701,8 +720,22 @@ function startServer(cfg) {
             const p = path.join(cfg.dataDir, "mode-edits-settings.json");
             fs.writeFileSync(p, JSON.stringify({
               permissions: {
-                allow: ["read_file", "view_file", "grep_search", "find_by_name", "list_dir", "search_web", "read_url_content", "write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content", "sed_file"],
-                deny: ["run_command", "notebook_execution"]
+                allow: [
+                  "read_file", "read_file(*)",
+                  "view_file", "view_file(*)",
+                  "grep_search", "grep_search(*)",
+                  "find_by_name", "find_by_name(*)",
+                  "list_dir", "list_dir(*)",
+                  "search_web", "search_web(*)",
+                  "read_url_content", "read_url_content(*)",
+                  "write_file", "write_file(*)",
+                  "write_to_file", "write_to_file(*)",
+                  "edit_file", "edit_file(*)",
+                  "replace_file_content", "replace_file_content(*)",
+                  "multi_replace_file_content", "multi_replace_file_content(*)",
+                  "sed_file", "sed_file(*)"
+                ],
+                deny: ["run_command", "run_command(*)", "notebook_execution", "notebook_execution(*)"]
               }
             }));
             return ["--settings", p];
