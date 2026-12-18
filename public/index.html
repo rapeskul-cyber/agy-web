@@ -529,6 +529,44 @@
     </div>
   </div>
 
+  <!-- Workspace Folder Browser Modal -->
+  <div id="ws-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeWsModal()">
+    <div class="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
+      style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)">
+      <div class="px-5 py-3.5 flex items-center justify-between shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+          </span>
+          <h3 class="font-bold text-sm truncate">Pilih Folder Workspace</h3>
+        </div>
+        <button onclick="closeWsModal()" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" style="color:var(--md-subtext)">✕</button>
+      </div>
+
+      <div class="p-3.5 space-y-2.5 shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <form onsubmit="event.preventDefault(); browseWorkspaceDir(document.getElementById('ws-path-input').value);" class="flex gap-1.5">
+          <input id="ws-path-input" type="text" placeholder="/path/folder" class="m3-input flex-1 px-3 py-2 text-xs mono" />
+          <button type="submit" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs shrink-0">Buka</button>
+        </form>
+        <div class="flex items-center gap-1.5 text-[11px]">
+          <button type="button" onclick="browseWorkspaceDir(WS_BROWSE_HOME)" class="m3-btn m3-btn-tonal px-3 py-1.5">~ Home</button>
+          <button type="button" id="ws-btn-up" onclick="if(WS_BROWSE_PARENT) browseWorkspaceDir(WS_BROWSE_PARENT)" class="m3-btn m3-btn-tonal px-3 py-1.5">↑ Naik</button>
+          <label class="ml-auto flex items-center gap-1.5 text-[11px] cursor-pointer" style="color:var(--md-subtext)">
+            <input id="ws-show-hidden" type="checkbox" onchange="renderWsDirs()" class="rounded" />
+            <span>Folder tersembunyi</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="ws-dir-list" class="flex-1 overflow-y-auto p-3 space-y-1 text-xs"></div>
+
+      <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0" style="border-top:1px solid var(--md-outline);background:var(--md-surf)">
+        <span id="ws-current-label" class="mono text-[10.5px] truncate" style="color:var(--md-subtext)">...</span>
+        <button type="button" onclick="applySelectedWorkspace()" class="m3-btn m3-btn-pri px-4 py-2 text-xs shrink-0">Pilih Folder Ini</button>
+      </div>
+    </div>
+  </div>
+
   <!-- M3 Media Lightbox -->
   <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm p-4" onclick="if(event.target===this)closeLightbox()">
     <div class="w-full max-w-3xl flex items-center justify-between mb-3">
@@ -959,15 +997,74 @@
       document.getElementById("stat-host").textContent = `${d.host.user} · ${d.host.nodeVersion}`;
     }
 
-    async function promptChangeWorkspace() {
-      const cur = OVERVIEW?.host?.workspaceDir || "";
-      const next = await m3Prompt("Ganti Folder Workspace", "Masukkan path folder kerja untuk AGY CLI:", cur, "/path/to/project");
-      if (!next || !next.trim() || next.trim() === cur) return;
+    let WS_BROWSE_CURRENT = "";
+    let WS_BROWSE_PARENT = null;
+    let WS_BROWSE_HOME = "";
+    let WS_BROWSE_DIRS = [];
+
+    function promptChangeWorkspace() {
+      document.getElementById("ws-modal").classList.remove("hidden");
+      lucide.createIcons();
+      browseWorkspaceDir(OVERVIEW?.host?.workspaceDir || "");
+    }
+
+    function closeWsModal() {
+      document.getElementById("ws-modal").classList.add("hidden");
+    }
+
+    async function browseWorkspaceDir(dir) {
+      const box = document.getElementById("ws-dir-list");
+      box.innerHTML = `<div class="p-4 text-center text-xs" style="color:var(--md-subtext)">Memuat folder...</div>`;
+      try {
+        const r = await fetch("/api/fs/list?dir=" + encodeURIComponent(dir || ""));
+        const d = await r.json();
+        if (!d.ok) {
+          showToast(d.error || "Gagal membuka folder", true);
+          box.innerHTML = `<div class="p-4 text-center text-xs text-rose-300">${esc(d.error || "Folder tidak ditemukan")}</div>`;
+          return;
+        }
+        WS_BROWSE_CURRENT = d.current;
+        WS_BROWSE_PARENT = d.parent;
+        WS_BROWSE_HOME = d.home;
+        WS_BROWSE_DIRS = d.dirs || [];
+        document.getElementById("ws-path-input").value = d.current;
+        document.getElementById("ws-current-label").textContent = d.current;
+        const upBtn = document.getElementById("ws-btn-up");
+        upBtn.disabled = !d.parent;
+        upBtn.classList.toggle("opacity-40", !d.parent);
+        renderWsDirs();
+      } catch (e) {
+        box.innerHTML = `<div class="p-4 text-center text-xs text-rose-300">Error jaringan saat memuat folder.</div>`;
+      }
+    }
+
+    function renderWsDirs() {
+      const showHidden = document.getElementById("ws-show-hidden").checked;
+      const box = document.getElementById("ws-dir-list");
+      const items = WS_BROWSE_DIRS.filter(d => showHidden || !d.hidden);
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-5 text-center text-xs" style="color:var(--md-subtext)">Tidak ada subfolder di sini. Klik <b>Pilih Folder Ini</b> untuk memakai direktori ini.</div>`;
+        return;
+      }
+      box.innerHTML = items.map((d, idx) => `
+        <button type="button" onclick="browseWorkspaceDir(WS_BROWSE_DIRS.filter(x => document.getElementById('ws-show-hidden').checked || !x.hidden)[${idx}].path)"
+          class="w-full text-left px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:brightness-110 transition"
+          style="background:var(--md-surf);color:var(--md-text)">
+          <span style="color:var(--md-primary)">📁</span>
+          <span class="truncate font-medium mono text-[12px]">${esc(d.name)}</span>
+        </button>
+      `).join("");
+    }
+
+    async function applySelectedWorkspace() {
+      const target = (document.getElementById("ws-path-input").value || WS_BROWSE_CURRENT || "").trim();
+      if (!target) return;
       const r = await fetch("/api/workspace", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: next.trim() })
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: target })
       });
       const d = await r.json();
       if (!d.ok) return showToast(d.error || "Gagal mengganti workspace", true);
+      closeWsModal();
       showToast(`Workspace: ${d.workspaceDir}`);
       loadOverview();
     }
@@ -2018,7 +2115,7 @@
             aiMsg.statusText = "Koneksi terputus, menyinkronkan jawaban di background...";
             st.textContent = "Menyinkronkan...";
             renderChatMessages();
-            for (let attempt = 0; attempt < 30 && myGen === CHAT_STATE.runGen; attempt++) {
+            for (let attempt = 0; attempt < 90 && myGen === CHAT_STATE.runGen; attempt++) {
               await new Promise(res => setTimeout(res, 2000));
               if (myGen !== CHAT_STATE.runGen) break;
               try {

@@ -153,6 +153,34 @@ function startServer(cfg) {
       }
     }
 
+    if (url.pathname === "/api/fs/list" && req.method === "GET") {
+      const reqDir = url.searchParams.get("dir") || cfg.workspaceDir || cfg.homeDir;
+      const target = path.resolve(cfg.workspaceDir, reqDir);
+      try {
+        const st = fs.statSync(target);
+        if (!st.isDirectory()) return sendJson(res, 400, { ok: false, error: `Bukan folder: ${target}` });
+        const real = fs.realpathSync(target);
+        const parent = path.dirname(real);
+        const entries = fs.readdirSync(real, { withFileTypes: true });
+        const dirs = [];
+        for (const ent of entries) {
+          if (ent.isDirectory()) {
+            dirs.push({ name: ent.name, path: path.join(real, ent.name), hidden: ent.name.startsWith(".") });
+          }
+        }
+        dirs.sort((a, b) => (a.hidden !== b.hidden ? (a.hidden ? 1 : -1) : a.name.localeCompare(b.name)));
+        return sendJson(res, 200, {
+          ok: true,
+          current: real,
+          parent: parent !== real ? parent : null,
+          home: cfg.homeDir,
+          dirs: dirs.slice(0, 200)
+        });
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: `Tidak bisa membaca folder: ${target}` });
+      }
+    }
+
     if (url.pathname === "/api/server/stop" && req.method === "POST") {
       sendJson(res, 200, { ok: true, message: "Server AGY Web dimatikan." });
       setTimeout(() => {
