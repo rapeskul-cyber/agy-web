@@ -441,9 +441,12 @@
 
         <!-- Workspace & Host Stats -->
         <div class="p-3.5 rounded-2xl space-y-3" style="background:var(--md-surf)">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-semibold">Workspace &amp; Host Info</span>
-            <button onclick="promptChangeWorkspace()" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Ganti Workspace</button>
+            <div class="flex items-center gap-1.5">
+              <button onclick="promptChangeWorkspace()" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Ganti Workspace</button>
+              <button onclick="stopWebServer()" class="m3-btn m3-btn-err px-3 py-1 text-[11px]">Matikan Server</button>
+            </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div class="p-2.5 rounded-xl" style="background:var(--md-surf-high)">
@@ -960,6 +963,17 @@
       if (!d.ok) return showToast(d.error || "Gagal mengganti workspace", true);
       showToast(`Workspace: ${d.workspaceDir}`);
       loadOverview();
+    }
+
+    async function stopWebServer() {
+      if (!await m3Confirm("Matikan Server AGY Web", "Server web akan berhenti. Untuk menyalakannya kembali nanti, jalankan 'agy-web start' di terminal.", "Matikan Server", true)) return;
+      try {
+        await fetch("/api/server/stop", { method: "POST" });
+        closeVaultModal();
+        showToast("Server AGY Web dimatikan.");
+      } catch (e) {
+        showToast("Gagal mematikan server.", true);
+      }
     }
 
     function quickPrompt(text) {

@@ -153,6 +153,19 @@ function startServer(cfg) {
       }
     }
 
+    if (url.pathname === "/api/server/stop" && req.method === "POST") {
+      sendJson(res, 200, { ok: true, message: "Server AGY Web dimatikan." });
+      setTimeout(() => {
+        try {
+          const cur = fs.readFileSync(cfg.pidPath, "utf8").trim();
+          if (cur === String(process.pid)) fs.unlinkSync(cfg.pidPath);
+        } catch (e) {}
+        try { server.close(); } catch (e) {}
+        process.exit(0);
+      }, 200);
+      return;
+    }
+
     if (url.pathname === "/api/agy/usage" && req.method === "GET") {
       const d = await agy.fetchUsage(cfg);
       return sendJson(res, 200, d);
