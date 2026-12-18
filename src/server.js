@@ -530,7 +530,7 @@ function startServer(cfg) {
         ...(chosenAgentMode ? ["--mode", chosenAgentMode] : []),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${webSysHint}\n\nUser: ${seedNote}${fullPrompt}${reasoningHint}`
+        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${reasoningHint}`
       ];
 
       const child = spawn(cfg.agyBin, agyArgs, {

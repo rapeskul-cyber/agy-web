@@ -24,10 +24,31 @@ function openSqliteRo(dbPath) {
 }
 
 function cleanWebContextPrefix(text) {
-  return String(text || "")
-    .replace(/^\[Konteks Web (?:Dashboard|UI):[^\]]*\]\s*(?:\n+)?User:\s*/i, "")
-    .replace(/^\[Konteks Riwayat Sebelumnya[^\]]*\]:?\s*/i, "")
-    .trim();
+  let s = String(text || "").trim();
+  s = s.replace(/^\[Konteks Web (?:Dashboard|UI):[\s\S]*?terputar di web\.\]\s*(?:\n*User:\s*)?/i, "");
+  if (/^\[Konteks Web (?:Dashboard|UI):/i.test(s)) s = "";
+  s = s.replace(/^\[Konteks Riwayat Sebelumnya[^\]]*\]:?\s*/i, "");
+  if (/^\[Konteks Riwayat Sebelumnya/i.test(s)) s = "";
+  s = s.replace(/\[Instruksi Show Reasoning:[\s\S]*?(?:\]|$)/gi, "");
+  return s.trim();
+}
+
+function parseWorkspaceUris(raw) {
+  if (!raw) return "";
+  let items = [];
+  const s = String(raw).trim();
+  if (s.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(s);
+      if (Array.isArray(parsed)) items = parsed;
+    } catch (e) { items = [s]; }
+  } else {
+    items = s.split(/\s*,\s*/);
+  }
+  return items
+    .map(u => String(u || "").trim().replace(/^file:\/\//i, ""))
+    .filter(Boolean)
+    .join(", ");
 }
 
 function buildSeedSummary(messages, extraNote = "") {
@@ -85,7 +106,7 @@ function toIsoSafe(val) {
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-function scanAntigravityDb(dbPath, sourceKey, sourceLabel, nativeResume) {
+function scanAntigravityDb(dbPath, sourceKey, sourceLabel, nativeResume, existingById = null) {
   const db = openSqliteRo(dbPath);
   if (!db) return [];
   const list = [];
@@ -97,10 +118,20 @@ function scanAntigravityDb(dbPath, sourceKey, sourceLabel, nativeResume) {
       LIMIT 60
     `).all();
     for (const r of rows) {
+      const savedSess = existingById ? existingById.get(r.conversation_id) : null;
       let title = cleanWebContextPrefix(r.title || "");
-      const preview = cleanWebContextPrefix(r.preview || "");
+      let preview = cleanWebContextPrefix(r.preview || "");
+      if (savedSess) {
+        if (!title && savedSess.title) title = savedSess.title;
+        if (!preview && Array.isArray(savedSess.messages)) {
+          const lastMsg = [...savedSess.messages].reverse().find(m => m && m.text);
+          if (lastMsg) preview = cleanWebContextPrefix(lastMsg.text).replace(/\s+/g, " ");
+        }
+      }
       if (!title && preview) title = preview.split("\n")[0].slice(0, 64);
-      if (!title) title = `Session ${String(r.conversation_id).slice(0, 8)}`;
+      if (!title) title = `Sesi ${sourceLabel} ${String(r.conversation_id).slice(0, 8)}`;
+      const msgCount = Number(r.step_count || 0);
+      if (!preview) preview = msgCount > 0 ? `${msgCount} langkah tersimpan` : `ID ${String(r.conversation_id).slice(0, 12)}`;
       list.push({
         source: sourceKey,
         sourceLabel,
@@ -108,8 +139,8 @@ function scanAntigravityDb(dbPath, sourceKey, sourceLabel, nativeResume) {
         sourceId: r.conversation_id,
         title: title.slice(0, 72),
         preview: preview.slice(0, 140),
-        workspace: String(r.workspace_uris || "").replace(/^file:\/\//, ""),
-        messageCount: Number(r.step_count || 0),
+        workspace: parseWorkspaceUris(r.workspace_uris),
+        messageCount: msgCount,
         updatedAt: toIsoSafe(r.last_modified_time)
       });
     }
@@ -283,9 +314,11 @@ function scanGeminiCli(homeDir) {
 async function discoverAllSessions(cfg) {
   const existing = agy.loadChatSessions(cfg);
   const existingIds = new Set();
+  const existingById = new Map();
   const importedSourceKeys = new Set();
   for (const s of existing.sessions) {
     existingIds.add(s.id);
+    existingById.set(s.id, s);
     if (s.importedFrom?.source && s.importedFrom?.id) {
       importedSourceKeys.add(`${s.importedFrom.source}:${s.importedFrom.id}`);
     }
@@ -295,7 +328,8 @@ async function discoverAllSessions(cfg) {
     path.join(cfg.agyHome, "conversation_summaries.db"),
     "agy-cli",
     "Antigravity CLI",
-    true
+    true,
+    existingById
   );
 
   // Fallback for Node < 22.5 without node:sqlite: parse `agy conversations list`
