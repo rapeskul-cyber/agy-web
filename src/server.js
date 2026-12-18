@@ -21,10 +21,30 @@ const MIME_MEDIA = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
+  ".mkv": "video/x-matroska",
+  ".m4v": "video/mp4",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
-  ".m4a": "audio/mp4"
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".flac": "audio/flac",
+  ".pdf": "application/pdf",
+  ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
+  ".log": "text/plain; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".js": "text/plain; charset=utf-8",
+  ".ts": "text/plain; charset=utf-8",
+  ".py": "text/plain; charset=utf-8",
+  ".sh": "text/plain; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".xml": "text/plain; charset=utf-8",
+  ".yaml": "text/plain; charset=utf-8",
+  ".yml": "text/plain; charset=utf-8"
 };
 
 function parseCookies(req) {
@@ -569,12 +589,11 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/media" && req.method === "GET") {
       const filePath = url.searchParams.get("path") || "";
+      const dl = url.searchParams.get("dl") === "1";
       const cleanPath = filePath.replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\//, "");
-      const ext = path.extname(cleanPath).toLowerCase();
-      const mime = MIME_MEDIA[ext];
-      if (!mime || !path.isAbsolute(cleanPath)) {
+      if (!cleanPath || !path.isAbsolute(cleanPath)) {
         res.writeHead(400);
-        return res.end("Invalid media path");
+        return res.end("Invalid file path");
       }
       let stat;
       try {
@@ -582,11 +601,19 @@ function startServer(cfg) {
         if (!stat.isFile()) throw new Error("Not file");
       } catch (e) {
         res.writeHead(404);
-        return res.end("Media not found");
+        return res.end("File not found");
       }
+      const ext = path.extname(cleanPath).toLowerCase();
+      const mime = MIME_MEDIA[ext] || "application/octet-stream";
+      const baseHeaders = {
+        "Content-Type": mime,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "no-store",
+        ...(dl ? { "Content-Disposition": `attachment; filename="${path.basename(cleanPath).replace(/"/g, "")}"` } : {})
+      };
 
       const range = req.headers.range;
-      if (range) {
+      if (range && !dl) {
         const m = range.match(/bytes=(\d+)-(\d*)/);
         if (m) {
           const start = parseInt(m[1], 10);
@@ -596,21 +623,17 @@ function startServer(cfg) {
             return res.end();
           }
           res.writeHead(206, {
+            ...baseHeaders,
             "Content-Range": `bytes ${start}-${end}/${stat.size}`,
-            "Accept-Ranges": "bytes",
-            "Content-Length": end - start + 1,
-            "Content-Type": mime,
-            "Cache-Control": "no-store"
+            "Content-Length": end - start + 1
           });
           return fs.createReadStream(cleanPath, { start, end }).pipe(res);
         }
       }
 
       res.writeHead(200, {
-        "Content-Type": mime,
-        "Content-Length": stat.size,
-        "Accept-Ranges": "bytes",
-        "Cache-Control": "no-store"
+        ...baseHeaders,
+        "Content-Length": stat.size
       });
       return fs.createReadStream(cleanPath).pipe(res);
     }
@@ -701,7 +724,7 @@ function startServer(cfg) {
         sess.model = chosenModel;
         sess.updatedAt = nowInit;
         sess.activeRunId = runId;
-        sess.messages.push({ role: "user", text: uiUserText });
+        sess.messages.push({ role: "user", text: uiUserText, ...(attList.length ? { attachments: attList } : {}) });
         sess.messages.push({
           role: "assistant",
           text: "",
@@ -791,7 +814,7 @@ function startServer(cfg) {
             createdAt: nowFin,
             updatedAt: nowFin,
             usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },
-            messages: [{ role: "user", text: uiUserText }]
+            messages: [{ role: "user", text: uiUserText, ...(attList.length ? { attachments: attList } : {}) }]
           };
           dbFin.sessions.push(sess);
         }

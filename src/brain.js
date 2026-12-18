@@ -149,8 +149,11 @@ function scanSkills(cfg, includeContent = false) {
     { dir: paths.skillsDir, source: "brain" },
     { dir: path.join(cfg.workspaceDir, "skills"), source: "workspace" },
     { dir: path.join(cfg.workspaceDir, ".agy-skills"), source: "workspace" },
+    { dir: path.join(cfg.workspaceDir, ".agents", "skills"), source: "workspace" },
+    { dir: path.join(cfg.homeDir, ".agents", "skills"), source: "agents" },
     { dir: path.join(cfg.agyHome, "skills"), source: "agy-cli" },
     { dir: path.join(cfg.agyHome, "builtin", "skills"), source: "agy-cli" },
+    { dir: path.join(cfg.homeDir, ".claude", "skills"), source: "claude" },
     { dir: path.join(cfg.homeDir, ".hermes", "skills"), source: "hermes" }
   ];
 

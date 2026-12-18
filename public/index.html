@@ -672,6 +672,25 @@
     <img id="m3-lb-img" src="" class="max-w-full max-h-[82vh] rounded-2xl object-contain" />
   </div>
 
+  <!-- M3 Universal File Preview Modal -->
+  <div id="m3-file-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closeFilePreviewModal()">
+    <div class="w-full sm:max-w-3xl max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden"
+      style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)">
+      <div class="px-5 py-3.5 flex items-center justify-between gap-2 shrink-0" style="border-bottom:1px solid var(--md-outline)">
+        <div class="min-w-0">
+          <div id="m3-fm-title" class="font-bold text-sm truncate">Preview File</div>
+          <div id="m3-fm-path" class="text-[11px] mono truncate" style="color:var(--md-subtext)">-</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="m3-fm-copy" type="button" onclick="copyFilePreviewText()" class="hidden m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Salin</button>
+          <a id="m3-fm-dl" href="#" download class="m3-btn m3-btn-pri px-3 py-1.5 text-xs">Unduh</a>
+          <button type="button" onclick="closeFilePreviewModal()" class="m3-btn m3-btn-err px-3 py-1.5 text-xs">Tutup</button>
+        </div>
+      </div>
+      <div id="m3-fm-body" class="p-4 flex-1 overflow-auto"></div>
+    </div>
+  </div>
+
   <!-- M3 Snackbar -->
   <div id="m3-snackbar" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-2xl text-xs font-medium shadow-2xl opacity-0 translate-y-2 transition-all duration-200 flex items-center gap-2"
     style="background:var(--md-surf-highest);color:var(--md-text);border:1px solid var(--md-outline)">
@@ -1833,7 +1852,7 @@
     function openLightbox(url, title) {
       document.getElementById("m3-lb-img").src = url;
       document.getElementById("m3-lb-title").textContent = title || "Preview Gambar";
-      document.getElementById("m3-lb-dl").href = url;
+      document.getElementById("m3-lb-dl").href = url + (url.includes("?") ? "&dl=1" : "?dl=1");
       document.getElementById("m3-lightbox").classList.remove("hidden");
     }
     function closeLightbox() {
@@ -1910,9 +1929,118 @@
       }
     }
 
-    function mediaUrl(src) {
+    function mediaUrl(src, download = false) {
       if (/^https?:\/\//i.test(src)) return src;
-      return "/api/media?path=" + encodeURIComponent(src.replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\/\//, "/").replace(/^file:\/\//, ""));
+      const base = "/api/media?path=" + encodeURIComponent(src.replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\/\//, "/").replace(/^file:\/\//, ""));
+      return download ? `${base}&dl=1` : base;
+    }
+
+    let FILE_PREVIEW_TEXT = "";
+    function closeFilePreviewModal() {
+      document.getElementById("m3-file-modal").classList.add("hidden");
+      document.getElementById("m3-fm-body").innerHTML = "";
+      FILE_PREVIEW_TEXT = "";
+    }
+
+    async function copyFilePreviewText() {
+      if (!FILE_PREVIEW_TEXT) return;
+      try {
+        await navigator.clipboard.writeText(FILE_PREVIEW_TEXT);
+        showToast("Isi file disalin ke clipboard");
+      } catch (e) {}
+    }
+
+    async function openFilePreviewModal(rawPath, label) {
+      const clean = String(rawPath || "").replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\/\//, "/").replace(/^file:\/\//, "");
+      const u = mediaUrl(rawPath, false);
+      const dlUrl = mediaUrl(rawPath, true);
+      document.getElementById("m3-fm-title").textContent = label || clean.split("/").pop() || "File";
+      document.getElementById("m3-fm-path").textContent = clean;
+      document.getElementById("m3-fm-dl").href = dlUrl;
+      const copyBtn = document.getElementById("m3-fm-copy");
+      copyBtn.classList.add("hidden");
+      FILE_PREVIEW_TEXT = "";
+      const body = document.getElementById("m3-fm-body");
+      document.getElementById("m3-file-modal").classList.remove("hidden");
+
+      if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
+        body.innerHTML = `<img src="${esc(u)}" class="max-w-full max-h-[70vh] mx-auto rounded-2xl object-contain" />`;
+        return;
+      }
+      if (/\.(mp4|webm|mov|m4v|mkv)(\?.*)?$/i.test(clean)) {
+        body.innerHTML = `<video controls autoplay playsinline src="${esc(u)}" class="w-full max-h-[70vh] rounded-2xl bg-black"></video>`;
+        return;
+      }
+      if (/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean)) {
+        body.innerHTML = `<audio controls autoplay src="${esc(u)}" class="w-full mt-4"></audio>`;
+        return;
+      }
+      if (/\.(pdf|html?)(\?.*)?$/i.test(clean)) {
+        body.innerHTML = `<iframe src="${esc(u)}" class="w-full h-[70vh] rounded-2xl bg-white border-0"></iframe>`;
+        return;
+      }
+
+      body.innerHTML = `<div class="p-6 text-center text-xs" style="color:var(--md-subtext)">Memuat isi file...</div>`;
+      try {
+        const r = await fetch(u);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const buf = await r.arrayBuffer();
+        const sample = new Uint8Array(buf.slice(0, 4096));
+        const looksBinary = sample.some(b => b === 0);
+        if (looksBinary) {
+          body.innerHTML = `<div class="p-6 rounded-2xl text-center space-y-3" style="background:var(--md-surf)"><div class="text-sm font-semibold">File Biner (${fmtNum(buf.byteLength)} bytes)</div><div class="text-xs" style="color:var(--md-subtext)">Format file ini tidak bisa ditampilkan sebagai teks. Gunakan tombol <b>Unduh</b> untuk membukanya di perangkatmu.</div></div>`;
+          return;
+        }
+        const text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+        FILE_PREVIEW_TEXT = text;
+        copyBtn.classList.remove("hidden");
+        const truncated = text.length > 180000 ? text.slice(0, 180000) + "\n\n... (terpotong untuk preview; klik Unduh untuk file lengkap)" : text;
+        body.innerHTML = `<pre class="p-3.5 rounded-2xl mono text-[12px] leading-relaxed overflow-auto max-h-[70vh] whitespace-pre-wrap break-words" style="background:var(--md-bg);color:var(--md-text);border:1px solid var(--md-outline)">${esc(truncated)}</pre>`;
+      } catch (e) {
+        body.innerHTML = `<div class="p-5 rounded-2xl text-xs text-rose-300" style="background:var(--md-err-cont)">Gagal membuka file: ${esc(e.message || "error")}</div>`;
+      }
+    }
+
+    function renderMediaOrFileHtml(label, href, sizeBytes = 0) {
+      const clean = String(href || "").replace(/&amp;/g, "&");
+      if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
+        const u = mediaUrl(clean);
+        return `<div class="my-2.5"><img onclick="openLightbox('${esc(u)}','${esc(label)}')" src="${esc(u)}" alt="${esc(label)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /><div class="text-[11px] mono mt-1 opacity-80">${esc(label)} · tap untuk perbesar</div></div>`;
+      }
+      if (/\.(mp4|webm|mov|m4v|mkv)(\?.*)?$/i.test(clean)) {
+        const u = mediaUrl(clean);
+        const dl = mediaUrl(clean, true);
+        return `<div class="my-2.5"><video controls playsinline preload="metadata" src="${esc(u)}" class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"></video><div class="flex items-center justify-between gap-2 mt-1 text-[11px] mono"><span class="truncate opacity-80">${esc(label)}</span><a href="${esc(dl)}" download class="underline shrink-0" style="color:var(--md-primary)">Unduh Video</a></div></div>`;
+      }
+      if (/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean)) {
+        const u = mediaUrl(clean);
+        const dl = mediaUrl(clean, true);
+        return `
+          <div class="m3-audio-card my-2.5 p-3.5 rounded-2xl max-w-sm space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="toggleM3Audio(this)" class="m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0 text-xs"><span>▶</span></button>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-semibold truncate">${esc(label)}</div>
+                <div class="m3-aud-time text-[10px] mono" style="color:var(--md-subtext)">0:00 / 0:00</div>
+              </div>
+              <a href="${esc(dl)}" download class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10px] shrink-0">Unduh</a>
+            </div>
+            <input type="range" min="0" max="100" value="0" class="w-full h-1.5 rounded-full cursor-pointer" style="accent-color:var(--md-primary)" />
+            <audio preload="metadata" onloadedmetadata="initM3Audio(this)" oncanplay="if(!this.ontimeupdate)initM3Audio(this)"><source src="${esc(u)}" /></audio>
+          </div>`;
+      }
+      if (/^file:\/\//i.test(clean) || clean.startsWith("/")) {
+        const dl = mediaUrl(clean, true);
+        const szTxt = sizeBytes ? ` · ${Math.max(1, Math.round(sizeBytes / 1024))}KB` : "";
+        return `
+          <div class="my-1.5 inline-flex items-center gap-2 px-3 py-2 rounded-2xl text-xs max-w-full" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+            <span>📄</span>
+            <span class="mono truncate max-w-[180px] sm:max-w-[260px]" title="${esc(clean)}">${esc(label)}${esc(szTxt)}</span>
+            <button type="button" onclick="openFilePreviewModal('${esc(clean)}','${esc(label)}')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Buka</button>
+            <a href="${esc(dl)}" download class="m3-btn m3-btn-pri px-2.5 py-1 text-[11px] shrink-0">Unduh</a>
+          </div>`;
+      }
+      return `<a href="${esc(clean)}" target="_blank" rel="noopener" class="underline font-medium" style="color:var(--md-primary)">${esc(label)}</a>`;
     }
 
     function renderMd(raw) {
@@ -1937,37 +2065,7 @@
         return `@@CODEBLOCK_${idx}@@`;
       });
 
-      const mediaTag = (label, href) => {
-        const clean = href.replace(/&amp;/g, "&");
-        if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
-          const u = mediaUrl(clean);
-          return `<div class="my-3"><img onclick="openLightbox('${esc(u)}','${esc(label)}')" src="${esc(u)}" alt="${esc(label)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /><div class="text-[11px] mono mt-1" style="color:var(--md-subtext)">${esc(label)} · tap untuk perbesar</div></div>`;
-        }
-        if (/\.(mp4|webm|mov)(\?.*)?$/i.test(clean)) {
-          const u = mediaUrl(clean);
-          return `<div class="my-3"><video controls playsinline class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"><source src="${esc(u)}" /></video><div class="text-[11px] mono mt-1" style="color:var(--md-subtext)">${esc(label)}</div></div>`;
-        }
-        if (/\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(clean)) {
-          const u = mediaUrl(clean);
-          return `
-            <div class="m3-audio-card my-3 p-3.5 rounded-2xl max-w-sm space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-              <div class="flex items-center gap-3">
-                <button type="button" onclick="toggleM3Audio(this)" class="m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0 text-xs"><span>▶</span></button>
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-semibold truncate">${esc(label)}</div>
-                  <div class="m3-aud-time text-[10px] mono" style="color:var(--md-subtext)">0:00 / 0:00</div>
-                </div>
-                <a href="${esc(u)}" download class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10px] shrink-0">Unduh</a>
-              </div>
-              <input type="range" min="0" max="100" value="0" class="w-full h-1.5 rounded-full cursor-pointer" style="accent-color:var(--md-primary)" />
-              <audio preload="metadata" onloadedmetadata="initM3Audio(this)" oncanplay="if(!this.ontimeupdate)initM3Audio(this)"><source src="${esc(u)}" /></audio>
-            </div>`;
-        }
-        if (/^file:\/\//i.test(clean)) {
-          return `<span class="inline-flex items-center px-2 py-0.5 rounded-md mono text-[12px]" style="background:var(--md-surf-high);color:var(--md-primary)" title="${esc(clean)}">${esc(label)}</span>`;
-        }
-        return `<a href="${esc(clean)}" target="_blank" rel="noopener" class="underline font-medium" style="color:var(--md-primary)">${esc(label)}</a>`;
-      };
+      const mediaTag = (label, href) => renderMediaOrFileHtml(label, href);
 
       const inlineFmt = (str) => str
         .replace(/!?\[([^\]]*)\]\(([^)]+)\)/g, (_, lbl, url) => mediaTag(lbl || "media", url))
@@ -2030,10 +2128,14 @@
 
       const renderOneMsg = (m, realIdx) => {
         if (m.role === "user") {
+          const attHtml = (Array.isArray(m.attachments) && m.attachments.length > 0)
+            ? `<div class="mt-2 flex flex-col items-end gap-1.5">${m.attachments.map(a => renderMediaOrFileHtml(a.name, a.path, a.size || 0)).join("")}</div>`
+            : "";
           return `
-            <div class="flex justify-end">
+            <div class="flex flex-col items-end">
               <div class="max-w-[85%] sm:max-w-[78%] rounded-[22px] rounded-br-[6px] px-4 py-2.5 whitespace-pre-wrap break-words leading-relaxed"
                 style="background:var(--user-bubble);color:var(--user-text)">${esc(m.text)}</div>
+              ${attHtml}
             </div>`;
         }
 
@@ -2470,7 +2572,7 @@
       }
 
       const uiText = (msg || "Tolong periksa file berikut:") + (uploaded.length ? "\n" + uploaded.map(u => `📎 ${u.name}`).join("  ") : "");
-      CHAT_STATE.messages.push({ role: "user", text: uiText });
+      CHAT_STATE.messages.push({ role: "user", text: uiText, ...(uploaded.length ? { attachments: uploaded } : {}) });
       const aiMsg = { role: "assistant", text: "", toolCalls: [], streaming: true, statusText: "Menghubungi AGY..." };
       CHAT_STATE.messages.push(aiMsg);
       renderChatMessages();
