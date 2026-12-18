@@ -343,7 +343,6 @@
             ondragover="event.preventDefault();this.style.borderColor='var(--md-primary)'"
             ondragleave="this.style.borderColor='var(--md-outline)'"
             ondrop="onChatDrop(event, this)">
-            <input type="file" id="chat-fileinput" multiple accept="*/*" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="onChatFilesPicked(this)" />
             <textarea id="chat-input" rows="1" placeholder="Tanya AGY atau ketik / untuk command..."
               oninput="onChatInput(this)" onkeydown="onChatKeyDown(event)" onpaste="onChatPaste(event)"
               class="w-full bg-transparent px-2 pt-0.5 pb-2 text-[14.5px] sm:text-sm focus:outline-none resize-none max-h-40 leading-relaxed"
@@ -351,10 +350,11 @@
 
             <div class="flex items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-1 flex-wrap">
-                <label for="chat-fileinput" role="button" tabindex="0"
-                  class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition cursor-pointer" style="color:var(--md-subtext)" title="Lampirkan semua format file (max 25 MB)">
-                  <i data-lucide="paperclip" class="w-4 h-4"></i>
-                </label>
+                <div class="relative w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition overflow-hidden shrink-0" style="color:var(--md-subtext)" title="Lampirkan semua format file (max 25 MB)">
+                  <i data-lucide="paperclip" class="w-4 h-4 pointer-events-none"></i>
+                  <input type="file" id="chat-fileinput" multiple onchange="onChatFilesPicked(this)"
+                    class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" aria-label="Lampirkan file" />
+                </div>
                 <button type="button" onclick="toggleSlashMenu()"
                   class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition mono font-bold text-sm" style="color:var(--md-primary)" title="Menu Slash Command (/)">/</button>
 
@@ -2141,7 +2141,10 @@
         CHAT_STATE.pendingFiles.push(f);
         added++;
       }
-      if (added > 0) renderPendingFiles();
+      if (added > 0) {
+        renderPendingFiles();
+        showToast(`📎 ${added} file siap dikirim`);
+      }
     }
 
     function onChatFilesPicked(inputEl) {
