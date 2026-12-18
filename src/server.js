@@ -230,7 +230,19 @@ function startServer(cfg) {
       const db = agy.loadChatSessions(cfg);
       const sess = db.sessions.find(x => x.id === id);
       if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
-      return sendJson(res, 200, { ok: true, session: sess });
+      return sendJson(res, 200, { ok: true, session: sess, running: activeStreams.has(id) });
+    }
+
+    if (url.pathname === "/api/agy/chat/abort" && req.method === "POST") {
+      const { conversationId } = await readJsonBody(req);
+      const streamKey = /^[a-zA-Z0-9-]+$/.test(String(conversationId || "")) ? String(conversationId) : "new-host";
+      const ch = activeStreams.get(streamKey) || activeStreams.get("new-host");
+      if (ch) {
+        ch._abortedByUser = true;
+        try { ch.kill("SIGKILL"); } catch (e) {}
+        activeStreams.delete(streamKey);
+      }
+      return sendJson(res, 200, { ok: true });
     }
 
     if (url.pathname === "/api/agy/chat/sessions/rename" && req.method === "POST") {
@@ -416,7 +428,7 @@ function startServer(cfg) {
     }
 
     if (url.pathname === "/api/agy/chat/stream" && req.method === "POST") {
-      const { message, model, conversationId, attachments, agentMode, showThinking, addDirs, isBtw } = await readJsonBody(req);
+      const { message, model, conversationId, attachments, agentMode, showReasoning, addDirs, isBtw } = await readJsonBody(req);
       const attList = Array.isArray(attachments) ? attachments.filter(a => a && a.path) : [];
       if ((!message || !String(message).trim()) && attList.length === 0) {
         return sendJson(res, 400, { ok: false, error: "Pesan atau file tidak boleh kosong." });
@@ -449,6 +461,9 @@ function startServer(cfg) {
       for (const d of validDirs) { dirFlags.push("--add-dir", d); }
 
       const webSysHint = "[Konteks Web UI: User membaca balasanmu di AGY Web UI yang SUDAH mendukung preview langsung gambar (.png/.jpg/.webp/.gif/.svg), video (.mp4/.webm/.mov), audio (.mp3/.wav/.ogg/.m4a), dan HTML/SVG. JANGAN bilang tidak bisa mengirim/memutar media di terminal. Jika ada file media lokal atau hasil unduhan, tampilkan dengan format markdown ![nama](file:///path/lengkap) untuk gambar atau [nama](file:///path/lengkap) untuk video/audio agar langsung ter-render/terputar di web.]";
+      const reasoningHint = showReasoning
+        ? "\n\n[Instruksi Show Reasoning: Sebelum menulis jawaban akhir, jabarkan langkah penalaran / analisis singkatmu secara terstruktur di dalam tag <reasoning>...</reasoning>, lalu tulis jawaban akhirmu setelah tag </reasoning>.]"
+        : "";
 
       const agyArgs = [
         "--dangerously-skip-permissions",
@@ -457,7 +472,7 @@ function startServer(cfg) {
         ...(chosenAgentMode ? ["--mode", chosenAgentMode] : []),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? fullPrompt : `${webSysHint}\n\nUser: ${seedNote}${fullPrompt}`
+        "-p", cliConvId ? `${fullPrompt}${reasoningHint}` : `${webSysHint}\n\nUser: ${seedNote}${fullPrompt}${reasoningHint}`
       ];
 
       const child = spawn(cfg.agyBin, agyArgs, {
@@ -480,11 +495,12 @@ function startServer(cfg) {
         "X-Accel-Buffering": "no"
       });
 
+      let clientDisconnected = false;
       const emit = (obj) => {
-        try { if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch (e) {}
+        try { if (!clientDisconnected && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch (e) {}
       };
       const pingTimer = setInterval(() => {
-        try { if (!res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
+        try { if (!clientDisconnected && !res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
       }, 8000);
 
       emit({ type: "status", text: `Memulai ${chosenModel}...` });
@@ -506,7 +522,10 @@ function startServer(cfg) {
           if (!line) continue;
           try {
             const ev = JSON.parse(line);
-            if (ev.conversation_id) detectedConvId = ev.conversation_id;
+            if (ev.conversation_id && ev.conversation_id !== detectedConvId) {
+              detectedConvId = ev.conversation_id;
+              emit({ type: "conv_id", conversationId: detectedConvId });
+            }
             if (ev.event === "step_update" && ev.step_update) {
               const su = ev.step_update;
               if (su.conversation_id) detectedConvId = su.conversation_id;
@@ -551,18 +570,20 @@ function startServer(cfg) {
 
       res.on("close", () => {
         clearInterval(pingTimer);
-        if (!res.writableEnded) {
-          try { child.kill("SIGKILL"); } catch (e) {}
-        }
-        if (activeStreams.get(streamKey) === child) activeStreams.delete(streamKey);
+        clientDisconnected = true;
       });
 
       child.on("close", () => {
         clearInterval(pingTimer);
         if (activeStreams.get(streamKey) === child) activeStreams.delete(streamKey);
+        if (child._abortedByUser) {
+          if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
+          return;
+        }
         if (finalRes && finalRes.status === "ERROR") {
           emit({ type: "error", error: finalRes.error || "Harness AGY error" });
-          return res.end();
+          if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
+          return;
         }
         const cleanErr = agy.stripNoise(errBuf);
         const replyText = (finalRes && finalRes.response) ? finalRes.response : (streamText || cleanErr || "(kosong)");
@@ -618,7 +639,7 @@ function startServer(cfg) {
           meta,
           usage
         });
-        res.end();
+        if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
       });
       return;
     }

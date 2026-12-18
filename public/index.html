@@ -349,6 +349,12 @@
                   <span id="chat-mode-label">Mode: Eksekusi</span>
                   <i data-lucide="chevron-down" class="w-3 h-3 opacity-75"></i>
                 </button>
+
+                <button type="button" onclick="toggleReasoning()" id="btn-reasoning-toggle"
+                  class="h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 hover:brightness-110 transition"
+                  style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)" title="Tampilkan langkah penalaran model (<reasoning>)">
+                  <span>💭 Reasoning</span>
+                </button>
               </div>
 
               <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
@@ -695,6 +701,7 @@
       { cmd: "/model", cat: "Config", hint: "[model] [prompt]", desc: "Lihat atau ganti model aktif", autoRun: true },
       { cmd: "/effort", cat: "Config", hint: "<low|medium|high|xhigh>", desc: "Ubah level effort Gemini 4 Hydrogen", autoRun: false },
       { cmd: "/mode", cat: "Config", hint: "<exec|plan>", desc: "Pilih mode Eksekusi langsung atau Plan (--mode plan)", autoRun: false },
+      { cmd: "/reasoning", cat: "Config", hint: "<on|off>", desc: "Tampilkan blok proses penalaran AI sebelum jawaban", autoRun: false },
       { cmd: "/config", cat: "Config", hint: "", desc: "Lihat konfigurasi sesi saat ini", autoRun: true },
       { cmd: "/skills", cat: "CLI", hint: "", desc: "Daftar Agent Skills yang tersedia", autoRun: true },
       { cmd: "/agents", cat: "CLI", hint: "", desc: "Daftar custom agents terpasang", autoRun: true },
@@ -1021,6 +1028,25 @@
       showToast(found.label);
     }
 
+    let SHOW_REASONING = false;
+    try { SHOW_REASONING = localStorage.getItem("agy_show_reasoning") === "1"; } catch (e) {}
+
+    function applyReasoningBtnUI() {
+      const btn = document.getElementById("btn-reasoning-toggle");
+      if (!btn) return;
+      btn.style.background = SHOW_REASONING ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+      btn.style.color = SHOW_REASONING ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+      btn.style.borderColor = SHOW_REASONING ? "var(--md-primary)" : "var(--md-outline)";
+    }
+    applyReasoningBtnUI();
+
+    function toggleReasoning(forceVal = null, silent = false) {
+      SHOW_REASONING = forceVal !== null ? Boolean(forceVal) : !SHOW_REASONING;
+      try { localStorage.setItem("agy_show_reasoning", SHOW_REASONING ? "1" : "0"); } catch (e) {}
+      applyReasoningBtnUI();
+      if (!silent) showToast(`Show Reasoning: ${SHOW_REASONING ? "ON" : "OFF"}`);
+    }
+
     let ACTIVE_PICKER_KIND = "";
     function openPicker(kind) {
       ACTIVE_PICKER_KIND = kind;
@@ -1184,6 +1210,11 @@
     function onSendOrStop() {
       if (CHAT_STATE.abortCtrl) {
         CHAT_STATE.runGen++;
+        fetch("/api/agy/chat/abort", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId: CHAT_STATE.convId || "" })
+        }).catch(() => {});
         try { CHAT_STATE.abortCtrl.abort(); } catch (e) {}
         CHAT_STATE.abortCtrl = null;
         const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
@@ -1555,6 +1586,33 @@
               </details>`).join("")}</div>`
           : "";
 
+        let reasoningText = "";
+        let reasoningOpen = false;
+        let displayText = String(m.text || "");
+        const closedRe = /<reasoning>([\s\S]*?)<\/reasoning>/i;
+        const closedMatch = displayText.match(closedRe);
+        if (closedMatch) {
+          reasoningText = closedMatch[1].trim();
+          displayText = displayText.replace(closedRe, "").trim();
+        } else if (m.streaming) {
+          const openMatch = displayText.match(/<reasoning>([\s\S]*)$/i);
+          if (openMatch) {
+            reasoningText = openMatch[1].trim();
+            displayText = displayText.slice(0, openMatch.index).trim();
+            reasoningOpen = true;
+          }
+        }
+
+        const reasoningHtml = (reasoningText || (SHOW_REASONING && m.thinkingTokens))
+          ? `<details ${reasoningOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+              <summary class="cursor-pointer font-medium flex items-center gap-1.5" style="color:var(--md-primary)">
+                <span>${reasoningOpen ? "⏳ Sedang Menalar..." : "💭 Proses Reasoning"}</span>
+                ${m.thinkingTokens ? `<span class="mono text-[10.5px] opacity-75">(${fmtNum(m.thinkingTokens)} think tok)</span>` : ""}
+              </summary>
+              ${reasoningText ? `<div class="mt-2 text-[12px] leading-relaxed opacity-90" style="color:var(--md-subtext)">${m.streaming ? `<div class="whitespace-pre-wrap">${esc(reasoningText)}</div>` : renderMd(reasoningText)}</div>` : `<div class="mt-1.5 text-[11px]" style="color:var(--md-subtext)">Model memakai ${fmtNum(m.thinkingTokens || 0)} thinking tokens.</div>`}
+            </details>`
+          : "";
+
         const typingHtml = m.streaming
           ? `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`
           : "";
@@ -1572,8 +1630,8 @@
           : "";
 
         const bodyHtml = m.streaming
-          ? `<div class="whitespace-pre-wrap leading-[1.65]">${esc(m.text)}</div>`
-          : `<div class="space-y-0.5">${renderMd(m.text)}</div>`;
+          ? `<div class="whitespace-pre-wrap leading-[1.65]">${esc(displayText)}</div>`
+          : `<div class="space-y-0.5">${renderMd(displayText)}</div>`;
 
         return `
           <div class="flex items-start gap-3">
@@ -1582,7 +1640,7 @@
               <span class="text-xs font-bold">✦</span>
             </div>
             <div class="min-w-0 flex-1 break-words">
-              ${toolsHtml}${bodyHtml}${typingHtml}${actionsHtml}
+              ${reasoningHtml}${toolsHtml}${bodyHtml}${typingHtml}${actionsHtml}
             </div>
           </div>`;
       };
@@ -1758,8 +1816,10 @@
             setAgentMode(val);
             return pushChatSysMsg(`⚙️ Mode diubah ke **${val || "eksekusi"}**.`, "/mode");
           }
-          if (cmd === "thinking") {
-            return pushChatSysMsg("ℹ️ `agy` CLI mode headless (`stream-json`) tidak mengirim teks proses berpikir mentah (hanya statistik `thinking_tokens` di footer balasan). Gunakan dropdown model **Low / Medium / High / XHigh** untuk mengatur kedalaman berpikir.", "/thinking");
+          if (cmd === "reasoning" || cmd === "thinking") {
+            const next = arg.toLowerCase() === "on" ? true : arg.toLowerCase() === "off" ? false : !SHOW_REASONING;
+            toggleReasoning(next, true);
+            return pushChatSysMsg(`💭 **Show Reasoning** sekarang **${next ? "ON" : "OFF"}** (akan menampilkan blok proses penalaran \`<reasoning>\` sebelum jawaban).`, "/reasoning");
           }
           if (cmd === "effort") {
             const lv = arg.toLowerCase();
@@ -1856,6 +1916,8 @@
       if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} }
       CHAT_STATE.abortCtrl = new AbortController();
       setSendButtonState(true);
+      const expectedMinMsgs = CHAT_STATE.messages.length;
+      let receivedDone = false;
 
       try {
         const r = await fetch("/api/agy/chat/stream", {
@@ -1868,6 +1930,7 @@
             conversationId: CHAT_STATE.convId,
             attachments: uploaded,
             agentMode: overrideMode,
+            showReasoning: SHOW_REASONING,
             addDirs: CHAT_STATE.addDirs,
             isBtw
           })
@@ -1876,6 +1939,7 @@
           const errD = await r.json().catch(() => ({}));
           aiMsg.text = "Error: " + (errD.error || "Gagal streaming AGY");
           aiMsg.streaming = false;
+          receivedDone = true;
           st.textContent = "Error";
           renderChatMessages();
           return;
@@ -1895,7 +1959,10 @@
             if (!line.startsWith("data:")) continue;
             try {
               const ev = JSON.parse(line.slice(5).trim());
-              if (ev.type === "status") {
+              if (ev.type === "conv_id" && ev.conversationId && !isBtw) {
+                CHAT_STATE.convId = ev.conversationId;
+                document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+              } else if (ev.type === "status") {
                 aiMsg.statusText = ev.text;
                 st.textContent = ev.text;
               } else if (ev.type === "tool_start") {
@@ -1916,10 +1983,12 @@
                 aiMsg.statusText = "Mengetik...";
                 st.textContent = "Mengetik...";
               } else if (ev.type === "error") {
+                receivedDone = true;
                 aiMsg.text = "Error: " + ev.error;
                 aiMsg.streaming = false;
                 st.textContent = "Error";
               } else if (ev.type === "done") {
+                receivedDone = true;
                 if (ev.response) aiMsg.text = ev.response;
                 if (ev.meta) aiMsg.meta = ev.meta;
                 if (ev.usage?.thinking_tokens) aiMsg.thinkingTokens = ev.usage.thinking_tokens;
@@ -1937,7 +2006,7 @@
           }
         }
       } catch (e) {
-        if (myGen === CHAT_STATE.runGen && e.name !== "AbortError") {
+        if (myGen === CHAT_STATE.runGen && e.name !== "AbortError" && !CHAT_STATE.convId) {
           aiMsg.text = "Error jaringan saat streaming dari AGY.";
           aiMsg.streaming = false;
           st.textContent = "Error jaringan";
@@ -1945,6 +2014,31 @@
         }
       } finally {
         if (myGen === CHAT_STATE.runGen) {
+          if (!receivedDone && CHAT_STATE.convId) {
+            aiMsg.statusText = "Koneksi terputus, menyinkronkan jawaban di background...";
+            st.textContent = "Menyinkronkan...";
+            renderChatMessages();
+            for (let attempt = 0; attempt < 30 && myGen === CHAT_STATE.runGen; attempt++) {
+              await new Promise(res => setTimeout(res, 2000));
+              if (myGen !== CHAT_STATE.runGen) break;
+              try {
+                const sr = await fetch("/api/agy/chat/sessions/get", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: CHAT_STATE.convId })
+                });
+                const sd = await sr.json();
+                if (sd.ok && sd.session && !sd.running && (sd.session.messages || []).length >= expectedMinMsgs) {
+                  CHAT_STATE.messages = sd.session.messages;
+                  receivedDone = true;
+                  st.textContent = "Siap";
+                  loadChatSessionsList();
+                  loadOverview();
+                  break;
+                }
+              } catch (e) {}
+            }
+          }
           aiMsg.streaming = false;
           CHAT_STATE.abortCtrl = null;
           setSendButtonState(false);
