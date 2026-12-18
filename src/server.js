@@ -792,6 +792,13 @@ function startServer(cfg) {
 
   server.requestTimeout = 0;
   server.headersTimeout = 0;
+  server.stopAllStreams = () => {
+    for (const ch of activeStreams.values()) {
+      ch._abortedByUser = true;
+      try { ch.kill("SIGKILL"); } catch (e) {}
+    }
+    activeStreams.clear();
+  };
 
   server.listen(cfg.port, cfg.host, () => {
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;

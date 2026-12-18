@@ -2,7 +2,8 @@
 "use strict";
 
 const fs = require("fs");
-const { spawn } = require("child_process");
+const path = require("path");
+const { spawn, execFileSync } = require("child_process");
 const { createConfig } = require("../src/config");
 const { startServer } = require("../src/server");
 const { runSetupWizard } = require("../src/setup");
@@ -37,12 +38,39 @@ function stripSubcommand(args) {
   return args.length > 0 && cmds.has(args[0]) ? args.slice(1) : args;
 }
 
-async function stopDaemon() {
-  const pid = readRunningPid();
-  if (!pid) {
-    console.log("AGY Web sedang mati (tidak ada proses aktif).");
+function findStrayDaemonPids() {
+  if (process.platform === "win32") return [];
+  try {
+    const out = execFileSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" });
+    const selfBin = path.resolve(__filename);
+    const pids = [];
+    for (const line of out.split(/\r?\n/)) {
+      const m = line.trim().match(/^(\d+)\s+(.+)$/);
+      if (!m) continue;
+      const pid = parseInt(m[1], 10);
+      const args = m[2];
+      if (!pid || pid === process.pid) continue;
+      if (args.includes(selfBin) && /\srun(\s|$)/.test(args)) {
+        pids.push(pid);
+      }
+    }
+    return pids;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function isPortResponsive(targetCfg) {
+  const shownHost = targetCfg.host === "0.0.0.0" ? "127.0.0.1" : targetCfg.host;
+  try {
+    const r = await fetch(`http://${shownHost}:${targetCfg.port}/api/session`);
+    return r.ok || r.status === 401;
+  } catch (e) {
     return false;
   }
+}
+
+async function killPidCleanly(pid) {
   try { process.kill(pid, "SIGTERM"); } catch (e) {}
   const deadline = Date.now() + 3500;
   while (Date.now() < deadline && isPidAlive(pid)) {
@@ -51,8 +79,30 @@ async function stopDaemon() {
   if (isPidAlive(pid)) {
     try { process.kill(pid, "SIGKILL"); } catch (e) {}
   }
-  try { fs.unlinkSync(cfg.pidPath); } catch (e) {}
-  console.log(`AGY Web dimatikan (PID ${pid}).`);
+}
+
+async function stopDaemon() {
+  const pid = readRunningPid();
+  let stopped = [];
+  if (pid) {
+    await killPidCleanly(pid);
+    try { fs.unlinkSync(cfg.pidPath); } catch (e) {}
+    stopped.push(pid);
+  }
+  if (await isPortResponsive(cfg)) {
+    const strays = findStrayDaemonPids();
+    for (const spid of strays) {
+      if (stopped.includes(spid)) continue;
+      await killPidCleanly(spid);
+      stopped.push(spid);
+    }
+    try { fs.unlinkSync(cfg.pidPath); } catch (e) {}
+  }
+  if (stopped.length === 0) {
+    console.log("AGY Web sedang mati (tidak ada proses aktif).");
+    return false;
+  }
+  console.log(`AGY Web dimatikan (PID ${stopped.join(", ")}).`);
   return true;
 }
 
@@ -142,6 +192,8 @@ function runForeground(targetCfg) {
       const cur = fs.readFileSync(targetCfg.pidPath, "utf8").trim();
       if (cur === String(process.pid)) fs.unlinkSync(targetCfg.pidPath);
     } catch (e) {}
+    try { srv.stopAllStreams?.(); } catch (e) {}
+    try { srv.closeAllConnections?.(); } catch (e) {}
     try { srv.close(); } catch (e) {}
     process.exit(0);
   };
