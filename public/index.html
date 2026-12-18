@@ -1564,7 +1564,7 @@
       }
       const groups = {};
       for (const s of filtered) {
-        const g = dateGroupLabel(s.updatedAt);
+        const g = s.pinned ? "📌 Disematkan" : dateGroupLabel(s.updatedAt);
         if (!groups[g]) groups[g] = [];
         groups[g].push(s);
       }
@@ -1577,8 +1577,9 @@
               <div class="group flex items-center gap-1 px-2.5 py-2 rounded-xl transition cursor-pointer"
                 style="background:${active ? "var(--md-pri-cont)" : "transparent"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}"
                 onclick="openChatSession('${esc(s.id)}'); if(window.innerWidth<768) toggleSidebar(false);">
-                <span class="flex-1 truncate text-[12px] font-medium" title="${esc(s.title)}">${esc(s.title)}</span>
-                <div class="flex items-center gap-1 shrink-0 opacity-75 md:opacity-0 md:group-hover:opacity-100 transition" onclick="event.stopPropagation()">
+                <span class="flex-1 truncate text-[12px] font-medium" title="${esc(s.title)}">${s.pinned ? "📌 " : ""}${esc(s.title)}</span>
+                <div class="flex items-center gap-0.5 shrink-0 ${s.pinned ? "opacity-90" : "opacity-75 md:opacity-0 md:group-hover:opacity-100"} transition" onclick="event.stopPropagation()">
+                  <button onclick="togglePinSession('${esc(s.id)}',${!s.pinned})" class="w-5 h-5 rounded-md flex items-center justify-center hover:bg-black/20 text-[11px]" title="${s.pinned ? "Lepas semat" : "Sematkan sesi"}">${s.pinned ? "📍" : "📌"}</button>
                   <button onclick="renameChatSession('${esc(s.id)}','${esc(s.title)}')" class="w-5 h-5 rounded-md flex items-center justify-center hover:bg-black/20 text-[11px]" title="Ganti nama">✎</button>
                   <button onclick="deleteChatSession('${esc(s.id)}')" class="w-5 h-5 rounded-md flex items-center justify-center hover:bg-black/20 text-rose-300 text-[11px]" title="Hapus">✕</button>
                 </div>
@@ -1586,6 +1587,18 @@
           }).join("")}
         </div>
       `).join("");
+    }
+
+    async function togglePinSession(id, pinned) {
+      const r = await fetch("/api/agy/chat/sessions/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, pinned })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) return showToast(d.error || "Gagal mengubah sematan", true);
+      showToast(d.pinned ? "Sesi disematkan" : "Sematan sesi dilepas");
+      await loadChatSessionsList();
     }
 
     async function loadChatSessionsList() {

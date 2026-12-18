@@ -321,11 +321,17 @@ function startServer(cfg) {
     if (url.pathname === "/api/agy/chat/sessions" && req.method === "GET") {
       const db = agy.loadChatSessions(cfg);
       const list = [...db.sessions]
-        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+        .sort((a, b) => {
+          const pa = a.pinned ? 1 : 0;
+          const pb = b.pinned ? 1 : 0;
+          if (pa !== pb) return pb - pa;
+          return (b.updatedAt || "").localeCompare(a.updatedAt || "");
+        })
         .map(ss => ({
           id: ss.id,
           title: ss.title,
           model: ss.model,
+          pinned: Boolean(ss.pinned),
           updatedAt: ss.updatedAt,
           messageCount: (ss.messages || []).length
         }));
@@ -385,6 +391,23 @@ function startServer(cfg) {
         rr.updatedAt = Date.now();
       }
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (url.pathname === "/api/agy/chat/sessions/pin" && req.method === "POST") {
+      const { id, pinned } = await readJsonBody(req);
+      const db = agy.loadChatSessions(cfg);
+      const sess = db.sessions.find(x => x.id === id);
+      if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
+      const nextPinned = typeof pinned === "boolean" ? pinned : !Boolean(sess.pinned);
+      if (nextPinned) {
+        sess.pinned = true;
+        sess.pinnedAt = new Date().toISOString();
+      } else {
+        delete sess.pinned;
+        delete sess.pinnedAt;
+      }
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, { ok: true, pinned: Boolean(sess.pinned), session: sess });
     }
 
     if (url.pathname === "/api/agy/chat/sessions/rename" && req.method === "POST") {
