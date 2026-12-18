@@ -64,8 +64,17 @@ function sendJson(res, code, data, extraHeaders = {}) {
 
 function startServer(cfg) {
   agy.ensureSessionMarker(cfg);
+  const bootId = crypto.randomBytes(6).toString("hex");
   const authSessions = new Set();
   const activeStreams = new Map();
+  const runRegistry = new Map();
+  const pruneRuns = () => {
+    if (runRegistry.size <= 80) return;
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const [k, v] of runRegistry) {
+      if (!v.running && v.updatedAt < cutoff) runRegistry.delete(k);
+    }
+  };
   let cachedAgyVersion = "";
   const agyVersionPromise = agy.getAgyVersion(cfg).then(v => { cachedAgyVersion = v; return v; }).catch(() => "unknown");
 
@@ -98,7 +107,7 @@ function startServer(cfg) {
     }
 
     if (url.pathname === "/api/session") {
-      return sendJson(res, 200, { authenticated: isAuthed(req), authEnabled: cfg.authEnabled });
+      return sendJson(res, 200, { authenticated: isAuthed(req), authEnabled: cfg.authEnabled, bootId });
     }
 
     if (url.pathname.startsWith("/api/") && !isAuthed(req)) {
@@ -121,6 +130,7 @@ function startServer(cfg) {
       const freeMemMB = Math.round(os.freemem() / (1024 * 1024));
       return sendJson(res, 200, {
         ok: true,
+        bootId,
         host: {
           hostname: os.hostname(),
           platform: `${os.platform()} ${os.arch()}`,
@@ -258,17 +268,37 @@ function startServer(cfg) {
       const db = agy.loadChatSessions(cfg);
       const sess = db.sessions.find(x => x.id === id);
       if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
-      return sendJson(res, 200, { ok: true, session: sess, running: activeStreams.has(id) });
+      const running = activeStreams.has(id) || Array.from(runRegistry.values()).some(r => r.running && r.conversationId === id);
+      return sendJson(res, 200, { ok: true, session: sess, running });
+    }
+
+    if (url.pathname === "/api/agy/chat/run" && req.method === "GET") {
+      const id = url.searchParams.get("id") || "";
+      const run = runRegistry.get(id);
+      if (!run) return sendJson(res, 404, { ok: false, error: "Run tidak ditemukan." });
+      return sendJson(res, 200, { ok: true, run });
     }
 
     if (url.pathname === "/api/agy/chat/abort" && req.method === "POST") {
-      const { conversationId } = await readJsonBody(req);
-      const streamKey = /^[a-zA-Z0-9-]+$/.test(String(conversationId || "")) ? String(conversationId) : "new-host";
-      const ch = activeStreams.get(streamKey) || activeStreams.get("new-host");
+      const { conversationId, runId } = await readJsonBody(req);
+      const runKey = /^[a-zA-Z0-9-]+$/.test(String(runId || "")) ? `run-${runId}` : "";
+      const convKey = /^[a-zA-Z0-9-]+$/.test(String(conversationId || "")) ? String(conversationId) : "";
+      let ch = (runKey && activeStreams.get(runKey)) || (convKey && activeStreams.get(convKey));
+      if (!ch && convKey) {
+        const matchRun = Array.from(runRegistry.values()).find(r => r.running && r.conversationId === convKey);
+        if (matchRun) ch = activeStreams.get(`run-${matchRun.id}`);
+      }
       if (ch) {
         ch._abortedByUser = true;
         try { ch.kill("SIGKILL"); } catch (e) {}
-        activeStreams.delete(streamKey);
+        if (ch._streamKey) activeStreams.delete(ch._streamKey);
+      }
+      if (runId && runRegistry.has(runId)) {
+        const rr = runRegistry.get(runId);
+        rr.running = false;
+        rr.status = "aborted";
+        rr.error = "Dihentikan oleh user";
+        rr.updatedAt = Date.now();
       }
       return sendJson(res, 200, { ok: true });
     }
@@ -509,12 +539,32 @@ function startServer(cfg) {
         shell: agy.needsShell(cfg.agyBin)
       });
 
-      const streamKey = rawConvId || "new-host";
+      const runId = crypto.randomBytes(8).toString("hex");
+      const streamKey = rawConvId || `run-${runId}`;
       const prevChild = activeStreams.get(streamKey);
       if (prevChild) {
+        prevChild._abortedByUser = true;
         try { prevChild.kill("SIGKILL"); } catch (e) {}
       }
+      child._streamKey = streamKey;
       activeStreams.set(streamKey, child);
+
+      const runRecord = {
+        id: runId,
+        conversationId: rawConvId || cliConvId || "",
+        running: true,
+        status: "running",
+        statusText: `Memulai ${chosenModel}...`,
+        text: "",
+        thinking: "",
+        toolCalls: [],
+        meta: "",
+        usage: null,
+        error: "",
+        updatedAt: Date.now()
+      };
+      pruneRuns();
+      runRegistry.set(runId, runRecord);
 
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
@@ -525,12 +575,14 @@ function startServer(cfg) {
 
       let clientDisconnected = false;
       const emit = (obj) => {
+        runRecord.updatedAt = Date.now();
         try { if (!clientDisconnected && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch (e) {}
       };
       const pingTimer = setInterval(() => {
         try { if (!clientDisconnected && !res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
       }, 8000);
 
+      emit({ type: "run_id", runId });
       emit({ type: "status", text: `Memulai ${chosenModel}...` });
 
       let lineBuf = "";
@@ -541,54 +593,73 @@ function startServer(cfg) {
       const toolCalls = [];
       const activeTools = new Map();
 
+      const handleNdjsonLine = (rawLine) => {
+        const line = String(rawLine || "").trim();
+        if (!line) return;
+        try {
+          const ev = JSON.parse(line);
+          if (ev.conversation_id && ev.conversation_id !== detectedConvId) {
+            detectedConvId = ev.conversation_id;
+            runRecord.conversationId = detectedConvId;
+            emit({ type: "conv_id", conversationId: detectedConvId });
+          }
+          if (ev.event === "step_update" && ev.step_update) {
+            const su = ev.step_update;
+            if (su.conversation_id && su.conversation_id !== detectedConvId) {
+              detectedConvId = su.conversation_id;
+              runRecord.conversationId = detectedConvId;
+              emit({ type: "conv_id", conversationId: detectedConvId });
+            }
+            if (su.step_type === "tool") {
+              const ti = su.tool_info || {};
+              const name = su.tool_name || ti.name || "tool";
+              const idx = su.step_index;
+              if (su.state === "ACTIVE") {
+                const tc = { index: idx, name, parameters: ti.parameters || {}, state: "ACTIVE", output: "", duration: 0 };
+                activeTools.set(idx, tc);
+                runRecord.toolCalls.push(tc);
+                runRecord.statusText = `Menjalankan ${name}...`;
+                emit({ type: "tool_start", tool: tc });
+              } else if (su.state === "DONE") {
+                const tc = {
+                  index: idx,
+                  name,
+                  parameters: ti.parameters || (activeTools.get(idx)?.parameters) || {},
+                  state: "DONE",
+                  output: (ti.output || "").slice(0, 1500),
+                  duration: su.duration_seconds || 0
+                };
+                const rIdx = runRecord.toolCalls.findIndex(t => t.index === idx);
+                if (rIdx >= 0) runRecord.toolCalls[rIdx] = tc;
+                else runRecord.toolCalls.push(tc);
+                toolCalls.push(tc);
+                runRecord.statusText = "Menyusun jawaban...";
+                emit({ type: "tool_done", tool: tc });
+              }
+            } else if (su.step_type === "thinking" || typeof su.thinking_delta === "string" || typeof su.thought_delta === "string") {
+              const td = su.thinking_delta || su.thought_delta || su.text_delta || "";
+              if (td) {
+                runRecord.thinking += td;
+                runRecord.statusText = "Sedang berpikir...";
+                emit({ type: "thinking", text: td });
+              }
+            } else if (su.step_type === "agent_response" && typeof su.text_delta === "string") {
+              streamText += su.text_delta;
+              runRecord.text = streamText;
+              runRecord.statusText = "Mengetik...";
+              emit({ type: "delta", text: su.text_delta });
+            }
+          } else if (ev.event === "result" && ev.result) {
+            finalRes = ev.result;
+          }
+        } catch (e) {}
+      };
+
       child.stdout.on("data", (chunk) => {
         lineBuf += chunk.toString();
         const lines = lineBuf.split("\n");
         lineBuf = lines.pop();
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line) continue;
-          try {
-            const ev = JSON.parse(line);
-            if (ev.conversation_id && ev.conversation_id !== detectedConvId) {
-              detectedConvId = ev.conversation_id;
-              emit({ type: "conv_id", conversationId: detectedConvId });
-            }
-            if (ev.event === "step_update" && ev.step_update) {
-              const su = ev.step_update;
-              if (su.conversation_id) detectedConvId = su.conversation_id;
-              if (su.step_type === "tool") {
-                const ti = su.tool_info || {};
-                const name = su.tool_name || ti.name || "tool";
-                const idx = su.step_index;
-                if (su.state === "ACTIVE") {
-                  const tc = { index: idx, name, parameters: ti.parameters || {}, state: "ACTIVE", output: "", duration: 0 };
-                  activeTools.set(idx, tc);
-                  emit({ type: "tool_start", tool: tc });
-                } else if (su.state === "DONE") {
-                  const tc = {
-                    index: idx,
-                    name,
-                    parameters: ti.parameters || (activeTools.get(idx)?.parameters) || {},
-                    state: "DONE",
-                    output: (ti.output || "").slice(0, 1500),
-                    duration: su.duration_seconds || 0
-                  };
-                  toolCalls.push(tc);
-                  emit({ type: "tool_done", tool: tc });
-                }
-              } else if (su.step_type === "thinking" || typeof su.thinking_delta === "string" || typeof su.thought_delta === "string") {
-                const td = su.thinking_delta || su.thought_delta || su.text_delta || "";
-                if (td) emit({ type: "thinking", text: td });
-              } else if (su.step_type === "agent_response" && typeof su.text_delta === "string") {
-                streamText += su.text_delta;
-                emit({ type: "delta", text: su.text_delta });
-              }
-            } else if (ev.event === "result" && ev.result) {
-              finalRes = ev.result;
-            }
-          } catch (e) {}
-        }
+        for (const rawLine of lines) handleNdjsonLine(rawLine);
       });
 
       child.stderr.on("data", (c) => { errBuf += c.toString(); });
@@ -601,20 +672,51 @@ function startServer(cfg) {
         clientDisconnected = true;
       });
 
-      child.on("close", () => {
+      child.on("close", (code, signal) => {
         clearInterval(pingTimer);
+        if (lineBuf.trim()) {
+          handleNdjsonLine(lineBuf);
+          lineBuf = "";
+        }
         if (activeStreams.get(streamKey) === child) activeStreams.delete(streamKey);
         if (child._abortedByUser) {
+          runRecord.running = false;
+          runRecord.status = "aborted";
+          runRecord.error = "Dihentikan oleh user";
+          runRecord.updatedAt = Date.now();
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
         }
         if (finalRes && finalRes.status === "ERROR") {
-          emit({ type: "error", error: finalRes.error || "Harness AGY error" });
+          const errMsg = finalRes.error || "Harness AGY error";
+          console.error(`[stream:${runId}] AGY error (code=${code}, sig=${signal}): ${errMsg}`);
+          runRecord.running = false;
+          runRecord.status = "error";
+          runRecord.error = errMsg;
+          runRecord.updatedAt = Date.now();
+          emit({ type: "error", error: errMsg });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
         }
         const cleanErr = agy.stripNoise(errBuf);
-        const replyText = (finalRes && finalRes.response) ? finalRes.response : (streamText || cleanErr || "(kosong)");
+        const rawResp = (finalRes && typeof finalRes.response === "string") ? finalRes.response : "";
+        const effectiveReply = rawResp || streamText;
+        const abnormalExit = (code !== 0 && code !== null) || Boolean(signal);
+
+        if ((!effectiveReply && (abnormalExit || !finalRes || cleanErr)) || (abnormalExit && !finalRes)) {
+          const baseErr = cleanErr || (signal ? `Proses AGY berhenti karena sinyal ${signal}` : `Proses AGY berhenti abnormal (code ${code ?? "?"}) tanpa hasil akhir`);
+          const errMsg = effectiveReply ? `${baseErr}\n\nTeks sebelum terhenti:\n${effectiveReply}` : baseErr;
+          console.error(`[stream:${runId}] Abnormal exit code=${code} sig=${signal}: ${baseErr}`);
+          runRecord.running = false;
+          runRecord.status = "error";
+          runRecord.error = errMsg;
+          runRecord.updatedAt = Date.now();
+          emit({ type: "error", error: errMsg });
+          if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
+          return;
+        }
+
+        const replyText = effectiveReply || (toolCalls.length > 0 ? "*(Tool selesai dijalankan tanpa teks ringkasan akhir)*" : "(Tidak ada teks jawaban dari model)");
         const realConvId = (finalRes && finalRes.conversation_id) || detectedConvId;
         const finalConvId = isBtw ? rawConvId : realConvId;
         const dur = finalRes ? finalRes.duration_seconds : 0;
@@ -659,9 +761,20 @@ function startServer(cfg) {
           agy.saveChatSessions(cfg, db);
         }
 
+        const outConvId = isBtw ? rawConvId : (realConvId || finalConvId);
+        runRecord.running = false;
+        runRecord.status = "done";
+        runRecord.conversationId = outConvId || "";
+        runRecord.text = replyText;
+        runRecord.meta = meta;
+        runRecord.usage = usage;
+        runRecord.statusText = "Siap";
+        runRecord.updatedAt = Date.now();
+        console.log(`[stream:${runId}] done model=${chosenModel} conv=${outConvId || "-"} dur=${Number(dur || 0).toFixed(1)}s tools=${toolCalls.length}`);
+
         emit({
           type: "done",
-          conversationId: isBtw ? rawConvId : (realConvId || finalConvId),
+          conversationId: outConvId,
           response: replyText,
           toolCalls,
           meta,
@@ -676,6 +789,9 @@ function startServer(cfg) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate" });
     return fs.createReadStream(htmlPath).pipe(res);
   });
+
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
 
   server.listen(cfg.port, cfg.host, () => {
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;

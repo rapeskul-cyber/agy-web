@@ -353,7 +353,7 @@
                 <button type="button" onclick="toggleReasoning()" id="btn-reasoning-toggle"
                   class="h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 hover:brightness-110 transition"
                   style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)" title="Tampilkan langkah penalaran model (<reasoning>)">
-                  <span>💭 Reasoning</span>
+                  <span id="reasoning-toggle-label">💭 Reasoning: OFF</span>
                 </button>
               </div>
 
@@ -702,9 +702,28 @@
     const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
     let OVERVIEW = null;
     let SESSIONS_CACHE = [];
+    let SERVER_BOOT_ID = "";
+
+    function checkBootId(newBootId) {
+      if (!newBootId) return;
+      if (!SERVER_BOOT_ID) {
+        SERVER_BOOT_ID = newBootId;
+        return;
+      }
+      if (SERVER_BOOT_ID !== newBootId) {
+        SERVER_BOOT_ID = newBootId;
+        if (!CHAT_STATE.abortCtrl) {
+          showToast("Server diperbarui, memuat ulang halaman...");
+          setTimeout(() => location.reload(), 650);
+        } else {
+          showToast("Server baru terdeteksi — muat ulang tab setelah chat selesai", true);
+        }
+      }
+    }
 
     const CHAT_STATE = {
       convId: "",
+      activeRunId: "",
       messages: [],
       pendingFiles: [],
       addDirs: [],
@@ -764,6 +783,7 @@
     async function checkSession() {
       const r = await fetch("/api/session");
       const d = await r.json();
+      if (d.bootId) checkBootId(d.bootId);
       document.getElementById("btn-logout").classList.toggle("hidden", !d.authEnabled);
       if (d.authenticated) {
         document.getElementById("login-screen").classList.add("hidden");
@@ -954,6 +974,7 @@
       const r = await fetch("/api/overview");
       if (r.status === 401) return checkSession();
       const d = await r.json();
+      if (d.bootId) checkBootId(d.bootId);
       OVERVIEW = d;
 
       document.getElementById("sb-agy-ver").textContent = `v${d.host.agyVersion}`;
@@ -1130,10 +1151,12 @@
 
     function applyReasoningBtnUI() {
       const btn = document.getElementById("btn-reasoning-toggle");
+      const lbl = document.getElementById("reasoning-toggle-label");
       if (!btn) return;
       btn.style.background = SHOW_REASONING ? "var(--md-pri-cont)" : "var(--md-surf-high)";
       btn.style.color = SHOW_REASONING ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
       btn.style.borderColor = SHOW_REASONING ? "var(--md-primary)" : "var(--md-outline)";
+      if (lbl) lbl.textContent = SHOW_REASONING ? "💭 Reasoning: ON" : "💭 Reasoning: OFF";
     }
     applyReasoningBtnUI();
 
@@ -1310,10 +1333,11 @@
         fetch("/api/agy/chat/abort", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ conversationId: CHAT_STATE.convId || "" })
+          body: JSON.stringify({ conversationId: CHAT_STATE.convId || "", runId: CHAT_STATE.activeRunId || "" })
         }).catch(() => {});
         try { CHAT_STATE.abortCtrl.abort(); } catch (e) {}
         CHAT_STATE.abortCtrl = null;
+        CHAT_STATE.activeRunId = "";
         const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
         if (last && last.streaming) {
           last.streaming = false;
@@ -2012,6 +2036,7 @@
       const myGen = ++CHAT_STATE.runGen;
       if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} }
       CHAT_STATE.abortCtrl = new AbortController();
+      CHAT_STATE.activeRunId = "";
       setSendButtonState(true);
       const expectedMinMsgs = CHAT_STATE.messages.length;
       let receivedDone = false;
@@ -2056,7 +2081,9 @@
             if (!line.startsWith("data:")) continue;
             try {
               const ev = JSON.parse(line.slice(5).trim());
-              if (ev.type === "conv_id" && ev.conversationId && !isBtw) {
+              if (ev.type === "run_id" && ev.runId) {
+                CHAT_STATE.activeRunId = ev.runId;
+              } else if (ev.type === "conv_id" && ev.conversationId && !isBtw) {
                 CHAT_STATE.convId = ev.conversationId;
                 document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
               } else if (ev.type === "status") {
@@ -2103,41 +2130,104 @@
           }
         }
       } catch (e) {
-        if (myGen === CHAT_STATE.runGen && e.name !== "AbortError" && !CHAT_STATE.convId) {
-          aiMsg.text = "Error jaringan saat streaming dari AGY.";
+        if (myGen === CHAT_STATE.runGen && e.name !== "AbortError" && !CHAT_STATE.activeRunId && !CHAT_STATE.convId) {
+          receivedDone = true;
+          aiMsg.text = "Error jaringan saat menghubungi server AGY (kemungkinan server sedang restart). Coba muat ulang tab lalu kirim lagi.";
           aiMsg.streaming = false;
           st.textContent = "Error jaringan";
           renderChatMessages();
         }
       } finally {
         if (myGen === CHAT_STATE.runGen) {
-          if (!receivedDone && CHAT_STATE.convId) {
-            aiMsg.statusText = "Koneksi terputus, menyinkronkan jawaban di background...";
+          if (!receivedDone && (CHAT_STATE.activeRunId || CHAT_STATE.convId)) {
+            aiMsg.statusText = "Koneksi SSE terputus, menyinkronkan progress dari server...";
             st.textContent = "Menyinkronkan...";
             renderChatMessages();
-            for (let attempt = 0; attempt < 90 && myGen === CHAT_STATE.runGen; attempt++) {
-              await new Promise(res => setTimeout(res, 2000));
-              if (myGen !== CHAT_STATE.runGen) break;
-              try {
-                const sr = await fetch("/api/agy/chat/sessions/get", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ id: CHAT_STATE.convId })
+
+            let wakePoll = null;
+            const onVis = () => { if (!document.hidden && wakePoll) wakePoll(); };
+            document.addEventListener("visibilitychange", onVis);
+            try {
+              const deadline = Date.now() + 300000;
+              while (Date.now() < deadline && myGen === CHAT_STATE.runGen && !receivedDone) {
+                await new Promise((resolve) => {
+                  const t = setTimeout(resolve, 1800);
+                  wakePoll = () => { clearTimeout(t); resolve(); };
                 });
-                const sd = await sr.json();
-                if (sd.ok && sd.session && !sd.running && (sd.session.messages || []).length >= expectedMinMsgs) {
-                  CHAT_STATE.messages = sd.session.messages;
-                  receivedDone = true;
-                  st.textContent = "Siap";
-                  loadChatSessionsList();
-                  loadOverview();
-                  break;
-                }
-              } catch (e) {}
+                wakePoll = null;
+                if (myGen !== CHAT_STATE.runGen) break;
+                try {
+                  if (CHAT_STATE.activeRunId) {
+                    const rr = await fetch(`/api/agy/chat/run?id=${encodeURIComponent(CHAT_STATE.activeRunId)}`);
+                    if (rr.ok) {
+                      const rd = await rr.json();
+                      if (rd.ok && rd.run) {
+                        const run = rd.run;
+                        if (run.conversationId && !isBtw && !CHAT_STATE.convId) {
+                          CHAT_STATE.convId = run.conversationId;
+                          document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
+                        }
+                        if (Array.isArray(run.toolCalls) && run.toolCalls.length) aiMsg.toolCalls = run.toolCalls;
+                        if (run.thinking) aiMsg.thinking = run.thinking;
+                        if (run.text) aiMsg.text = run.text;
+                        if (run.statusText) aiMsg.statusText = run.statusText;
+                        if (!run.running) {
+                          receivedDone = true;
+                          if (run.status === "error") {
+                            aiMsg.text = "Error: " + (run.error || "Proses AGY gagal");
+                            st.textContent = "Error";
+                          } else if (run.status === "aborted") {
+                            aiMsg.text = aiMsg.text ? `${aiMsg.text}\n\n*(Dihentikan)*` : "*(Dihentikan)*";
+                            st.textContent = "Dihentikan";
+                          } else {
+                            if (run.meta) aiMsg.meta = run.meta;
+                            if (run.usage?.thinking_tokens) aiMsg.thinkingTokens = run.usage.thinking_tokens;
+                            st.textContent = "Siap";
+                            loadChatSessionsList();
+                            loadOverview();
+                          }
+                          renderChatMessages();
+                          break;
+                        }
+                        renderChatMessages();
+                        continue;
+                      }
+                    } else if (rr.status === 404 && !CHAT_STATE.convId) {
+                      receivedDone = true;
+                      aiMsg.text = "Koneksi terputus karena server AGY Web baru saja restart. Silakan muat ulang halaman dan kirim ulang.";
+                      st.textContent = "Server restart";
+                      break;
+                    }
+                  }
+                  if (CHAT_STATE.convId) {
+                    const sr = await fetch("/api/agy/chat/sessions/get", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ id: CHAT_STATE.convId })
+                    });
+                    const sd = await sr.json();
+                    if (sd.ok && sd.session && !sd.running && (sd.session.messages || []).length >= expectedMinMsgs) {
+                      CHAT_STATE.messages = sd.session.messages;
+                      receivedDone = true;
+                      st.textContent = "Siap";
+                      loadChatSessionsList();
+                      loadOverview();
+                      break;
+                    }
+                  }
+                } catch (e) {}
+              }
+              if (!receivedDone && myGen === CHAT_STATE.runGen) {
+                aiMsg.text = aiMsg.text || "Sinkronisasi habis waktu. Cek sesi tersimpan di sidebar.";
+                st.textContent = "Timeout sinkronisasi";
+              }
+            } finally {
+              document.removeEventListener("visibilitychange", onVis);
             }
           }
           aiMsg.streaming = false;
           CHAT_STATE.abortCtrl = null;
+          CHAT_STATE.activeRunId = "";
           setSendButtonState(false);
           renderChatMessages();
         }
