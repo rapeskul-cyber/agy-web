@@ -66,7 +66,30 @@ function sendJson(res, code, data, extraHeaders = {}) {
 function startServer(cfg) {
   agy.ensureSessionMarker(cfg);
   const bootId = crypto.randomBytes(6).toString("hex");
-  const authSessions = new Set();
+  const revokedSids = new Set();
+  const secretPath = path.join(cfg.dataDir, ".session_secret");
+  let sessionSecret = "";
+  try {
+    if (fs.existsSync(secretPath)) sessionSecret = fs.readFileSync(secretPath, "utf8").trim();
+  } catch (e) {}
+  if (!sessionSecret) {
+    sessionSecret = crypto.randomBytes(32).toString("hex");
+    try { fs.writeFileSync(secretPath, sessionSecret, { mode: 0o600 }); } catch (e) {}
+  }
+  const passHash = crypto.createHash("sha256").update(String(cfg.password || "")).digest("hex").slice(0, 12);
+  const signSid = (payload) => crypto.createHmac("sha256", sessionSecret).update(`${payload}:${passHash}`).digest("hex");
+  const makeAuthToken = () => {
+    const payload = `${Date.now().toString(36)}.${crypto.randomBytes(12).toString("hex")}`;
+    return `${payload}.${signSid(payload)}`;
+  };
+  const verifyAuthToken = (token) => {
+    if (!token || typeof token !== "string" || revokedSids.has(token)) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const ts = parseInt(parts[0], 36);
+    if (!Number.isFinite(ts) || Date.now() - ts > 7 * 24 * 3600 * 1000) return false;
+    return safeEqualStr(parts[2], signSid(`${parts[0]}.${parts[1]}`));
+  };
   const activeStreams = new Map();
   const runRegistry = new Map();
   const idAliases = new Map();
@@ -84,7 +107,7 @@ function startServer(cfg) {
   const isAuthed = (req) => {
     if (!cfg.authEnabled) return true;
     const c = parseCookies(req);
-    return Boolean(c.agy_web_sid && authSessions.has(c.agy_web_sid));
+    return verifyAuthToken(c.agy_web_sid);
   };
 
   const server = http.createServer(async (req, res) => {
@@ -94,8 +117,7 @@ function startServer(cfg) {
       if (!cfg.authEnabled) return sendJson(res, 200, { ok: true, authEnabled: false });
       const { password } = await readJsonBody(req);
       if (safeEqualStr(password, cfg.password)) {
-        const sid = crypto.randomBytes(24).toString("hex");
-        authSessions.add(sid);
+        const sid = makeAuthToken();
         return sendJson(res, 200, { ok: true }, {
           "Set-Cookie": `agy_web_sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`
         });
@@ -105,7 +127,7 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/logout" && req.method === "POST") {
       const c = parseCookies(req);
-      if (c.agy_web_sid) authSessions.delete(c.agy_web_sid);
+      if (c.agy_web_sid) revokedSids.add(c.agy_web_sid);
       return sendJson(res, 200, { ok: true }, { "Set-Cookie": "agy_web_sid=; HttpOnly; Path=/; Max-Age=0" });
     }
 
@@ -541,6 +563,7 @@ function startServer(cfg) {
       fs.mkdirSync(cfg.uploadDir, { recursive: true });
       const dest = path.join(cfg.uploadDir, `${Date.now()}-${safeName}`);
       fs.writeFileSync(dest, buf);
+      console.log(`[upload] ok name=${safeName} size=${buf.length}`);
       return sendJson(res, 200, { ok: true, name: safeName, path: dest, size: buf.length });
     }
 

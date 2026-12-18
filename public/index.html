@@ -2133,18 +2133,66 @@
       scrollWrap.scrollTop = scrollWrap.scrollHeight;
     }
 
+    async function uploadPendingItem(item) {
+      item.status = "uploading";
+      item.error = "";
+      renderPendingFiles();
+      try {
+        const ab = await item.file.arrayBuffer();
+        const up = await fetch(`/api/agy/upload?name=${encodeURIComponent(item.name || "file.bin")}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: ab
+        });
+        if (up.status === 401) {
+          item.status = "error";
+          item.error = "Sesi login habis";
+          renderPendingFiles();
+          checkSession();
+          return;
+        }
+        const ud = await up.json().catch(() => ({}));
+        if (up.ok && ud.ok) {
+          item.status = "ready";
+          item.serverFile = ud;
+        } else {
+          item.status = "error";
+          item.error = ud.error || `HTTP ${up.status}`;
+          showToast(`Gagal unggah ${item.name}: ${item.error}`, true);
+        }
+      } catch (e) {
+        item.status = "error";
+        item.error = e.message || "Network error";
+        showToast(`Gagal unggah ${item.name}: ${item.error}`, true);
+      }
+      renderPendingFiles();
+    }
+
     function addPendingFiles(fileList) {
       let added = 0;
       for (const f of fileList || []) {
         if (!f) continue;
         if (f.size > 25 * 1024 * 1024) { showToast(`${f.name || "File"} melebihi 25 MB`, true); continue; }
-        CHAT_STATE.pendingFiles.push(f);
+        const item = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          file: f,
+          name: f.name || "file.bin",
+          size: f.size || 0,
+          status: "uploading",
+          serverFile: null,
+          error: ""
+        };
+        CHAT_STATE.pendingFiles.push(item);
+        item._promise = uploadPendingItem(item);
         added++;
       }
-      if (added > 0) {
-        renderPendingFiles();
-        showToast(`📎 ${added} file siap dikirim`);
-      }
+      if (added > 0) renderPendingFiles();
+    }
+
+    function retryPendingFile(idx) {
+      const item = CHAT_STATE.pendingFiles[idx];
+      if (!item) return;
+      item._promise = uploadPendingItem(item);
     }
 
     function onChatFilesPicked(inputEl) {
@@ -2183,13 +2231,22 @@
       const box = document.getElementById("chat-files");
       if (!CHAT_STATE.pendingFiles.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
       box.classList.remove("hidden");
-      box.innerHTML = CHAT_STATE.pendingFiles.map((f, i) => `
-        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px]" style="background:var(--md-sec-cont);color:var(--md-on-sec-cont)">
-          <span class="truncate max-w-[160px]">📎 ${esc(f.name)}</span>
-          <span class="opacity-70 mono">${(f.size / 1024).toFixed(0)}KB</span>
-          <button type="button" onclick="removePendingFile(${i})" class="ml-1 font-bold hover:opacity-70">✕</button>
-        </div>
-      `).join("");
+      box.innerHTML = CHAT_STATE.pendingFiles.map((it, i) => {
+        const isErr = it.status === "error";
+        const isUp = it.status === "uploading";
+        const bg = isErr ? "var(--md-err-cont)" : "var(--md-sec-cont)";
+        const fg = isErr ? "var(--md-on-err-cont)" : "var(--md-on-sec-cont)";
+        const icon = isUp ? "⏳" : (isErr ? "⚠️" : "✓");
+        const meta = isUp ? "mengunggah..." : (isErr ? esc(it.error || "gagal") : `${Math.max(1, Math.round((it.size || 0) / 1024))}KB`);
+        return `
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px]" style="background:${bg};color:${fg}">
+          <span>${icon}</span>
+          <span class="truncate max-w-[150px] font-medium">${esc(it.name)}</span>
+          <span class="opacity-75 mono">${meta}</span>
+          ${isErr ? `<button type="button" onclick="retryPendingFile(${i})" class="underline font-semibold hover:opacity-80">Ulang</button>` : ""}
+          <button type="button" onclick="removePendingFile(${i})" class="ml-0.5 font-bold hover:opacity-70">✕</button>
+        </div>`;
+      }).join("");
     }
 
     async function sendAgyChat() {
@@ -2388,41 +2445,28 @@
         }
       }
 
-      CHAT_STATE.pendingFiles = [];
-      renderPendingFiles();
+      const pendingSnapshot = [...CHAT_STATE.pendingFiles];
+      const uploadingPromises = pendingSnapshot.filter(it => it.status === "uploading" && it._promise).map(it => it._promise);
+      if (uploadingPromises.length > 0) {
+        st.textContent = `Menunggu ${uploadingPromises.length} file selesai diunggah...`;
+        await Promise.all(uploadingPromises);
+      }
 
       const uploaded = [];
-      const failedFiles = [];
-      if (filesToUpload.length > 0) {
-        st.textContent = `Mengunggah ${filesToUpload.length} file...`;
-        for (const f of filesToUpload) {
-          try {
-            const ab = await f.arrayBuffer();
-            const up = await fetch(`/api/agy/upload?name=${encodeURIComponent(f.name || "file.bin")}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/octet-stream" },
-              body: ab
-            });
-            const ud = await up.json().catch(() => ({}));
-            if (up.ok && ud.ok) uploaded.push(ud);
-            else {
-              failedFiles.push(f);
-              const errMsg = ud.error || `Gagal unggah ${f.name} (HTTP ${up.status})`;
-              showToast(errMsg, true);
-              st.textContent = errMsg;
-            }
-          } catch (e) {
-            failedFiles.push(f);
-            const errMsg = `Gagal unggah ${f.name}: ${e.message || "network error"}`;
-            showToast(errMsg, true);
-            st.textContent = errMsg;
-          }
+      const remaining = [];
+      for (const it of CHAT_STATE.pendingFiles) {
+        if (it.status === "ready" && it.serverFile) {
+          uploaded.push(it.serverFile);
+        } else {
+          remaining.push(it);
         }
-        if (failedFiles.length > 0) {
-          CHAT_STATE.pendingFiles = [...failedFiles, ...CHAT_STATE.pendingFiles];
-          renderPendingFiles();
-        }
-        if (!msg && uploaded.length === 0) return;
+      }
+      CHAT_STATE.pendingFiles = remaining;
+      renderPendingFiles();
+
+      if (!msg && uploaded.length === 0) {
+        st.textContent = remaining.length ? "Upload file gagal — klik Ulang pada chip file" : "Siap";
+        return;
       }
 
       const uiText = (msg || "Tolong periksa file berikut:") + (uploaded.length ? "\n" + uploaded.map(u => `📎 ${u.name}`).join("  ") : "");
