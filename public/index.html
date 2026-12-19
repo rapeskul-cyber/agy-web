@@ -881,7 +881,7 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="font-bold text-sm tracking-tight">AGY Web</span>
-                <span id="sb-agy-ver" class="text-[10px] mono px-1.5 py-0.5 rounded-md font-medium" style="background:var(--md-surf-high);color:var(--md-subtext)">CLI</span>
+                <span id="sb-agy-ver" class="text-[10px] mono px-1.5 py-0.5 rounded-md font-medium shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)" title="Versi Google Antigravity CLI (agy)">CLI</span>
               </div>
             </div>
           </button>
@@ -3115,10 +3115,10 @@
             btn.textContent = "Cek";
             btn.style.background = "transparent";
             btn.style.color = "var(--md-subtext)";
-            btn.title = d.localSha ? `Sudah versi terbaru (v${d.version || "1.0"} · ${d.localSha})` : "Periksa pembaruan";
+            btn.title = d.localSha ? `AGY Web sudah versi terbaru (v${d.version || "1.0"} · ${d.localSha})` : "Periksa pembaruan AGY Web";
           }
           if (banner) banner.classList.add("hidden");
-          if (force) showToast(d.error ? `Gagal cek update: ${d.error}` : `Sudah versi terbaru (v${d.version || "1.0"}).`, Boolean(d.error));
+          if (force) showToast(d.error ? `Gagal cek update: ${d.error}` : `AGY Web sudah versi terbaru (v${d.version || "1.0"}).`, Boolean(d.error));
         }
         const modal = document.getElementById("update-modal");
         if (modal && !modal.classList.contains("hidden")) renderUpdateModal();
@@ -3819,9 +3819,13 @@
       if (d.bootId) checkBootId(d.bootId);
       OVERVIEW = d;
 
-      document.getElementById("sb-agy-ver").textContent = `v${d.host.agyVersion}`;
+      const sbAgyVer = document.getElementById("sb-agy-ver");
+      if (sbAgyVer) {
+        sbAgyVer.textContent = `CLI v${d.host.agyVersion}`;
+        sbAgyVer.title = `Versi Google Antigravity CLI (agy ${d.host.agyVersion})`;
+      }
       const hdrVer = document.getElementById("hdr-agy-ver");
-      if (hdrVer) hdrVer.textContent = `v${d.host.agyVersion}`;
+      if (hdrVer) hdrVer.textContent = `CLI v${d.host.agyVersion}`;
       document.getElementById("sb-workspace").textContent = d.host.workspaceDir;
       const hdrWs = document.getElementById("hdr-workspace");
       if (hdrWs) hdrWs.textContent = d.host.workspaceDir;
