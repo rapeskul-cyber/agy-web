@@ -69,6 +69,31 @@ function parseCookies(req) {
   return out;
 }
 
+function findEdgeTtsBin() {
+  const candidates = [
+    process.env.EDGE_TTS_BIN,
+    path.join(os.homedir(), ".venvs", "edge-tts", "bin", "edge-tts"),
+    "/root/.venvs/edge-tts/bin/edge-tts",
+    "/opt/edge-tts/bin/edge-tts",
+    "/usr/local/bin/edge-tts",
+    "/usr/bin/edge-tts"
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+    } catch (e) {}
+  }
+  const pathEnv = process.env.PATH || "";
+  for (const dir of pathEnv.split(path.delimiter)) {
+    if (!dir) continue;
+    const p = path.join(dir, process.platform === "win32" ? "edge-tts.exe" : "edge-tts");
+    try {
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+    } catch (e) {}
+  }
+  return "";
+}
+
 function safeEqualStr(a, b) {
   const ab = Buffer.from(String(a || ""), "utf8");
   const bb = Buffer.from(String(b || ""), "utf8");
@@ -1057,6 +1082,78 @@ function startServer(cfg) {
       const body = await readJsonBody(req);
       const d = await agy.runSlashCommand(cfg, { ...body, activeStreamsCount: activeStreams.size });
       return sendJson(res, d.ok ? 200 : (d.status || 400), d);
+    }
+
+    if (url.pathname === "/api/tts/status" && req.method === "GET") {
+      const bin = findEdgeTtsBin();
+      return sendJson(res, 200, {
+        ok: true,
+        available: Boolean(bin),
+        engine: bin ? "edge-tts" : "browser",
+        voices: [
+          { id: "id-ID-ArdiNeural", label: "Ardi (Cowok · ID)" },
+          { id: "id-ID-GadisNeural", label: "Gadis (Cewek · ID)" }
+        ]
+      });
+    }
+
+    if (url.pathname === "/api/tts" && req.method === "POST") {
+      const bin = findEdgeTtsBin();
+      if (!bin) return sendJson(res, 503, { ok: false, error: "edge-tts tidak tersedia di server" });
+      const body = await readJsonBody(req);
+      const rawText = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 2500);
+      if (!rawText) return sendJson(res, 400, { ok: false, error: "Teks kosong" });
+      const allowedVoices = new Set(["id-ID-ArdiNeural", "id-ID-GadisNeural"]);
+      const voice = allowedVoices.has(body.voice) ? body.voice : "id-ID-ArdiNeural";
+      const rateMatch = String(body.rate || "+0%").match(/^([+-]?)(\d{1,2})%$/);
+      let rate = "+0%";
+      if (rateMatch) {
+        const sign = rateMatch[1] === "-" ? -1 : 1;
+        const val = Math.min(30, Math.max(-30, sign * parseInt(rateMatch[2], 10)));
+        rate = (val >= 0 ? "+" : "") + val + "%";
+      }
+      const tmpFile = path.join(os.tmpdir(), `agy-tts-${crypto.randomBytes(6).toString("hex")}.mp3`);
+      const cleanup = () => { try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch (e) {} };
+      const proc = spawn(bin, ["--voice", voice, `--rate=${rate}`, "--text", rawText, "--write-media", tmpFile], {
+        stdio: ["ignore", "ignore", "pipe"]
+      });
+      let errBuf = "";
+      let finished = false;
+      const timer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch (e) {} }, 25000);
+      proc.stderr.on("data", (d) => { if (errBuf.length < 500) errBuf += d.toString(); });
+      req.on("close", () => { if (!finished) { try { proc.kill("SIGKILL"); } catch (e) {} cleanup(); } });
+      proc.on("error", (err) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        cleanup();
+        sendJson(res, 500, { ok: false, error: err.message });
+      });
+      proc.on("close", (code) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (code !== 0 || !fs.existsSync(tmpFile)) {
+          cleanup();
+          return sendJson(res, 500, { ok: false, error: errBuf.trim() || "Gagal membuat audio TTS" });
+        }
+        try {
+          const st = fs.statSync(tmpFile);
+          res.writeHead(200, {
+            "Content-Type": "audio/mpeg",
+            "Content-Length": st.size,
+            "Cache-Control": "no-store"
+          });
+          const stream = fs.createReadStream(tmpFile);
+          stream.on("close", cleanup);
+          stream.on("error", cleanup);
+          stream.pipe(res);
+        } catch (e) {
+          cleanup();
+          sendJson(res, 500, { ok: false, error: e.message });
+        }
+      });
+      return;
     }
 
     if (url.pathname === "/api/agy/upload/status" && req.method === "GET") {

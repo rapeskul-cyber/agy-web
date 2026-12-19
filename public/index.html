@@ -318,6 +318,18 @@
       #chat-header { height: 2.65rem !important; }
       #welcome-screen { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; gap: 0.75rem !important; }
       #chat-input { max-height: 4.5rem !important; }
+      @keyframes agyVoicePulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(24, 24, 27, 0.28); transform: scale(1); }
+        50% { box-shadow: 0 0 0 12px rgba(24, 24, 27, 0); transform: scale(1.04); }
+      }
+      .agy-mic-active {
+        background: var(--md-err-cont) !important;
+        color: var(--md-on-err-cont) !important;
+        animation: agyVoicePulse 1.4s ease-in-out infinite;
+      }
+      .call-orb-pulse {
+        animation: agyVoicePulse 1.5s ease-in-out infinite;
+      }
       #chat-footer-meta { display: none !important; }
     }
 
@@ -1336,6 +1348,14 @@
                   </div>
                   <button type="button" onclick="toggleSlashMenu()"
                     class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition mono font-bold text-sm" style="color:var(--md-primary)" title="Perintah">/</button>
+                  <button id="btn-chat-mic" type="button" onclick="toggleMicDictation()"
+                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Dikte suara (Mikrofon)" aria-label="Mikrofon">
+                    <i data-lucide="mic" class="w-4 h-4"></i>
+                  </button>
+                  <button id="btn-chat-call" type="button" onclick="openCallMode()"
+                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Mode Telepon (Ngobrol suara)" aria-label="Mode Telepon">
+                    <i data-lucide="phone" class="w-4 h-4"></i>
+                  </button>
                 </div>
 
                 <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
@@ -6571,6 +6591,7 @@
                 st.textContent = "Siap";
                 loadChatSessionsList();
                 loadOverview();
+                if (typeof onCallModeResponseDone === "function") onCallModeResponseDone(aiMsg.text || "");
               }
               renderChatMessages();
             } catch (e) {}
@@ -6583,11 +6604,13 @@
           aiMsg.streaming = false;
           st.textContent = "Error jaringan";
           renderChatMessages();
+          if (typeof onCallModeResponseDone === "function") onCallModeResponseDone(aiMsg.text || "");
         }
       } finally {
         if (myGen === CHAT_STATE.runGen) {
           if (!receivedDone && (CHAT_STATE.activeRunId || CHAT_STATE.convId)) {
             await pollRunUntilDone(CHAT_STATE.activeRunId, aiMsg, isBtw, expectedMinMsgs, myGen, false);
+            if (typeof onCallModeResponseDone === "function") onCallModeResponseDone(aiMsg.text || "");
           } else {
             aiMsg.streaming = false;
             CHAT_STATE.abortCtrl = null;
@@ -8386,6 +8409,435 @@
       update();
     })();
 
+    // ===== Voice Dictation (On Mic) & Mode Telepon (Call Mode) =====
+    const VOICE_STATE = {
+      rec: null,
+      micActive: false,
+      baseText: "",
+      callOpen: false,
+      callPhase: "idle", // idle | listening | thinking | speaking | muted
+      callMuted: false,
+      callRec: null,
+      callWaitingResponse: false,
+      callTimer: null,
+      callStartedAt: 0,
+      ttsAvailable: null,
+      ttsAudio: null,
+      ttsVoice: localStorage.getItem("agy_call_voice") || "id-ID-ArdiNeural",
+      lastUser: "",
+      lastAi: "",
+      autoListenTimer: null
+    };
+
+    function getSpeechRecognitionCtor() {
+      return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    }
+
+    function updateMicBtnUI(active) {
+      const btn = document.getElementById("btn-chat-mic");
+      if (!btn) return;
+      btn.classList.toggle("agy-mic-active", active);
+      btn.title = active ? "Hentikan mikrofon" : "Dikte suara (Mikrofon)";
+      btn.innerHTML = active
+        ? `<i data-lucide="mic-off" class="w-4 h-4"></i>`
+        : `<i data-lucide="mic" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function stopMicDictation() {
+      if (VOICE_STATE.rec) {
+        try { VOICE_STATE.rec.onend = null; VOICE_STATE.rec.stop(); } catch (e) {}
+        VOICE_STATE.rec = null;
+      }
+      VOICE_STATE.micActive = false;
+      updateMicBtnUI(false);
+    }
+
+    function toggleMicDictation() {
+      if (VOICE_STATE.callOpen) {
+        toggleCallMute();
+        return;
+      }
+      if (VOICE_STATE.micActive) {
+        stopMicDictation();
+        return;
+      }
+      const Rec = getSpeechRecognitionCtor();
+      if (!Rec) {
+        m3Toast("Browser ini belum mendukung dikte suara (gunakan Chrome / Edge / Safari terbaru).", true);
+        return;
+      }
+      const inp = document.getElementById("chat-input");
+      if (!inp) return;
+      VOICE_STATE.baseText = (inp.value || "").trimEnd();
+      const rec = new Rec();
+      rec.lang = "id-ID";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      let finalBuf = "";
+      rec.onstart = () => {
+        VOICE_STATE.micActive = true;
+        updateMicBtnUI(true);
+      };
+      rec.onresult = (ev) => {
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = (ev.results[i][0] && ev.results[i][0].transcript) || "";
+          if (ev.results[i].isFinal) finalBuf += (finalBuf ? " " : "") + t.trim();
+          else interim += t;
+        }
+        const parts = [VOICE_STATE.baseText, finalBuf, interim.trim()].filter(Boolean);
+        inp.value = parts.join(" ");
+        onChatInput(inp);
+      };
+      rec.onerror = (ev) => {
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+          m3Toast("Izin mikrofon ditolak oleh browser.", true);
+        } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
+          m3Toast("Mikrofon: " + ev.error, true);
+        }
+        stopMicDictation();
+      };
+      rec.onend = () => {
+        VOICE_STATE.micActive = false;
+        VOICE_STATE.rec = null;
+        updateMicBtnUI(false);
+      };
+      VOICE_STATE.rec = rec;
+      try {
+        rec.start();
+      } catch (e) {
+        stopMicDictation();
+        m3Toast("Gagal mengaktifkan mikrofon.", true);
+      }
+    }
+
+    function stripMarkdownForSpeech(raw) {
+      let s = String(raw || "");
+      s = s.replace(/```[\s\S]*?```/g, " Blok kode tersedia di layar. ");
+      s = s.replace(/`([^`]+)`/g, "$1");
+      s = s.replace(/!\[[^\]]*\]\([^)]+\)/g, "");
+      s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+      s = s.replace(/https?:\/\/\S+/g, "");
+      s = s.replace(/[#*_~>|]/g, " ");
+      s = s.replace(/\s+/g, " ").trim();
+      if (s.length > 900) s = s.slice(0, 900).replace(/\s+\S*$/, "") + ".";
+      return s;
+    }
+
+    function formatCallTimer(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function updateCallUI() {
+      const overlay = document.getElementById("call-mode-overlay");
+      if (!overlay) return;
+      overlay.classList.toggle("hidden", !VOICE_STATE.callOpen);
+      if (!VOICE_STATE.callOpen) return;
+
+      const labelMap = {
+        idle: "Siap",
+        listening: "Mendengarkan...",
+        thinking: "AGY sedang berpikir...",
+        speaking: "AGY berbicara...",
+        muted: "Mikrofon dibisukan"
+      };
+      const statusEl = document.getElementById("call-status-text");
+      if (statusEl) statusEl.textContent = labelMap[VOICE_STATE.callPhase] || "Siap";
+
+      const orb = document.getElementById("call-orb");
+      const orbIcon = document.getElementById("call-orb-icon");
+      if (orb) orb.classList.toggle("call-orb-pulse", VOICE_STATE.callPhase === "listening" || VOICE_STATE.callPhase === "speaking");
+      if (orbIcon) {
+        const iconName = VOICE_STATE.callPhase === "muted" ? "mic-off"
+          : VOICE_STATE.callPhase === "thinking" ? "loader-2"
+          : VOICE_STATE.callPhase === "speaking" ? "volume-2"
+          : "mic";
+        orbIcon.innerHTML = `<i data-lucide="${iconName}" class="w-8 h-8 ${VOICE_STATE.callPhase === "thinking" ? "animate-spin" : ""}"></i>`;
+      }
+
+      const muteBtn = document.getElementById("btn-call-mute");
+      if (muteBtn) {
+        muteBtn.style.background = VOICE_STATE.callMuted ? "var(--md-err-cont)" : "var(--md-surf-high)";
+        muteBtn.style.color = VOICE_STATE.callMuted ? "var(--md-on-err-cont)" : "var(--md-text)";
+        muteBtn.innerHTML = `<i data-lucide="${VOICE_STATE.callMuted ? "mic-off" : "mic"}" class="w-5 h-5"></i>`;
+      }
+
+      const skipBtn = document.getElementById("btn-call-skip");
+      if (skipBtn) skipBtn.classList.toggle("opacity-40", VOICE_STATE.callPhase !== "speaking");
+
+      const uEl = document.getElementById("call-last-user");
+      const aEl = document.getElementById("call-last-ai");
+      if (uEl) uEl.textContent = VOICE_STATE.lastUser || "Ucapkan sesuatu untuk mulai mengobrol...";
+      if (aEl) aEl.textContent = VOICE_STATE.lastAi || "Jawaban AGY akan dibacakan otomatis di sini.";
+
+      const engEl = document.getElementById("call-engine-badge");
+      if (engEl) {
+        engEl.textContent = VOICE_STATE.ttsVoice === "browser" ? "Browser TTS"
+          : VOICE_STATE.ttsAvailable === true ? "edge-tts"
+          : VOICE_STATE.ttsAvailable === false ? "Browser TTS" : "Memeriksa TTS...";
+      }
+
+      const sel = document.getElementById("call-voice-select");
+      if (sel && sel.value !== VOICE_STATE.ttsVoice) sel.value = VOICE_STATE.ttsVoice;
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function stopCallSpeech() {
+      if (VOICE_STATE.ttsAudio) {
+        try { VOICE_STATE.ttsAudio.pause(); VOICE_STATE.ttsAudio.src = ""; } catch (e) {}
+        VOICE_STATE.ttsAudio = null;
+      }
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    }
+
+    function stopCallListening() {
+      if (VOICE_STATE.autoListenTimer) {
+        clearTimeout(VOICE_STATE.autoListenTimer);
+        VOICE_STATE.autoListenTimer = null;
+      }
+      if (VOICE_STATE.callRec) {
+        try { VOICE_STATE.callRec.onend = null; VOICE_STATE.callRec.stop(); } catch (e) {}
+        VOICE_STATE.callRec = null;
+      }
+    }
+
+    function onCallVoiceChange(val) {
+      VOICE_STATE.ttsVoice = val || "id-ID-ArdiNeural";
+      try { localStorage.setItem("agy_call_voice", VOICE_STATE.ttsVoice); } catch (e) {}
+      updateCallUI();
+    }
+
+    function skipCallSpeaking() {
+      if (!VOICE_STATE.callOpen) return;
+      stopCallSpeech();
+      if (!VOICE_STATE.callMuted && !VOICE_STATE.callWaitingResponse) {
+        startCallListening();
+      } else if (VOICE_STATE.callMuted) {
+        VOICE_STATE.callPhase = "muted";
+        updateCallUI();
+      }
+    }
+
+    function toggleCallMute() {
+      if (!VOICE_STATE.callOpen) return;
+      VOICE_STATE.callMuted = !VOICE_STATE.callMuted;
+      if (VOICE_STATE.callMuted) {
+        stopCallListening();
+        if (!VOICE_STATE.callWaitingResponse && VOICE_STATE.callPhase !== "speaking") {
+          VOICE_STATE.callPhase = "muted";
+        }
+      } else if (!VOICE_STATE.callWaitingResponse && VOICE_STATE.callPhase !== "speaking") {
+        startCallListening();
+      }
+      updateCallUI();
+    }
+
+    async function speakWithBrowserTts(text) {
+      return new Promise((resolve) => {
+        if (!("speechSynthesis" in window)) return resolve();
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = "id-ID";
+          u.rate = 0.98;
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const idVoice = voices.find(v => /id[-_]ID/i.test(v.lang));
+          if (idVoice) u.voice = idVoice;
+          u.onend = () => resolve();
+          u.onerror = () => resolve();
+          window.speechSynthesis.speak(u);
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
+    async function speakForCall(rawText) {
+      if (!VOICE_STATE.callOpen) return;
+      const clean = stripMarkdownForSpeech(rawText);
+      if (!clean) {
+        if (!VOICE_STATE.callMuted) startCallListening();
+        return;
+      }
+      stopCallSpeech();
+      VOICE_STATE.callPhase = "speaking";
+      updateCallUI();
+
+      let usedServerTts = false;
+      if (VOICE_STATE.ttsVoice !== "browser" && VOICE_STATE.ttsAvailable !== false) {
+        try {
+          const r = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: clean, voice: VOICE_STATE.ttsVoice, rate: "+0%" })
+          });
+          if (r.ok && VOICE_STATE.callOpen) {
+            const blob = await r.blob();
+            const url = URL.createObjectURL(blob);
+            await new Promise((resolve) => {
+              const audio = new Audio(url);
+              VOICE_STATE.ttsAudio = audio;
+              const done = () => {
+                URL.revokeObjectURL(url);
+                if (VOICE_STATE.ttsAudio === audio) VOICE_STATE.ttsAudio = null;
+                resolve();
+              };
+              audio.onended = done;
+              audio.onerror = done;
+              audio.play().catch(done);
+            });
+            usedServerTts = true;
+          }
+        } catch (e) {}
+      }
+
+      if (!usedServerTts && VOICE_STATE.callOpen) {
+        await speakWithBrowserTts(clean);
+      }
+
+      if (!VOICE_STATE.callOpen) return;
+      if (VOICE_STATE.callMuted) {
+        VOICE_STATE.callPhase = "muted";
+        updateCallUI();
+      } else {
+        VOICE_STATE.autoListenTimer = setTimeout(() => {
+          if (VOICE_STATE.callOpen && !VOICE_STATE.callMuted && !VOICE_STATE.callWaitingResponse) {
+            startCallListening();
+          }
+        }, 350);
+      }
+    }
+
+    function onCallModeResponseDone(responseText) {
+      if (!VOICE_STATE.callOpen || !VOICE_STATE.callWaitingResponse) return;
+      VOICE_STATE.callWaitingResponse = false;
+      VOICE_STATE.lastAi = stripMarkdownForSpeech(responseText || "Selesai.");
+      updateCallUI();
+      speakForCall(responseText || "Selesai.");
+    }
+
+    function startCallListening() {
+      if (!VOICE_STATE.callOpen || VOICE_STATE.callMuted) return;
+      const Rec = getSpeechRecognitionCtor();
+      if (!Rec) {
+        m3Toast("Browser ini belum mendukung pengenalan suara untuk Mode Telepon.", true);
+        closeCallMode();
+        return;
+      }
+      stopCallListening();
+      stopCallSpeech();
+      const rec = new Rec();
+      rec.lang = "id-ID";
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      let transcript = "";
+      rec.onstart = () => {
+        if (!VOICE_STATE.callOpen) return;
+        VOICE_STATE.callPhase = "listening";
+        updateCallUI();
+      };
+      rec.onresult = (ev) => {
+        let out = "";
+        for (let i = 0; i < ev.results.length; i++) {
+          out += (ev.results[i][0] && ev.results[i][0].transcript) || "";
+        }
+        transcript = out.trim();
+        if (transcript) {
+          VOICE_STATE.lastUser = transcript;
+          const uEl = document.getElementById("call-last-user");
+          if (uEl) uEl.textContent = transcript;
+        }
+      };
+      rec.onerror = (ev) => {
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+          m3Toast("Izin mikrofon ditolak oleh browser.", true);
+          closeCallMode();
+          return;
+        }
+        if (VOICE_STATE.callOpen && !VOICE_STATE.callMuted && !VOICE_STATE.callWaitingResponse && ev.error !== "aborted") {
+          VOICE_STATE.autoListenTimer = setTimeout(() => startCallListening(), 600);
+        }
+      };
+      rec.onend = () => {
+        VOICE_STATE.callRec = null;
+        if (!VOICE_STATE.callOpen || VOICE_STATE.callMuted || VOICE_STATE.callWaitingResponse) return;
+        if (transcript) {
+          const inp = document.getElementById("chat-input");
+          if (inp) {
+            inp.value = transcript;
+            onChatInput(inp);
+            VOICE_STATE.callWaitingResponse = true;
+            VOICE_STATE.callPhase = "thinking";
+            updateCallUI();
+            sendAgyChat();
+            return;
+          }
+        }
+        VOICE_STATE.autoListenTimer = setTimeout(() => startCallListening(), 500);
+      };
+      VOICE_STATE.callRec = rec;
+      try {
+        rec.start();
+      } catch (e) {
+        VOICE_STATE.autoListenTimer = setTimeout(() => startCallListening(), 700);
+      }
+    }
+
+    async function openCallMode() {
+      const Rec = getSpeechRecognitionCtor();
+      if (!Rec) {
+        m3Toast("Browser ini belum mendukung suara (gunakan Chrome / Edge / Safari terbaru).", true);
+        return;
+      }
+      stopMicDictation();
+      VOICE_STATE.callOpen = true;
+      VOICE_STATE.callMuted = false;
+      VOICE_STATE.callWaitingResponse = false;
+      VOICE_STATE.callStartedAt = Date.now();
+      VOICE_STATE.callPhase = "listening";
+      VOICE_STATE.lastUser = "";
+      VOICE_STATE.lastAi = "";
+      const timerEl = document.getElementById("call-timer");
+      if (timerEl) timerEl.textContent = "00:00";
+      if (VOICE_STATE.callTimer) clearInterval(VOICE_STATE.callTimer);
+      VOICE_STATE.callTimer = setInterval(() => {
+        const el = document.getElementById("call-timer");
+        if (el) el.textContent = formatCallTimer(Math.floor((Date.now() - VOICE_STATE.callStartedAt) / 1000));
+      }, 1000);
+      updateCallUI();
+
+      try {
+        const r = await fetch("/api/tts/status");
+        const d = await r.json();
+        VOICE_STATE.ttsAvailable = Boolean(d && d.available);
+      } catch (e) {
+        VOICE_STATE.ttsAvailable = false;
+      }
+      updateCallUI();
+      startCallListening();
+    }
+
+    function closeCallMode() {
+      VOICE_STATE.callOpen = false;
+      VOICE_STATE.callWaitingResponse = false;
+      VOICE_STATE.callPhase = "idle";
+      stopCallListening();
+      stopCallSpeech();
+      if (VOICE_STATE.callTimer) {
+        clearInterval(VOICE_STATE.callTimer);
+        VOICE_STATE.callTimer = null;
+      }
+      updateCallUI();
+    }
+
     checkSession();
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -8393,5 +8845,76 @@
       });
     }
   </script>
+
+  <!-- Call Mode Overlay (Minimalist Clean White / Charcoal) -->
+  <div id="call-mode-overlay" class="hidden fixed inset-0 z-[95] flex flex-col items-center justify-between p-6 sm:p-10"
+    style="background:var(--md-bg);color:var(--md-text)">
+    <div class="w-full max-w-md flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-sm tracking-tight">Mode Telepon</span>
+        <span id="call-engine-badge" class="mono text-[10px] px-2 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)">edge-tts</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="call-timer" class="mono text-xs font-semibold" style="color:var(--md-subtext)">00:00</span>
+        <button type="button" onclick="closeCallMode()" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-subtext)" title="Tutup">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center gap-6 w-full max-w-md my-auto">
+      <div id="call-orb" class="w-28 h-28 rounded-full flex items-center justify-center transition-transform"
+        style="background:var(--md-surf);border:1.5px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+        <span id="call-orb-icon" style="color:var(--md-primary)">
+          <i data-lucide="mic" class="w-8 h-8"></i>
+        </span>
+      </div>
+
+      <div class="text-center space-y-1">
+        <div id="call-status-text" class="text-lg font-bold tracking-tight">Mendengarkan...</div>
+        <div class="text-[11px] mono" style="color:var(--md-subtext)">Berbasis Web Speech (id-ID) · AGY Chat</div>
+      </div>
+
+      <div class="w-full rounded-2xl p-4 space-y-3 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color:var(--md-subtext)">Kamu</div>
+          <div id="call-last-user" class="leading-relaxed line-clamp-3">Ucapkan sesuatu untuk mulai mengobrol...</div>
+        </div>
+        <div class="pt-2.5" style="border-top:1px solid var(--md-outline)">
+          <div class="text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color:var(--md-subtext)">AGY</div>
+          <div id="call-last-ai" class="leading-relaxed line-clamp-4" style="color:var(--md-subtext)">Jawaban AGY akan dibacakan otomatis di sini.</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        <span style="color:var(--md-subtext)">Suara:</span>
+        <select id="call-voice-select" onchange="onCallVoiceChange(this.value)"
+          class="rounded-xl px-2.5 py-1.5 text-xs focus:outline-none"
+          style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
+          <option value="id-ID-ArdiNeural">Ardi (Cowok · ID)</option>
+          <option value="id-ID-GadisNeural">Gadis (Cewek · ID)</option>
+          <option value="browser">Browser TTS</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <button id="btn-call-mute" type="button" onclick="toggleCallMute()"
+        class="w-14 h-14 rounded-full flex items-center justify-center transition active:scale-95"
+        style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)" title="Bisukan / Nyalakan mikrofon">
+        <i data-lucide="mic" class="w-5 h-5"></i>
+      </button>
+      <button id="btn-call-skip" type="button" onclick="skipCallSpeaking()"
+        class="w-14 h-14 rounded-full flex items-center justify-center transition active:scale-95 opacity-40"
+        style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)" title="Hentikan suara & langsung dengarkan">
+        <i data-lucide="skip-forward" class="w-5 h-5"></i>
+      </button>
+      <button type="button" onclick="closeCallMode()"
+        class="w-14 h-14 rounded-full flex items-center justify-center transition active:scale-95"
+        style="background:#dc2626;color:#ffffff" title="Akhiri telepon">
+        <i data-lucide="phone-off" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
 </body>
 </html>
