@@ -3108,7 +3108,6 @@
       const accs = d.agyAccounts || [];
       const activeInVault = accs.some(a => a.active);
       const acctTiers = (() => { try { return JSON.parse(localStorage.getItem("agy_acct_tiers_v1") || "{}") || {}; } catch { return {}; } })();
-      const acctTierOpts = ["", "Free Tier", "Pro Trial", "Pro Paid", "Ultra Trial", "Ultra Paid"];
       const acctTierStyle = (t) => {
         const s = String(t || "").toLowerCase();
         if (s.includes("ultra") && s.includes("trial")) return "background:#9333ea20;color:#9333ea;border-color:#9333ea44";
@@ -3119,13 +3118,8 @@
         if (s) return "background:var(--md-surf-high);color:var(--md-text);border-color:var(--md-outline)";
         return "background:transparent;color:var(--md-subtext);border-color:var(--md-outline)";
       };
-      window.setAgyAcctTier = (email, tier) => {
-        const map = (() => { try { return JSON.parse(localStorage.getItem("agy_acct_tiers_v1") || "{}") || {}; } catch { return {}; } })();
-        if (tier) map[email] = tier; else delete map[email];
-        localStorage.setItem("agy_acct_tiers_v1", JSON.stringify(map));
-        if (typeof loadOverview === "function") loadOverview();
-      };
-      const activeTier = d.agyEmail ? (acctTiers[d.agyEmail] || "") : "";
+      const activeAcc = accs.find(a => a.active);
+      const activeTier = d.agyEmail ? ((activeAcc && activeAcc.tier) || acctTiers[d.agyEmail] || "") : "";
       document.getElementById("agy-auth-status").innerHTML = d.agyLoggedIn
         ? `<span style="color:var(--md-primary)">● Aktif:</span> <span class="font-semibold">${esc(d.agyEmail || "Akun Aktif")}</span>${activeTier ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border" style="${acctTierStyle(activeTier)}">${esc(activeTier)}</span>` : ""}${!activeInVault ? ` <button onclick="agyLogout()" class="ml-2 m3-btn m3-btn-tonal px-2 py-0.5 text-[10.5px]">Matikan</button>` : ""}`
         : `<span style="color:var(--md-subtext)">○ Nonaktif</span>`;
@@ -3136,17 +3130,13 @@
         vList.innerHTML = `<div class="col-span-full" style="color:var(--md-subtext)">Belum ada akun tersimpan.</div>`;
       } else {
         vList.innerHTML = accs.map(a => {
-          const curTier = acctTiers[a.email] || "";
+          const curTier = a.tier || acctTiers[a.email] || "";
           return `
           <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl" style="background:${a.active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${a.active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="truncate font-semibold">${esc(a.email)}</span>
-                <select onchange="setAgyAcctTier('${esc(a.email)}', this.value)" title="Label paket akun"
-                  class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border cursor-pointer focus:outline-none"
-                  style="${acctTierStyle(curTier)}">
-                  ${(curTier && !acctTierOpts.includes(curTier) ? [curTier, ...acctTierOpts] : acctTierOpts).map(opt => `<option value="${esc(opt)}" ${opt === curTier ? "selected" : ""} style="background:var(--md-surf);color:var(--md-text)">${opt || "Label..."}</option>`).join("")}
-                </select>
+                ${curTier ? `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border" style="${acctTierStyle(curTier)}">${esc(curTier)}</span>` : ""}
               </div>
               <div class="text-[10px] opacity-85">${a.active ? "● Aktif" : "○ Nonaktif"}</div>
             </div>

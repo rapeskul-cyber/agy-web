@@ -86,7 +86,7 @@ function saveVault(cfg, vault) {
   fs.renameSync(tmp, cfg.vaultPath);
 }
 
-function upsertVaultToken(cfg, rawTokenStr) {
+function upsertVaultToken(cfg, rawTokenStr, tier) {
   if (!rawTokenStr || !rawTokenStr.trim()) return null;
   try {
     const parsed = JSON.parse(rawTokenStr);
@@ -94,7 +94,9 @@ function upsertVaultToken(cfg, rawTokenStr) {
     if (!email) return null;
     const vault = loadVault(cfg);
     const idx = vault.accounts.findIndex(a => a.email.toLowerCase() === email.toLowerCase());
+    const cleanTier = typeof tier === "string" && tier.trim() ? tier.trim() : "";
     const entry = { email, tokenJson: rawTokenStr.trim(), addedAt: new Date().toISOString() };
+    if (cleanTier) entry.tier = cleanTier;
     if (idx >= 0) vault.accounts[idx] = { ...vault.accounts[idx], ...entry };
     else vault.accounts.push(entry);
     saveVault(cfg, vault);
@@ -131,6 +133,7 @@ function getVaultStatus(cfg) {
     email: activeEmail,
     accounts: vault.accounts.map(a => ({
       email: a.email,
+      tier: a.tier || "",
       active: Boolean(activeEmail && a.email.toLowerCase() === activeEmail.toLowerCase()),
       addedAt: a.addedAt
     }))
@@ -295,9 +298,9 @@ async function completeHostLogin(cfg, code) {
   }
 
   const tokRaw = readHostToken(cfg);
-  const savedEmail = upsertVaultToken(cfg, tokRaw);
   const tierMatch = signedIn[0].match(/\(([^)]+)\)/);
   const detectedTier = tierMatch ? tierMatch[1].trim() : "";
+  const savedEmail = upsertVaultToken(cfg, tokRaw, detectedTier);
   return {
     ok: true,
     email: savedEmail,
