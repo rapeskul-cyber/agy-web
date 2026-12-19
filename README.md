@@ -1,6 +1,11 @@
 # AGY Web
 
-Open-source **Gemini Web / ChatGPT-style UI** for the official **Google Antigravity CLI (`agy`)** — zero external npm dependencies on the backend, cross-platform across **Termux (Android)**, **Linux**, **macOS**, and **Windows (CMD / PowerShell)**.
+![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-111827?style=flat-square)
+![Dependencies](https://img.shields.io/badge/dependencies-0-2563eb?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-047857?style=flat-square)
+![CLI](https://img.shields.io/badge/wrapper-official%20agy%20CLI-18181b?style=flat-square)
+
+Open-source **Web UI** for the official **Google Antigravity CLI (`agy`)** — zero external npm dependencies on the backend, clean white emoji-free interface, and cross-platform across **Termux (Android)**, **Linux**, **macOS**, and **Windows**.
 
 ## Why Official CLI Wrapper?
 
@@ -8,93 +13,149 @@ Instead of extracting raw OAuth tokens and routing them through third-party prox
 
 ---
 
-## Install & Setup Super Mudah (1 Command)
+## System & Server Requirements
 
-Pastikan sudah ada **Node.js >= 18** dan **official `agy` CLI** di mesin lu.
+AGY Web has a zero-dependency Node.js backend, so it runs smoothly even on small VPS instances and Android phones (Termux).
 
-### Termux (Android) & Linux / macOS
+| Profile | CPU | RAM | Free Disk | OS / Notes |
+| --- | --- | --- | --- | --- |
+| **Minimum** (Chat only) | 1 vCPU | 512 MB | 500 MB | Termux, Linux, macOS, or Windows (Node.js >= 18) |
+| **Recommended** (Multi-task, Cron, Uploads) | 2 vCPU | 1–2 GB | 5–10 GB | Comfortable headroom for concurrent CLI runs & uploads (up to 95 MB/file) |
+| **Optional Desktop VNC** (`/vnc/`) | 2+ vCPU | 2–4 GB | 10+ GB | Needed only if enabling the built-in Linux X11 desktop (`Xtigervnc` / `noVNC`) |
+
+### Required Software
+- **Node.js `>= 18.0.0`**
+- **Official Google Antigravity CLI (`agy`)** installed and accessible in `PATH` (or configured via `AGY_BIN`)
+- **Git** (for cloning or `npm install -g git+...`)
+
+---
+
+## Installation (All OS & Global Install)
+
+### 1. Global Install via NPM / NPX (All OS)
+Works on Linux, macOS, Termux, and Windows once Node.js `>= 18` and `git` are installed.
+
 ```bash
+# Install globally so `agy-web` works anywhere:
+npm install -g git+https://github.com/rapeskul-cyber/agy-web.git
+
+# Or run directly without permanent global install:
+npx --yes github:rapeskul-cyber/agy-web
+```
+
+### 2. Termux (Android)
+```bash
+pkg update && pkg install -y nodejs git curl
 curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
 ```
-*(Di Termux, `install.sh` otomatis bantu install `nodejs` + `git` kalau belum ada, lalu pasang command global `agy-web`.)*
+*(In Termux, `install.sh` automatically assists with installing `nodejs` and `git` if missing and registers the global `agy-web` command.)*
 
-### Windows CMD (Command Prompt)
-```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.ps1 | iex"
+### 3. Ubuntu / Debian Linux
+```bash
+sudo apt update && sudo apt install -y curl git nodejs npm
+curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
 ```
 
-### Windows PowerShell
+To install as a **`systemd` service** (run as `root` from a cloned folder):
+```bash
+git clone https://github.com/rapeskul-cyber/agy-web.git
+cd agy-web
+./install.sh --systemd
+```
+
+### 4. Fedora / RHEL / Rocky Linux / CentOS
+```bash
+sudo dnf install -y curl git nodejs npm
+curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+```
+
+### 5. Arch Linux / Manjaro
+```bash
+sudo pacman -S --needed curl git nodejs npm
+curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+```
+
+### 6. macOS (Homebrew)
+```bash
+brew install node git
+curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+```
+
+### 7. Windows (PowerShell)
 ```powershell
 irm https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.ps1 | iex
 ```
 
-### Langsung via NPM / NPX (Semua OS)
-```bash
-# Jalankan langsung tanpa install permanen:
-npx --yes github:rapeskul-cyber/agy-web
-
-# Atau install global supaya bisa ketik `agy-web` di mana saja:
-npm install -g git+https://github.com/rapeskul-cyber/agy-web.git
+### 8. Windows (CMD / Command Prompt)
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.ps1 | iex"
 ```
 
-### Atau Clone Manual
+### 9. Manual Clone (All OS)
 ```bash
 git clone https://github.com/rapeskul-cyber/agy-web.git
 cd agy-web
+
 # Linux / Termux / macOS:
 ./install.sh
+
 # Windows CMD:
 install.cmd
 ```
 
+### Optional: Built-In Desktop VNC Packages (Linux only)
+If you want to use the built-in same-origin **Desktop VNC** (`/vnc/`):
+```bash
+sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4
+```
+*(Without these packages, AGY Web still runs normally for chat, File Manager, Cron, Brain & Skills, and Usage Analytics.)*
+
 ---
 
-## Interactive Setup & Running
+## Quick Start & CLI Usage
 
-Jalankan wizard setup interaktif (setting port, workspace default, login akun `agy`, dan password web dalam hitungan detik):
+Run the interactive setup wizard (port, default workspace, `agy` login, and web password):
 
 ```bash
 agy-web setup
 ```
 
-Atau kontrol server dengan mudah (Termux, Linux, macOS, Windows CMD):
+Manage the server from any terminal:
 
 ```bash
-agy-web start     # Jalankan di background (daemon)
-agy-web stop      # Matikan server
+agy-web start     # Start detached background daemon
+agy-web stop      # Stop daemon & clean up active child streams
 agy-web restart   # Restart server
-agy-web status    # Cek status aktif & URL
-agy-web logs      # Lihat log terbaru
-agy-web           # Jalankan di foreground
+agy-web status    # Show running status & URL
+agy-web logs      # Show recent server logs
+agy-web           # Run in foreground
 ```
 
-Lalu buka **`http://127.0.0.1:8095`** di browser.
+Open **`http://127.0.0.1:8095`** in your browser.
 
-### Opsi CLI Berguna
+### Useful Flags
 
 ```bash
 agy-web --help
 agy-web --port 8095 --dir ~/projects/my-app
-agy-web --host 0.0.0.0 --password "rahasia-kuat"
+agy-web --host 0.0.0.0 --password "strong-password"
 ```
 
-Untuk memasang sebagai **systemd service** di VPS Linux (sebagai `root`):
-```bash
-./install.sh --systemd
-```
+### Environment Variables
+See [`.env.example`](./.env.example) for configuration keys (`HOST`, `PORT`, `WORKSPACE_DIR`, `AGY_WEB_PASSWORD`, `AGY_BIN`, `AGY_VNC_URL`, etc.).
 
 ---
 
 ## Features
 
-- **Clean White & Emoji-Free Minimalist UI**:
-  - Single adaptive top bar (switches cleanly between Model Picker in Chat mode and `← Obrolan` + page title on sub-pages).
-  - Unified sidebar with zero duplicate menus, crisp vector icons (`Lucide` + inline SVG, zero emojis), **Inter** + **JetBrains Mono** (`tabular-nums`) typography, and **Clean White** default theme plus **Charcoal**, **Sage**, **Ocean**, **Peach**, and **Violet** dark themes in Settings.
+- **Clean White & Emoji-Free Minimalist UI**
+  - Single adaptive top bar (Model Picker in Chat mode, `<- Obrolan` + page title on sub-pages).
+  - Unified sidebar with zero duplicate menus, crisp vector icons (**Lucide** + inline SVG, zero emojis), **Inter** + **JetBrains Mono** (`tabular-nums`) typography, and **Clean White** default theme plus **Charcoal**, **Sage**, **Ocean**, **Peach**, and **Violet** dark themes in Settings.
   - Persistent model selection (`localStorage`) with automatic model reload when switching accounts in the Vault.
-  - **Show Reasoning ON by default** (renders `<reasoning>` blocks cleanly before answers) and mobile-friendly chat layout.
+  - **Show Reasoning ON by default** (renders `<reasoning>` blocks cleanly before answers) and mobile-friendly responsive layout.
 - **Zero-Dependency Node.js Backend**: Uses only built-in Node.js modules (`http`, `fs`, `path`, `os`, `crypto`, `child_process`).
-- **Real CLI Capabilities (No Gimmick)**:
-  - Dynamic model & effort detection via `agy models` (**Low / Medium / High / XHigh** — automatically picks up models available to your active account).
+- **Real CLI Capabilities (No Gimmick)**
+  - Dynamic model & effort detection via `agy models` (**Low / Medium / High / XHigh** — automatically reflects models available on your active account).
   - Live tool-calling progress cards (`ACTIVE` / `DONE` + input/output) and real `thinking_tokens` / total token stats per response.
   - `run_id` stream recovery across refreshes and background disconnects, plus HMAC-persistent login cookies across restarts.
 - **Usage & Analytics Dashboard**: Dedicated tab under **Brankas & Pengaturan** with `Overview`, `Details`, `Errors`, `Leaderboard`, and `Savings` views across `Today`, `24h`, `7D`, `30D`, `60D`, and `All` time ranges — tracks requests, input/cache/output/thinking tokens, estimated public API cost/cache savings, and historical session backfill.
@@ -109,13 +170,13 @@ Untuk memasang sebagai **systemd service** di VPS Linux (sebagai `root`):
 
 ---
 
-## Security Notes (Penting Sebelum Expose ke Publik)
+## Security Notes
 
-Karena `agy` menjalankan perintah terminal dan manipulasi file di workspace:
+Because `agy` executes shell commands and edits files in your workspace:
 
-1. **Default Localhost (`127.0.0.1`)**: Aman untuk pemakaian lokal di HP (Termux) atau PC/Laptop sendiri.
-2. **Wajib Password saat Bind Publik / Tunnel**: Jika memakai `--host 0.0.0.0`, Cloudflare Tunnel, atau Reverse Proxy, selalu atur password (`AGY_WEB_PASSWORD` di `.env` atau via `agy-web setup` / `--password`). Jika `--host` non-localhost dan password kosong, AGY Web otomatis menyalakan proteksi login dengan password acak di terminal.
-3. **Jangan Commit `data/` atau `.env`**: Folder `data/` (atau `~/.agy-web/`) berisi token OAuth akun (`agy_vault.json`), riwayat chat (`agy_chat_sessions.json`), dan file upload. `.gitignore` sudah mengabaikannya.
+1. **Default Localhost (`127.0.0.1`)**: Safe for local use on Termux, Linux, macOS, or Windows.
+2. **Require Password for Public Exposure / Tunnel**: Always configure `AGY_WEB_PASSWORD` (via `.env`, `agy-web setup`, or `--password`) when binding to `0.0.0.0` or exposing via Cloudflare Tunnel / reverse proxy.
+3. **Never Commit `data/` or `.env`**: `data/` (or `~/.agy-web/`) stores OAuth tokens (`agy_vault.json`), chat history (`agy_chat_sessions.json`), usage logs, cron jobs, and uploads. Both are excluded in `.gitignore`.
 
 ## License
 
