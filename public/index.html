@@ -202,9 +202,500 @@
       overflow-wrap: break-word;
       word-break: normal;
     }
+
+    /* Animated Launch Splash Screen */
+    #agy-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--md-bg);
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    #agy-splash.agy-splash-done {
+      opacity: 0;
+      transform: scale(1.045);
+      pointer-events: none;
+    }
+    .agy-splash-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .agy-logo-stage {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .agy-logo-ring {
+      position: absolute;
+      inset: -8px;
+      border-radius: 34px;
+      background: radial-gradient(circle, rgba(147, 197, 253, 0.32) 0%, rgba(196, 181, 253, 0.16) 45%, transparent 72%);
+      animation: agyRingPulse 1.6s ease-out infinite;
+    }
+    .agy-logo-svg {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      filter: drop-shadow(0 12px 28px rgba(15, 23, 42, 0.28));
+      animation: agySquircleIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .agy-circle-glow {
+      transform-origin: 96px 96px;
+      animation: agyCircleBreath 2s ease-in-out infinite;
+    }
+    .agy-star-main {
+      transform-origin: 96px 96px;
+      animation: agyStarPop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both,
+                 agyStarFloat 2.4s ease-in-out 0.78s infinite;
+    }
+    .agy-star-blue {
+      transform-origin: 135px 56px;
+      animation: agyTwinkleIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s both,
+                 agyTwinkle 1.6s ease-in-out 0.82s infinite;
+    }
+    .agy-star-purple {
+      transform-origin: 58px 136px;
+      animation: agyTwinkleIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.38s both,
+                 agyTwinkle 1.8s ease-in-out 0.94s infinite;
+    }
+    .agy-splash-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      animation: agyFadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+    }
+    .agy-splash-title {
+      font-family: var(--font-ui);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--md-text);
+    }
+    .agy-splash-bar {
+      position: relative;
+      width: 112px;
+      height: 3px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--md-outline);
+    }
+    .agy-splash-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 48%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #93c5fd, #c4b5fd, #60a5fa);
+      animation: agyBarSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes agySquircleIn {
+      0% { opacity: 0; transform: scale(0.76) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes agyRingPulse {
+      0% { opacity: 0.2; transform: scale(0.88); }
+      55% { opacity: 0.75; transform: scale(1.16); }
+      100% { opacity: 0; transform: scale(1.32); }
+    }
+    @keyframes agyCircleBreath {
+      0%, 100% { transform: scale(1); opacity: 0.96; }
+      50% { transform: scale(1.045); opacity: 1; }
+    }
+    @keyframes agyStarPop {
+      0% { opacity: 0; transform: scale(0.15) rotate(-40deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    @keyframes agyStarFloat {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.055) rotate(6deg); }
+    }
+    @keyframes agyTwinkleIn {
+      0% { opacity: 0; transform: scale(0) rotate(-30deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    @keyframes agyTwinkle {
+      0%, 100% { opacity: 0.95; transform: scale(1); }
+      50% { opacity: 0.52; transform: scale(0.78); }
+    }
+    @keyframes agyFadeUp {
+      0% { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes agyBarSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(220%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .agy-logo-ring, .agy-logo-svg, .agy-circle-glow,
+      .agy-star-main, .agy-star-blue, .agy-star-purple,
+      .agy-splash-label, .agy-splash-bar::after,
+      .agy-effort-nebula, .agy-effort-stars, .agy-effort-stars-2,
+      .agy-effort-comet, .agy-effort-bg-stars {
+        animation: none !important;
+      }
+    }
+
+    /* Model Picker & Draggable Reasoning Effort Slider */
+    .agy-model-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--md-text);
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    }
+    .agy-model-row:hover {
+      background: var(--md-surf-high);
+    }
+    .agy-model-row.is-active {
+      background: var(--md-surf-high);
+      border-color: color-mix(in srgb, var(--md-outline) 85%, transparent);
+    }
+    .agy-effort-panel {
+      margin-top: 10px;
+      padding-top: 12px;
+      border-top: 1px solid color-mix(in srgb, var(--md-outline) 70%, transparent);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .agy-effort-track {
+      position: relative;
+      height: 36px;
+      border-radius: 9999px;
+      background: #0d0e14;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.62);
+      overflow: hidden;
+      cursor: pointer;
+      touch-action: none;
+      outline: none;
+    }
+    .agy-effort-track:focus-visible {
+      border-color: #a78bfa;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.62), 0 0 0 2px rgba(139, 92, 246, 0.45);
+    }
+    .agy-effort-track.is-disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .agy-effort-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 9999px;
+      min-width: 36px;
+      overflow: hidden;
+      transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease, box-shadow 240ms ease;
+    }
+    .agy-effort-track.is-dragging .agy-effort-fill,
+    .agy-effort-track.is-dragging .agy-effort-thumb {
+      transition: none !important;
+    }
+    .agy-effort-bg-stars {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 200%;
+      pointer-events: none;
+      background-image:
+        radial-gradient(1px 1px at 18px 10px, rgba(255,255,255,0.28) 0, transparent 100%),
+        radial-gradient(1px 1px at 56px 24px, rgba(196,181,253,0.25) 0, transparent 100%),
+        radial-gradient(1.1px 1.1px at 98px 13px, rgba(255,255,255,0.22) 0, transparent 100%),
+        radial-gradient(1px 1px at 142px 27px, rgba(167,139,250,0.24) 0, transparent 100%),
+        radial-gradient(1px 1px at 184px 8px, rgba(255,255,255,0.26) 0, transparent 100%);
+      background-size: 200px 36px;
+      background-repeat: repeat-x;
+      animation: agyGalaxyBgDrift 26s linear infinite;
+    }
+    .agy-effort-nebula {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(60% 120% at 15% 25%, rgba(244, 114, 182, 0.34) 0%, transparent 65%),
+        radial-gradient(55% 130% at 50% 80%, rgba(56, 189, 248, 0.28) 0%, transparent 68%),
+        radial-gradient(65% 120% at 85% 30%, rgba(216, 180, 254, 0.42) 0%, transparent 62%),
+        linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.16) 45%, rgba(192,132,252,0.22) 55%, transparent 100%);
+      background-size: 220% 100%;
+      mix-blend-mode: screen;
+      animation: agyNebulaDrift 6.5s ease-in-out infinite alternate;
+    }
+    .agy-effort-stars,
+    .agy-effort-stars-2 {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 240%;
+      pointer-events: none;
+      background-repeat: repeat-x;
+      will-change: transform, opacity;
+    }
+    .agy-effort-stars {
+      background-size: 220px 36px;
+      background-image:
+        radial-gradient(1.6px 1.6px at 14px 9px, rgba(255,255,255,0.98) 0, transparent 100%),
+        radial-gradient(1.2px 1.2px at 38px 25px, rgba(233,213,255,0.9) 0, transparent 100%),
+        radial-gradient(1.9px 1.9px at 66px 14px, rgba(255,255,255,0.96) 0, transparent 100%),
+        radial-gradient(1.3px 1.3px at 94px 28px, rgba(216,180,254,0.88) 0, transparent 100%),
+        radial-gradient(1.5px 1.5px at 124px 10px, rgba(255,255,255,0.92) 0, transparent 100%),
+        radial-gradient(1.7px 1.7px at 156px 22px, rgba(243,232,255,0.95) 0, transparent 100%),
+        radial-gradient(1.1px 1.1px at 186px 7px, rgba(186,230,253,0.9) 0, transparent 100%),
+        radial-gradient(1.4px 1.4px at 208px 26px, rgba(255,255,255,0.9) 0, transparent 100%);
+      animation: agyGalaxyFlow 10s linear infinite;
+    }
+    .agy-effort-stars-2 {
+      background-size: 180px 36px;
+      background-image:
+        radial-gradient(1px 1px at 12px 23px, rgba(255,255,255,0.82) 0, transparent 100%),
+        radial-gradient(1.4px 1.4px at 42px 12px, rgba(196,181,253,0.92) 0, transparent 100%),
+        radial-gradient(1.1px 1.1px at 78px 29px, rgba(255,255,255,0.86) 0, transparent 100%),
+        radial-gradient(1.3px 1.3px at 108px 8px, rgba(244,114,182,0.8) 0, transparent 100%),
+        radial-gradient(1.5px 1.5px at 136px 20px, rgba(255,255,255,0.9) 0, transparent 100%),
+        radial-gradient(1.1px 1.1px at 166px 14px, rgba(186,230,253,0.86) 0, transparent 100%);
+      animation: agyGalaxyFlowSlow 18s linear infinite, agyEffortTwinkle 2.6s ease-in-out infinite alternate;
+    }
+    .agy-effort-comet {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 58px;
+      pointer-events: none;
+      background: linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.06) 35%, rgba(255,255,255,0.34) 50%, rgba(233,213,255,0.08) 65%, transparent 100%);
+      transform: translateX(-140%) skewX(-18deg);
+      animation: agyCometSweep 4.6s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+    }
+    @keyframes agyNebulaDrift {
+      0% { background-position: 0% 50%; opacity: 0.78; }
+      100% { background-position: 100% 50%; opacity: 1; }
+    }
+    @keyframes agyGalaxyFlow {
+      0% { transform: translateX(-220px); }
+      100% { transform: translateX(0); }
+    }
+    @keyframes agyGalaxyFlowSlow {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-180px); }
+    }
+    @keyframes agyGalaxyBgDrift {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-200px); }
+    }
+    @keyframes agyEffortTwinkle {
+      0% { opacity: 0.42; }
+      100% { opacity: 1; }
+    }
+    @keyframes agyCometSweep {
+      0%, 58% { transform: translateX(-160%) skewX(-18deg); opacity: 0; }
+      66% { opacity: 0.95; }
+      92% { transform: translateX(620%) skewX(-18deg); opacity: 0; }
+      100% { transform: translateX(620%) skewX(-18deg); opacity: 0; }
+    }
+    .agy-effort-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .agy-effort-tick {
+      position: absolute;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 9999px;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.22);
+      transition: opacity 180ms ease;
+    }
+    .agy-effort-thumb {
+      position: absolute;
+      top: 50%;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f5f3ff 65%, #ddd6fe 100%);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 14px rgba(192, 132, 252, 0.55);
+      transform: translate(-50%, -50%) scale(1);
+      pointer-events: none;
+      transition: left 210ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms ease, box-shadow 180ms ease;
+    }
+    .agy-effort-track.is-dragging .agy-effort-thumb {
+      transform: translate(-50%, -50%) scale(1.08);
+      box-shadow: 0 3px 14px rgba(0, 0, 0, 0.5), 0 0 20px rgba(192, 132, 252, 0.85);
+    }
+    .agy-effort-steps {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding: 0 4px;
+      gap: 4px;
+    }
+    .agy-effort-step-btn {
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 8px;
+      color: var(--md-subtext);
+      opacity: 0.72;
+      transition: color 150ms ease, opacity 150ms ease, background 150ms ease;
+    }
+    .agy-effort-step-btn:hover {
+      opacity: 1;
+      background: var(--md-surf-high);
+    }
+    .agy-effort-step-btn.is-active {
+      opacity: 1;
+      font-weight: 700;
+    }
+
+    /* Accordion Chevron (Usage & Analytics Details) */
+    .agy-acc-summary::-webkit-details-marker { display: none; }
+    .agy-acc-summary { list-style: none; }
+    .agy-acc-chev {
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+    }
+    details[open] > .agy-acc-summary .agy-acc-chev {
+      transform: rotate(180deg);
+      opacity: 1;
+    }
+
+    /* Smooth Picker Sheet / Desktop Popover */
+    .agy-picker-backdrop {
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    .agy-picker-backdrop.is-open {
+      opacity: 1;
+    }
+    .agy-picker-sheet {
+      transform: translateY(22px) scale(0.985);
+      opacity: 0.4;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    }
+    .agy-picker-backdrop.is-open .agy-picker-sheet {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    @media (min-width: 640px) {
+      .agy-picker-backdrop.is-model-popover {
+        align-items: flex-start;
+        justify-content: flex-start;
+        padding-top: 56px;
+        padding-left: 16px;
+      }
+      .agy-picker-backdrop.is-model-popover .agy-picker-sheet {
+        transform: translateY(-8px) scale(0.97);
+        transform-origin: top left;
+        max-width: 340px;
+      }
+      .agy-picker-backdrop.is-model-popover.is-open .agy-picker-sheet {
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Galaxy Waiting Indicator (First Streaming Token) */
+    .agy-galaxy-wait {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      background: #0d0e14;
+      border: 1px solid rgba(167, 139, 250, 0.28);
+      overflow: hidden;
+      max-width: 100%;
+    }
+    .agy-galaxy-wait::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(95deg, rgba(59,130,246,0.18) 0%, rgba(139,92,246,0.34) 45%, rgba(236,72,153,0.22) 72%, rgba(59,130,246,0.18) 100%);
+      background-size: 220% 100%;
+      animation: agyGalaxyWaitSweep 2.4s linear infinite;
+      pointer-events: none;
+    }
+    .agy-galaxy-wait-dots {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .agy-galaxy-wait-dots span {
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      background: #c084fc;
+      box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+      animation: agyGalaxyDotPulse 1.15s ease-in-out infinite;
+    }
+    .agy-galaxy-wait-dots span:nth-child(2) {
+      background: #818cf8;
+      box-shadow: 0 0 8px rgba(129, 140, 248, 0.85);
+      animation-delay: 0.18s;
+    }
+    .agy-galaxy-wait-dots span:nth-child(3) {
+      background: #60a5fa;
+      box-shadow: 0 0 8px rgba(96, 165, 250, 0.85);
+      animation-delay: 0.36s;
+    }
+    @keyframes agyGalaxyWaitSweep {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 220% 50%; }
+    }
+    @keyframes agyGalaxyDotPulse {
+      0%, 100% { transform: scale(0.7); opacity: 0.45; }
+      50% { transform: scale(1.15); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .agy-picker-backdrop, .agy-picker-sheet, .agy-acc-chev {
+        transition: none !important;
+      }
+      .agy-galaxy-wait::before, .agy-galaxy-wait-dots span {
+        animation: none !important;
+      }
+    }
   </style>
 </head>
 <body class="antialiased select-text">
+
+  <!-- Animated Launch Splash Screen -->
+  <div id="agy-splash" aria-hidden="true">
+    <div class="agy-splash-wrap">
+      <div class="agy-logo-stage">
+        <div class="agy-logo-ring"></div>
+        <svg class="agy-logo-svg" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="192" height="192" rx="46" fill="#18181b"/>
+          <circle class="agy-circle-glow" cx="96" cy="96" r="66" fill="#1e293b"/>
+          <path class="agy-star-main" d="M96 38C99 74 118 93 154 96C118 99 99 118 96 154C93 118 74 99 38 96C74 93 93 74 96 38Z" fill="#ffffff"/>
+          <path class="agy-star-blue" d="M135 38C136.5 48.5 142.5 54.5 153 56C142.5 57.5 136.5 63.5 135 74C133.5 63.5 127.5 57.5 117 56C127.5 54.5 133.5 48.5 135 38Z" fill="#93c5fd"/>
+          <path class="agy-star-purple" d="M58 125C59 131.5 62.5 135 69 136C62.5 137 59 140.5 58 147C57 140.5 53.5 137 47 136C53.5 135 57 131.5 58 125Z" fill="#c4b5fd"/>
+        </svg>
+      </div>
+      <div class="agy-splash-label">
+        <span class="agy-splash-title">AGY Web</span>
+        <div class="agy-splash-bar"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Login Screen -->
   <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:var(--md-surf-low)">
@@ -372,10 +863,12 @@
           <!-- Model Picker Pill (Shown in Chat Mode) -->
           <div id="chat-model-controls" class="flex items-center gap-1 min-w-0">
             <button type="button" onclick="openPicker('model')" id="btn-model-picker"
-              class="flex items-center gap-1.5 text-xs font-medium py-1.5 px-3 rounded-full m3-hover transition min-w-0 max-w-[175px] sm:max-w-xs"
+              class="flex items-center gap-1.5 text-xs font-medium py-1.5 px-2.5 sm:px-3 rounded-full m3-hover transition min-w-0 max-w-[210px] sm:max-w-sm"
               style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
-              <span id="chat-model-label" class="truncate">Gemini 4 Hydrogen (Medium)</span>
-              <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 opacity-75"></i>
+              <span id="chat-model-icon" class="shrink-0 flex items-center justify-center" aria-hidden="true"></span>
+              <span id="chat-model-label" class="truncate font-semibold">Gemini 4 Hydrogen</span>
+              <span id="chat-model-effort" class="shrink-0 text-[10.5px] font-semibold leading-none">Medium</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 opacity-70"></i>
             </button>
           </div>
         </div>
@@ -1373,8 +1866,8 @@
   </div>
 
   <!-- M3 Custom Option Picker (Replaces native Android grey <select> dialogs) -->
-  <div id="m3-picker" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closePicker()">
-    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] p-4 pb-6 sm:pb-4 space-y-3 shadow-2xl" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
+  <div id="m3-picker" class="agy-picker-backdrop hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[2px] sm:p-4" onclick="if(event.target===this)closePicker()">
+    <div class="agy-picker-sheet w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[24px] p-4 pb-6 sm:pb-4 space-y-3 shadow-2xl" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
       <div class="w-9 h-1 rounded-full mx-auto sm:hidden opacity-40" style="background:var(--md-subtext)"></div>
       <div class="flex items-center justify-between px-1">
         <h3 id="m3-picker-title" class="font-bold text-sm">Pilih</h3>
@@ -1383,7 +1876,8 @@
           <button onclick="closePicker()" class="w-7 h-7 rounded-full flex items-center justify-center m3-hover text-xs" style="color:var(--md-subtext)">✕</button>
         </div>
       </div>
-      <div id="m3-picker-list" class="space-y-1.5 max-h-[60dvh] overflow-y-auto"></div>
+      <div id="m3-picker-list" class="space-y-1 max-h-[48dvh] overflow-y-auto"></div>
+      <div id="m3-picker-effort" class="hidden"></div>
     </div>
   </div>
 
@@ -1765,6 +2259,24 @@
     }
 
     let USAGE_SUB = "overview";
+    let USAGE_SEARCH = "";
+
+    function filterUsageDetails(val) {
+      USAGE_SEARCH = String(val || "");
+      const q = USAGE_SEARCH.trim().toLowerCase();
+      const rows = document.querySelectorAll("[data-usage-row]");
+      let shown = 0;
+      rows.forEach(el => {
+        const hay = el.getAttribute("data-search") || "";
+        const match = !q || hay.includes(q);
+        el.classList.toggle("hidden", !match);
+        if (match) shown++;
+      });
+      const cnt = document.getElementById("usage-log-count");
+      if (cnt) cnt.textContent = q ? `${shown} / ${rows.length}` : String(rows.length);
+      const empty = document.getElementById("usage-log-empty-filter");
+      if (empty) empty.classList.toggle("hidden", shown > 0 || rows.length === 0);
+    }
     let USAGE_RANGE = "today";
     let USAGE_DATA = null;
     function setUsageSubTab(sub) {
@@ -1881,21 +2393,64 @@
               </div>`}
           </div>
           <div class="p-3.5 rounded-2xl space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-            <div class="font-semibold text-xs" style="color:var(--md-primary)">Log Request Terbaru (${recent.length})</div>
-            ${!recent.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada request tercatat.</div>` : recent.map(ev => `
-              <div class="p-2.5 rounded-xl flex items-center justify-between gap-2 flex-wrap" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:${ev.ok ? "var(--md-tert-cont)" : "var(--md-err-cont)"};color:${ev.ok ? "var(--md-on-tert-cont)" : "var(--md-on-err-cont)"}">${ev.ok ? "OK" : "ERR"}</span>
-                    <span class="font-semibold truncate">${esc(ev.sessionTitle || "Sesi Chat")}</span>
-                    <span class="mono text-[10.5px]" style="color:var(--md-subtext)">${esc(ev.model)}</span>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="font-semibold text-xs" style="color:var(--md-primary)">Log Request &amp; Pesan Terbaru (<span id="usage-log-count">${recent.length}</span>)</div>
+              <span class="text-[10.5px]" style="color:var(--md-subtext)">Klik baris untuk lihat isi pesan &amp; rincian token</span>
+            </div>
+            ${recent.length ? `<input id="usage-log-search" type="search" value="${esc(USAGE_SEARCH)}" oninput="filterUsageDetails(this.value)" placeholder="Cari pesan, balasan, model, atau judul sesi…" class="w-full px-3 py-1.5 rounded-xl text-xs outline-none transition" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">` : ""}
+            <div id="usage-log-empty-filter" class="hidden text-xs py-3 text-center" style="color:var(--md-subtext)">Tidak ada log yang cocok dengan pencarian.</div>
+            ${!recent.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada request tercatat.</div>` : recent.map(ev => {
+              const userMsg = String(ev.userMessage || ev.sessionTitle || "").trim();
+              const cleanReply = String(ev.assistantPreview || "").replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "").trim();
+              const shortPrompt = userMsg.replace(/\s+/g, " ").slice(0, 90);
+              const searchHay = `${ev.sessionTitle || ""} ${ev.model || ""} ${userMsg} ${cleanReply} ${ev.error || ""}`.toLowerCase();
+              const canOpen = Boolean(ev.sessionId && ev.sessionExists !== false);
+              return `
+              <details data-usage-row="1" data-search="${esc(searchHay)}" class="rounded-xl overflow-hidden group" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <summary class="agy-acc-summary cursor-pointer p-2.5 flex items-center justify-between gap-2 flex-wrap select-none m3-hover transition">
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:${ev.ok ? "var(--md-tert-cont)" : "var(--md-err-cont)"};color:${ev.ok ? "var(--md-on-tert-cont)" : "var(--md-on-err-cont)"}">${ev.ok ? "OK" : "ERR"}</span>
+                      <span class="font-semibold truncate">${esc(ev.sessionTitle || "Sesi Chat")}</span>
+                      <span class="mono text-[10.5px]" style="color:var(--md-subtext)">${esc(ev.model)}</span>
+                    </div>
+                    ${shortPrompt ? `<div class="text-[11px] truncate opacity-80" style="color:var(--md-subtext)">“${esc(shortPrompt)}${userMsg.length > 90 ? "…" : ""}”</div>` : ""}
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <div class="text-[11px] mono" style="color:var(--md-subtext)">
+                      ${fmtNum(ev.total || 0)} tok${ev.durationMs ? " · " + (ev.durationMs / 1000).toFixed(1) + "s" : ""} · ${new Date(ev.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    </div>
+                    <svg class="agy-acc-chev w-3.5 h-3.5 opacity-60 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--md-subtext)" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </div>
+                </summary>
+                <div class="px-3 pb-3 pt-2 space-y-2 text-[11.5px]" style="border-top:1px solid var(--md-outline);background:var(--md-surf-low)">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="p-2.5 rounded-xl space-y-1" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                      <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:var(--md-subtext)">Pesan User</div>
+                      <div class="whitespace-pre-wrap break-words leading-relaxed max-h-36 overflow-y-auto">${esc(userMsg || "-")}</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl space-y-1" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                      <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:${ev.ok ? "var(--md-primary)" : "var(--md-err-text)"}">${ev.ok ? "Balasan Asisten" : "Detail Error"}</div>
+                      <div class="whitespace-pre-wrap break-words leading-relaxed max-h-36 overflow-y-auto" style="color:${ev.ok ? "var(--md-text)" : "var(--md-err-text)"}">${esc(ev.ok ? (cleanReply || "(Belum ada preview balasan tersimpan)") : (ev.error || "Unknown error"))}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                    <div class="flex items-center gap-2.5 flex-wrap mono text-[10.5px]" style="color:var(--md-subtext)">
+                      <span>In: <strong style="color:var(--md-text)">${fmtNum(ev.input || 0)}</strong></span>
+                      <span>Cache: <strong style="color:var(--md-primary)">${fmtNum(ev.cache || 0)}</strong></span>
+                      <span>Out: <strong style="color:var(--md-text)">${fmtNum(ev.output || 0)}</strong></span>
+                      <span>Think: <strong style="color:var(--md-text)">${fmtNum(ev.thinking || 0)}</strong></span>
+                      <span>Total: <strong style="color:var(--md-text)">${fmtNum(ev.total || 0)}</strong></span>
+                    </div>
+                    ${canOpen
+                      ? `<button type="button" onclick="openChatSession('${esc(ev.sessionId)}');setMainView('chat');" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Buka Sesi</button>`
+                      : `<span class="text-[10.5px] opacity-60 italic" style="color:var(--md-subtext)">Sesi sudah tidak tersimpan</span>`}
                   </div>
                 </div>
-                <div class="text-[11px] mono shrink-0" style="color:var(--md-subtext)">
-                  ${fmtNum(ev.total || 0)} tok${ev.durationMs ? " · " + (ev.durationMs / 1000).toFixed(1) + "s" : ""} · ${new Date(ev.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                </div>
-              </div>`).join("")}
+              </details>`;
+            }).join("")}
           </div>`;
+        if (USAGE_SEARCH) filterUsageDetails(USAGE_SEARCH);
       } else if (USAGE_SUB === "errors") {
         const errs = USAGE_DATA.errors || [];
         box.innerHTML = !errs.length
@@ -1931,7 +2486,11 @@
           </div>
           <div class="p-3.5 rounded-2xl space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <div class="font-semibold text-xs" style="color:var(--md-primary)">Top Sesi Obrolan</div>
-            ${!sess.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada data sesi.</div>` : sess.map((s, idx) => `
+            ${!sess.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada data sesi.</div>` : sess.map((s, idx) => s.sessionExists === false ? `
+              <div class="w-full text-left p-2.5 rounded-xl flex items-center justify-between gap-2 opacity-75" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <span class="truncate font-medium">#${idx + 1} ${esc(s.title)} <span class="text-[10px] opacity-65 font-normal">(tidak tersimpan)</span></span>
+                <span class="mono text-[11px] shrink-0" style="color:var(--md-subtext)">${fmtNum(s.total)} tok (${fmtNum(s.requests)} req)</span>
+              </div>` : `
               <button type="button" onclick="openChatSession('${esc(s.sessionId)}');setMainView('chat');"
                 class="w-full text-left p-2.5 rounded-xl flex items-center justify-between gap-2 m3-hover transition" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                 <span class="truncate font-medium">#${idx + 1} ${esc(s.title)}</span>
@@ -2116,6 +2675,22 @@
       } catch (e) {}
     }
 
+    const AGY_SPLASH_START = Date.now();
+    let AGY_SPLASH_HIDDEN = false;
+    function hideAgySplash() {
+      if (AGY_SPLASH_HIDDEN) return;
+      const el = document.getElementById("agy-splash");
+      if (!el) return;
+      AGY_SPLASH_HIDDEN = true;
+      const minShowMs = 1050;
+      const wait = Math.max(0, minShowMs - (Date.now() - AGY_SPLASH_START));
+      setTimeout(() => {
+        el.classList.add("agy-splash-done");
+        setTimeout(() => el.remove(), 460);
+      }, wait);
+    }
+    setTimeout(hideAgySplash, 2600);
+
     let OVERVIEW_POLL_TIMER = null;
     async function checkSession() {
       const r = await fetch("/api/session");
@@ -2142,6 +2717,7 @@
         document.getElementById("app").classList.add("hidden");
       }
       lucide.createIcons();
+      hideAgySplash();
     }
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
@@ -2427,14 +3003,45 @@
       { id: "plan", label: "Mode: Plan", desc: "Read-only — riset & susun rencana dulu sebelum eksekusi" }
     ];
     let SELECTED_MODEL = "gemini-4-hydrogen-medium";
+    function parseModelLabelParts(id, label) {
+      const lblMatch = String(label || "").match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+      const idMatch = String(id || "").match(/^(.+?)-(minimal|low|medium|high|xhigh|extra)$/i);
+      const family = lblMatch ? lblMatch[1].trim() : String(label || id || "Model");
+      const effort = lblMatch ? lblMatch[2].trim() : (idMatch ? idMatch[2] : "");
+      return { family, effort };
+    }
+
+    function updateModelPickerPill(modelObj) {
+      const btn = document.getElementById("btn-model-picker");
+      const iconEl = document.getElementById("chat-model-icon");
+      const lbl = document.getElementById("chat-model-label");
+      const effEl = document.getElementById("chat-model-effort");
+      if (!modelObj) return;
+      const { family, effort } = parseModelLabelParts(modelObj.id, modelObj.label);
+      const meta = getEffortMeta(effort);
+      if (lbl) lbl.textContent = family;
+      if (iconEl) iconEl.innerHTML = getModelSparkleSvg(family, meta.starColor);
+      if (effEl) {
+        effEl.textContent = effort ? meta.label : "";
+        effEl.style.color = meta.color;
+        effEl.style.textShadow = meta.key === "xhigh" ? `0 0 10px ${meta.color}80` : "none";
+        effEl.classList.toggle("hidden", !effort);
+      }
+      if (btn) {
+        btn.style.borderColor = meta.key === "xhigh" ? `${meta.color}66` : "var(--md-outline)";
+        btn.style.boxShadow = meta.key === "xhigh" ? `0 0 14px ${meta.color}26` : "none";
+      }
+    }
+
+    function pulseEffortHaptic() {
+      try { if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(8); } catch (_) {}
+    }
+
     try {
       const savedModel = localStorage.getItem("agy_selected_model");
       const savedLabel = localStorage.getItem("agy_selected_model_label");
       if (savedModel) SELECTED_MODEL = savedModel;
-      if (savedLabel) {
-        const lbl = document.getElementById("chat-model-label");
-        if (lbl) lbl.textContent = savedLabel;
-      }
+      updateModelPickerPill({ id: SELECTED_MODEL, label: savedLabel || SELECTED_MODEL });
     } catch (e) {}
 
     function setSelectedModel(id) {
@@ -2445,8 +3052,7 @@
         localStorage.setItem("agy_selected_model", found.id);
         localStorage.setItem("agy_selected_model_label", found.label);
       } catch (e) {}
-      const lbl = document.getElementById("chat-model-label");
-      if (lbl) lbl.textContent = found.label;
+      updateModelPickerPill(found);
       return true;
     }
 
@@ -2496,56 +3102,322 @@
       });
     }
 
+    function getEffortMeta(effortRaw) {
+      const k = String(effortRaw || "").toLowerCase().trim();
+      if (k.includes("extra") || k === "xhigh" || k === "max") {
+        return {
+          key: "xhigh",
+          label: "Extra High",
+          color: "#c084fc",
+          grad: "linear-gradient(90deg, #4c1d95 0%, #6d28d9 40%, #8b5cf6 74%, #c084fc 100%)",
+          glow: "0 0 18px rgba(168, 85, 247, 0.55), inset 0 1px 0 rgba(255,255,255,0.28)",
+          starColor: "#c084fc"
+        };
+      }
+      if (k === "high") {
+        return {
+          key: "high",
+          label: "High",
+          color: "#a78bfa",
+          grad: "linear-gradient(90deg, #3730a3 0%, #5b21b6 48%, #7c3aed 100%)",
+          glow: "0 0 16px rgba(124, 58, 237, 0.48), inset 0 1px 0 rgba(255,255,255,0.24)",
+          starColor: "#a78bfa"
+        };
+      }
+      if (k === "medium" || k === "med") {
+        return {
+          key: "medium",
+          label: "Medium",
+          color: "#818cf8",
+          grad: "linear-gradient(90deg, #1e3a8a 0%, #3730a3 50%, #6366f1 100%)",
+          glow: "0 0 14px rgba(99, 102, 241, 0.42), inset 0 1px 0 rgba(255,255,255,0.22)",
+          starColor: "#60a5fa"
+        };
+      }
+      if (k === "low" || k === "minimal") {
+        return {
+          key: "low",
+          label: k === "minimal" ? "Minimal" : "Low",
+          color: "#60a5fa",
+          grad: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 55%, #3b82f6 100%)",
+          glow: "0 0 12px rgba(59, 130, 246, 0.38), inset 0 1px 0 rgba(255,255,255,0.2)",
+          starColor: "#38bdf8"
+        };
+      }
+      return {
+        key: k || "default",
+        label: effortRaw || "Default",
+        color: "#a78bfa",
+        grad: "linear-gradient(90deg, #312e81 0%, #6d28d9 100%)",
+        glow: "0 0 14px rgba(124, 58, 237, 0.38), inset 0 1px 0 rgba(255,255,255,0.2)",
+        starColor: "#818cf8"
+      };
+    }
+
+    function getModelSparkleSvg(family, color) {
+      const f = String(family || "").toLowerCase();
+      if (f.includes("claude")) {
+        return `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18" stroke="#f97316" stroke-width="2.1" stroke-linecap="round"/>
+        </svg>`;
+      }
+      return `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.8c.55 4.95 4.25 8.65 9.2 9.2-4.95.55-8.65 4.25-9.2 9.2-.55-4.95-4.25-8.65-9.2-9.2 4.95-.55 8.65-4.25 9.2-9.2Z" fill="${color}"/>
+      </svg>`;
+    }
+
+    function getEffortThumbPercent(idx, count) {
+      if (count <= 1) return 100;
+      return (idx / (count - 1)) * 100;
+    }
+
+    function getEffortThumbCssLeft(pct) {
+      // Keeps the 28px thumb neatly padded inside the 36px rounded track
+      return `calc(18px + (${pct} / 100) * (100% - 36px))`;
+    }
+
+    function getEffortFillCssWidth(pct) {
+      return `calc(36px + (${pct} / 100) * (100% - 36px))`;
+    }
+
+    function renderEffortSlider(group) {
+      const host = document.getElementById("m3-picker-effort");
+      if (!host) return;
+      if (!group || !group.variants.length) {
+        host.classList.add("hidden");
+        host.innerHTML = "";
+        return;
+      }
+      const variants = group.variants;
+      let activeIdx = variants.findIndex(v => v.id === SELECTED_MODEL);
+      if (activeIdx < 0) activeIdx = Math.min(variants.length - 1, Math.floor(variants.length / 2));
+      const activeVar = variants[activeIdx];
+      const meta = getEffortMeta(activeVar.effort);
+      const count = variants.length;
+      const pct = getEffortThumbPercent(activeIdx, count);
+      const isSingle = count === 1;
+
+      const ticksHtml = isSingle ? "" : variants.map((v, i) => {
+        const tp = getEffortThumbPercent(i, count);
+        const hidden = i <= activeIdx ? "opacity:0;" : "";
+        return `<span class="agy-effort-tick" style="left:${getEffortThumbCssLeft(tp)};${hidden}"></span>`;
+      }).join("");
+
+      const stepsHtml = isSingle ? "" : `
+        <div class="agy-effort-steps">
+          ${variants.map((v, i) => {
+            const m = getEffortMeta(v.effort);
+            const act = i === activeIdx;
+            return `<button type="button" onclick="applyEffortVariantIndex('${esc(group.key)}', ${i})"
+              class="agy-effort-step-btn ${act ? "is-active" : ""}"
+              style="${act ? `color:${m.color};` : ""}">${esc(m.label)}</button>`;
+          }).join("")}
+        </div>`;
+
+      host.classList.remove("hidden");
+      host.innerHTML = `
+        <div class="agy-effort-panel">
+          <div class="flex items-center justify-between mb-2.5 px-0.5">
+            <span class="text-xs font-semibold tracking-wide" style="color:var(--md-text)">Reasoning Effort</span>
+            <span id="agy-effort-value-label" class="text-xs font-semibold transition-colors" style="color:${meta.color}">${esc(meta.label)}</span>
+          </div>
+          <div id="agy-effort-track" class="agy-effort-track ${isSingle ? "is-disabled" : ""}"
+            role="slider" tabindex="${isSingle ? "-1" : "0"}"
+            aria-label="Reasoning Effort"
+            aria-valuemin="0" aria-valuemax="${Math.max(0, count - 1)}"
+            aria-valuenow="${activeIdx}" aria-valuetext="${esc(meta.label)}"
+            data-group-key="${esc(group.key)}">
+            <div class="agy-effort-bg-stars"></div>
+            <div id="agy-effort-fill" class="agy-effort-fill"
+              style="width:${getEffortFillCssWidth(pct)};background:${meta.grad};box-shadow:${meta.glow};">
+              <div class="agy-effort-nebula"></div>
+              <div class="agy-effort-stars"></div>
+              <div class="agy-effort-stars-2"></div>
+              <div class="agy-effort-comet"></div>
+            </div>
+            <div class="agy-effort-ticks">${ticksHtml}</div>
+            <div id="agy-effort-thumb" class="agy-effort-thumb"
+              style="left:${getEffortThumbCssLeft(pct)};box-shadow:0 2px 10px rgba(0,0,0,0.45), 0 0 15px ${meta.color}99;"></div>
+          </div>
+          ${stepsHtml}
+          <div class="mt-3 flex items-center justify-between gap-2 px-0.5">
+            <span class="text-[10.5px] opacity-65 truncate">${isSingle ? "Model ini hanya memiliki 1 level effort" : "Geser atau ketuk level untuk mengganti"}</span>
+            <button type="button" onclick="closePicker()" class="px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition m3-hover shrink-0"
+              style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">Selesai</button>
+          </div>
+        </div>`;
+
+      if (!isSingle) bindEffortSliderEvents(group);
+    }
+
+    function applyEffortVariantIndex(groupKey, idx, shouldRenderFull = true) {
+      const groups = groupModelOptions(MODEL_OPTIONS);
+      const group = groups.find(g => g.key === groupKey);
+      if (!group || !group.variants.length) return;
+      const clamped = Math.max(0, Math.min(group.variants.length - 1, idx));
+      const chosen = group.variants[clamped];
+      if (!chosen) return;
+      if (chosen.id !== SELECTED_MODEL) pulseEffortHaptic();
+      setSelectedModel(chosen.id);
+      if (shouldRenderFull) {
+        renderGroupedModelPicker();
+      }
+    }
+
+    function bindEffortSliderEvents(group) {
+      const track = document.getElementById("agy-effort-track");
+      const fill = document.getElementById("agy-effort-fill");
+      const thumb = document.getElementById("agy-effort-thumb");
+      const labelEl = document.getElementById("agy-effort-value-label");
+      if (!track || !fill || !thumb) return;
+
+      const variants = group.variants;
+      const count = variants.length;
+      if (count <= 1) return;
+
+      let dragging = false;
+      let lastIdx = variants.findIndex(v => v.id === SELECTED_MODEL);
+      if (lastIdx < 0) lastIdx = 0;
+
+      const getRatioFromClientX = (clientX) => {
+        const rect = track.getBoundingClientRect();
+        const pad = 18;
+        const usable = Math.max(1, rect.width - pad * 2);
+        return Math.max(0, Math.min(1, (clientX - rect.left - pad) / usable));
+      };
+
+      const paintAtRatio = (ratio, snapIdx) => {
+        const pct = ratio * 100;
+        const meta = getEffortMeta(variants[snapIdx].effort);
+        fill.style.width = getEffortFillCssWidth(pct);
+        fill.style.background = meta.grad;
+        fill.style.boxShadow = meta.glow;
+        thumb.style.left = getEffortThumbCssLeft(pct);
+        thumb.style.boxShadow = `0 3px 14px rgba(0,0,0,0.5), 0 0 20px ${meta.color}cc`;
+        if (labelEl) {
+          labelEl.textContent = meta.label;
+          labelEl.style.color = meta.color;
+        }
+        track.setAttribute("aria-valuenow", String(snapIdx));
+        track.setAttribute("aria-valuetext", meta.label);
+        track.querySelectorAll(".agy-effort-tick").forEach((el, i) => {
+          el.style.opacity = i <= snapIdx ? "0" : "";
+        });
+      };
+
+      const finishDrag = (clientX) => {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove("is-dragging");
+        const ratio = getRatioFromClientX(clientX);
+        const snapIdx = Math.round(ratio * (count - 1));
+        applyEffortVariantIndex(group.key, snapIdx, true);
+        const chosen = variants[snapIdx];
+        if (chosen) showToast(`Model: ${chosen.label}`);
+      };
+
+      track.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+        dragging = true;
+        track.classList.add("is-dragging");
+        try { track.setPointerCapture(e.pointerId); } catch (_) {}
+        const ratio = getRatioFromClientX(e.clientX);
+        const snapIdx = Math.round(ratio * (count - 1));
+        lastIdx = snapIdx;
+        paintAtRatio(ratio, snapIdx);
+      });
+
+      track.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const ratio = getRatioFromClientX(e.clientX);
+        const snapIdx = Math.round(ratio * (count - 1));
+        paintAtRatio(ratio, snapIdx);
+        if (snapIdx !== lastIdx) {
+          lastIdx = snapIdx;
+          pulseEffortHaptic();
+          if (variants[snapIdx]) setSelectedModel(variants[snapIdx].id);
+        }
+      });
+
+      track.addEventListener("pointerup", (e) => {
+        try { track.releasePointerCapture(e.pointerId); } catch (_) {}
+        finishDrag(e.clientX);
+      });
+
+      track.addEventListener("pointercancel", (e) => {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove("is-dragging");
+        applyEffortVariantIndex(group.key, lastIdx, true);
+      });
+
+      track.addEventListener("keydown", (e) => {
+        const curIdx = Math.max(0, variants.findIndex(v => v.id === SELECTED_MODEL));
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = Math.max(0, curIdx - 1);
+          applyEffortVariantIndex(group.key, next, true);
+          showToast(`Model: ${variants[next].label}`);
+        } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const next = Math.min(count - 1, curIdx + 1);
+          applyEffortVariantIndex(group.key, next, true);
+          showToast(`Model: ${variants[next].label}`);
+        }
+      });
+    }
+
+    function selectModelFamily(key) {
+      const groups = groupModelOptions(MODEL_OPTIONS);
+      const target = groups.find(g => g.key === key);
+      if (!target || !target.variants.length) return;
+      const prev = MODEL_OPTIONS.find(m => m.id === SELECTED_MODEL);
+      const prevGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL));
+      const prevEffort = prev && prevGroup
+        ? String((prevGroup.variants.find(v => v.id === prev.id) || {}).effort || "").toLowerCase()
+        : "";
+      EXPANDED_MODEL_FAMILY = target.key;
+      let chosen = target.variants.find(v => v.id === SELECTED_MODEL)
+        || (prevEffort ? target.variants.find(v => String(v.effort || "").toLowerCase() === prevEffort) : null)
+        || target.variants.find(v => String(v.effort || "").toLowerCase() === "medium")
+        || target.variants[target.variants.length - 1];
+      if (chosen) setSelectedModel(chosen.id);
+      renderGroupedModelPicker();
+    }
+
     function renderGroupedModelPicker() {
       const list = document.getElementById("m3-picker-list");
       const groups = groupModelOptions(MODEL_OPTIONS);
+      const curGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL)) || groups[0];
+      if (curGroup) EXPANDED_MODEL_FAMILY = curGroup.key;
+
       list.innerHTML = groups.map(g => {
         const hasActive = g.variants.some(v => v.id === SELECTED_MODEL);
-        const activeVar = g.variants.find(v => v.id === SELECTED_MODEL);
-        const isSingle = g.variants.length === 1;
-        const isOpen = !isSingle && EXPANDED_MODEL_FAMILY === g.key;
-        if (isSingle) {
-          const v = g.variants[0];
-          return `
-            <button type="button" onclick="pickModelById('${esc(v.id)}')"
-              class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center justify-between gap-3 transition m3-hover"
-              style="background:${hasActive ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${hasActive ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
-              <div class="min-w-0">
-                <div class="text-xs font-semibold truncate">${esc(g.family)}</div>
-                ${v.effort ? `<div class="text-[11px] opacity-75">${esc(v.effort)}</div>` : ""}
-              </div>
-              <span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-xs font-bold"
-                style="background:${hasActive ? "var(--md-primary)" : "transparent"};color:${hasActive ? "var(--md-on-primary)" : "transparent"};border:1.5px solid ${hasActive ? "var(--md-primary)" : "var(--md-outline)"}">✓</span>
-            </button>`;
-        }
-        const effortBtns = g.variants.map(v => {
-          const act = v.id === SELECTED_MODEL;
-          return `
-            <button type="button" onclick="pickModelById('${esc(v.id)}')"
-              class="px-2.5 py-2 rounded-xl text-[11.5px] font-semibold transition m3-hover text-center"
-              style="background:${act ? "var(--md-btn-pri)" : "var(--md-surf)"};color:${act ? "var(--md-on-btn-pri)" : "var(--md-text)"};border:1px solid ${act ? "var(--md-btn-pri)" : "var(--md-outline)"}">
-              ${esc(v.effort || v.label)}
-            </button>`;
-        }).join("");
+        const activeVar = g.variants.find(v => v.id === SELECTED_MODEL)
+          || g.variants.find(v => String(v.effort || "").toLowerCase() === "medium")
+          || g.variants[g.variants.length - 1];
+        const meta = getEffortMeta(activeVar && activeVar.effort);
         return `
-          <div class="rounded-2xl overflow-hidden transition" style="background:${hasActive ? "var(--md-pri-cont)" : "var(--md-surf-high)"};border:1px solid ${isOpen || hasActive ? "var(--md-primary)" : "transparent"}">
-            <button type="button" onclick="toggleModelFamily('${esc(g.key)}')"
-              class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 transition"
-              style="color:${hasActive ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
-              <div class="min-w-0">
-                <div class="text-xs font-semibold truncate">${esc(g.family)}</div>
-                <div class="text-[11px] opacity-75">${activeVar && activeVar.effort ? `Aktif: ${esc(activeVar.effort)}` : `${g.variants.length} pilihan effort`}</div>
+          <button type="button" onclick="selectModelFamily('${esc(g.key)}')"
+            class="agy-model-row ${hasActive ? "is-active" : ""}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${getModelSparkleSvg(g.family, meta.starColor)}
+              <div class="min-w-0 flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-semibold truncate">${esc(g.family)}</span>
+                ${activeVar && activeVar.effort
+                  ? `<span class="text-[11px] font-medium shrink-0" style="color:${meta.color}">${esc(meta.label)}</span>`
+                  : ""}
               </div>
-              <span class="text-xs opacity-75 shrink-0">${isOpen ? "▴" : "▾"}</span>
-            </button>
-            ${isOpen ? `<div class="px-3 pb-3 pt-0.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">${effortBtns}</div>` : ""}
-          </div>`;
+            </div>
+            <span class="text-xs font-bold shrink-0" style="color:${hasActive ? "var(--md-text)" : "transparent"}">✓</span>
+          </button>`;
       }).join("");
+
+      renderEffortSlider(curGroup);
     }
 
     function toggleModelFamily(key) {
-      EXPANDED_MODEL_FAMILY = EXPANDED_MODEL_FAMILY === key ? "" : key;
-      renderGroupedModelPicker();
+      selectModelFamily(key);
     }
 
     function pickModelById(id) {
@@ -2556,20 +3428,37 @@
       showToast(`Model: ${chosen.label}`);
     }
 
+    let PICKER_CLOSE_TIMER = null;
+
+    function showPickerEl(isModelPopover = false) {
+      const el = document.getElementById("m3-picker");
+      if (!el) return;
+      if (PICKER_CLOSE_TIMER) { clearTimeout(PICKER_CLOSE_TIMER); PICKER_CLOSE_TIMER = null; }
+      el.classList.toggle("is-model-popover", Boolean(isModelPopover));
+      el.classList.remove("hidden");
+      void el.offsetWidth;
+      requestAnimationFrame(() => el.classList.add("is-open"));
+    }
+
     function openPicker(kind) {
       ACTIVE_PICKER_KIND = kind;
       const title = document.getElementById("m3-picker-title");
       const refBtn = document.getElementById("m3-picker-refresh");
+      const effortHost = document.getElementById("m3-picker-effort");
       const list = document.getElementById("m3-picker-list");
-      title.textContent = kind === "model" ? "Pilih Model" : "Pilih Mode Kerja";
+      title.textContent = kind === "model" ? "Model" : "Pilih Mode Kerja";
       if (refBtn) refBtn.classList.toggle("hidden", kind !== "model");
       if (kind === "model") {
         const groups = groupModelOptions(MODEL_OPTIONS);
         const curGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL)) || groups[0];
         EXPANDED_MODEL_FAMILY = curGroup ? curGroup.key : "";
         renderGroupedModelPicker();
-        document.getElementById("m3-picker").classList.remove("hidden");
+        showPickerEl(true);
         return;
+      }
+      if (effortHost) {
+        effortHost.classList.add("hidden");
+        effortHost.innerHTML = "";
       }
       const items = MODE_OPTIONS;
       const current = CHAT_STATE.agentMode;
@@ -2587,11 +3476,19 @@
               style="background:${active ? "var(--md-primary)" : "transparent"};color:${active ? "var(--md-on-primary)" : "transparent"};border:1.5px solid ${active ? "var(--md-primary)" : "var(--md-outline)"}">✓</span>
           </button>`;
       }).join("");
-      document.getElementById("m3-picker").classList.remove("hidden");
+      showPickerEl(false);
     }
 
     function closePicker() {
-      document.getElementById("m3-picker").classList.add("hidden");
+      const el = document.getElementById("m3-picker");
+      if (!el || el.classList.contains("hidden")) return;
+      el.classList.remove("is-open");
+      if (PICKER_CLOSE_TIMER) clearTimeout(PICKER_CLOSE_TIMER);
+      PICKER_CLOSE_TIMER = setTimeout(() => {
+        el.classList.add("hidden");
+        el.classList.remove("is-model-popover");
+        PICKER_CLOSE_TIMER = null;
+      }, 190);
     }
 
     async function refreshModelsFromPicker() {
@@ -3553,7 +4450,9 @@
           : "";
 
         const typingHtml = m.streaming
-          ? `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`
+          ? (!displayText.trim()
+            ? `<div class="mt-1.5"><div class="agy-galaxy-wait"><span class="agy-galaxy-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="relative text-[11px] font-medium truncate" style="color:#e9d5ff">${esc(m.statusText || "Meramu jawaban...")}</span></div></div>`
+            : `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`)
           : "";
 
         const actionsHtml = !m.streaming

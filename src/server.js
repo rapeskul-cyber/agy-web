@@ -1692,6 +1692,7 @@ function startServer(cfg) {
               model: chosenModel,
               sessionId: detectedConvId || currentSessId || "",
               sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+              userMessage: baseText.slice(0, 500),
               ok: false,
               error: errMsg,
               durationMs: Date.now() - runRecord.createdAt
@@ -1724,6 +1725,7 @@ function startServer(cfg) {
               model: chosenModel,
               sessionId: detectedConvId || currentSessId || "",
               sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+              userMessage: baseText.slice(0, 500),
               ok: false,
               error: errMsg,
               durationMs: Date.now() - runRecord.createdAt
@@ -1757,6 +1759,8 @@ function startServer(cfg) {
             model: chosenModel,
             sessionId: finalConvId || currentSessId || "",
             sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+            userMessage: baseText.slice(0, 500),
+            assistantPreview: String(replyText || "").replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "").trim().slice(0, 500),
             input: usage?.input_tokens || 0,
             output: usage?.output_tokens || 0,
             thinking: usage?.thinking_tokens || 0,

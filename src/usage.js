@@ -54,6 +54,8 @@ function recordUsageEvent(cfg, ev) {
     model: String(ev.model || "unknown"),
     sessionId: String(ev.sessionId || ""),
     sessionTitle: String(ev.sessionTitle || "Sesi Chat").slice(0, 80),
+    userMessage: String(ev.userMessage || "").slice(0, 500),
+    assistantPreview: String(ev.assistantPreview || "").slice(0, 500),
     accountEmail: String(ev.accountEmail || ""),
     input: Number(ev.input || 0),
     output: Number(ev.output || 0),
@@ -83,12 +85,87 @@ function getRangeStartMs(range, now = Date.now()) {
   return 0;
 }
 
+function buildSessionTurns(msgs) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  const turns = [];
+  let pendingUser = "";
+  for (const m of list) {
+    if (!m || !m.text) continue;
+    const text = String(m.text);
+    if (m.role === "user") {
+      if (pendingUser) turns.push({ user: pendingUser, assistant: "" });
+      pendingUser = text;
+    } else if (m.role === "assistant") {
+      if (pendingUser || turns.length > 0) {
+        turns.push({ user: pendingUser, assistant: text });
+        pendingUser = "";
+      }
+    }
+  }
+  if (pendingUser) turns.push({ user: pendingUser, assistant: "" });
+  return turns;
+}
+
 function getAnalytics(cfg, range = "today", sessionsList = []) {
   const now = Date.now();
   const sinceMs = getRangeStartMs(range, now);
   const allEvents = loadUsageEvents(cfg);
   const recordedSessIds = new Set(allEvents.map(e => e.sessionId).filter(Boolean));
-  const filtered = allEvents.filter(e => (e.ts || 0) >= sinceMs);
+  const sessLookup = new Map();
+  const sessTurnsCache = new Map();
+  for (const s of Array.isArray(sessionsList) ? sessionsList : []) {
+    if (s && s.id) sessLookup.set(s.id, s);
+  }
+  const getTurns = (s) => {
+    if (!sessTurnsCache.has(s.id)) sessTurnsCache.set(s.id, buildSessionTurns(s.messages));
+    return sessTurnsCache.get(s.id);
+  };
+
+  // Pre-assign session turns chronologically for legacy events missing userMessage/assistantPreview
+  const rawFiltered = allEvents.filter(e => (e.ts || 0) >= sinceMs);
+  const bySessEvents = new Map();
+  for (const e of rawFiltered) {
+    if (!e.sessionId || !sessLookup.has(e.sessionId)) continue;
+    if (!bySessEvents.has(e.sessionId)) bySessEvents.set(e.sessionId, []);
+    bySessEvents.get(e.sessionId).push(e);
+  }
+  const fallbackByEvent = new Map();
+  for (const [sid, evs] of bySessEvents.entries()) {
+    const s = sessLookup.get(sid);
+    const turns = getTurns(s);
+    if (!turns.length) continue;
+    const asc = [...evs].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    const used = new Set();
+    asc.forEach((e, idx) => {
+      if (e.userMessage && (e.assistantPreview || e.ok === false)) return;
+      const hint = String(e.sessionTitle || "").trim().toLowerCase();
+      let pickIdx = -1;
+      if (hint && hint.length >= 3) {
+        pickIdx = turns.findIndex((t, ti) => !used.has(ti) && t.user && t.user.toLowerCase().includes(hint.slice(0, 32)));
+      }
+      if (pickIdx < 0) {
+        const mapped = Math.min(turns.length - 1, Math.max(0, turns.length - asc.length + idx));
+        pickIdx = !used.has(mapped) ? mapped : turns.findIndex((_, ti) => !used.has(ti));
+      }
+      if (pickIdx >= 0) {
+        used.add(pickIdx);
+        fallbackByEvent.set(e, turns[pickIdx]);
+      }
+    });
+  }
+
+  const filtered = rawFiltered.map(e => {
+    const s = e.sessionId ? sessLookup.get(e.sessionId) : null;
+    if (!s) return { ...e, sessionExists: false };
+    const turn = fallbackByEvent.get(e) || null;
+    return {
+      ...e,
+      sessionExists: true,
+      sessionTitle: s.title ? String(s.title).slice(0, 80) : e.sessionTitle,
+      userMessage: e.userMessage || (turn && turn.user ? turn.user.slice(0, 500) : ""),
+      assistantPreview: e.assistantPreview || (e.ok !== false && turn && turn.assistant ? turn.assistant.slice(0, 500) : "")
+    };
+  });
 
   // Include historical session totals not yet captured by per-turn event log
   const backfillEvents = [];
@@ -98,13 +175,19 @@ function getAnalytics(cfg, range = "today", sessionsList = []) {
     if (!ut.total && !ut.input && !ut.output) continue;
     const ts = new Date(s.updatedAt || s.createdAt || 0).getTime();
     if (!ts || ts < sinceMs) continue;
-    const turnCount = Math.max(1, (s.messages || []).filter(m => m && m.role === "assistant").length);
+    const msgs = Array.isArray(s.messages) ? s.messages : [];
+    const turnCount = Math.max(1, msgs.filter(m => m && m.role === "assistant").length);
+    const lastUser = [...msgs].reverse().find(m => m && m.role === "user" && m.text);
+    const lastAsst = [...msgs].reverse().find(m => m && m.role === "assistant" && m.text);
     backfillEvents.push({
       id: `hist-${s.id.slice(0, 8)}`,
       ts,
       model: s.model || "gemini-4-hydrogen-medium",
       sessionId: s.id,
+      sessionExists: true,
       sessionTitle: String(s.title || "Sesi Riwayat").slice(0, 80),
+      userMessage: lastUser ? String(lastUser.text).slice(0, 500) : "",
+      assistantPreview: lastAsst ? String(lastAsst.text).slice(0, 500) : "",
       accountEmail: "",
       input: Number(ut.input || 0),
       output: Number(ut.output || 0),
@@ -183,7 +266,16 @@ function getAnalytics(cfg, range = "today", sessionsList = []) {
     if (ev.sessionId) {
       if (!sessMap.has(ev.sessionId)) {
         sessMap.set(ev.sessionId, {
-          sessionId: ev.sessionId, title: ev.sessionTitle || "Sesi Chat", model: mKey, requests: 0, total: 0, input: 0, cache: 0, output: 0, lastTs: ev.ts || 0
+          sessionId: ev.sessionId,
+          sessionExists: sessLookup.has(ev.sessionId),
+          title: ev.sessionTitle || "Sesi Chat",
+          model: mKey,
+          requests: 0,
+          total: 0,
+          input: 0,
+          cache: 0,
+          output: 0,
+          lastTs: ev.ts || 0
         });
       }
       const sm = sessMap.get(ev.sessionId);
