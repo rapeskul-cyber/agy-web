@@ -1229,10 +1229,6 @@ function createTerminalManager(cfg) {
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       return socket.destroy();
     }
-    if (!pythonBin) {
-      socket.write("HTTP/1.1 503 Service Unavailable\r\n\r\n");
-      return socket.destroy();
-    }
     if (sessions.size >= MAX_SESSIONS) {
       socket.write("HTTP/1.1 429 Too Many Requests\r\n\r\n");
       return socket.destroy();
@@ -1257,11 +1253,27 @@ function createTerminalManager(cfg) {
       `Sec-WebSocket-Accept: ${accept}`
     ].join("\r\n") + "\r\n\r\n");
 
-    const proc = spawn(pythonBin, ["-u", "-c", PY_PTY_SCRIPT, shell, cwd, String(cols), String(rows)], {
-      stdio: ["pipe", "pipe", "pipe"],
-      cwd,
-      env: process.env
-    });
+    const usePythonPty = Boolean(pythonBin);
+    const isWin = process.platform === "win32";
+    const fallbackShell = isWin ? (process.env.COMSPEC || "powershell.exe") : (shell || "/bin/sh");
+    const fallbackBase = path.basename(fallbackShell).toLowerCase();
+    const fallbackArgs = isWin
+      ? (fallbackBase.includes("powershell") || fallbackBase.includes("pwsh") ? ["-NoLogo"] : [])
+      : (["bash", "zsh", "fish", "ksh"].includes(fallbackBase) ? ["-i"] : ["-i"]);
+    const childEnv = { ...process.env, TERM: "xterm-256color" };
+    delete childEnv.AGY_WEB_PASSWORD;
+
+    const proc = usePythonPty
+      ? spawn(pythonBin, ["-u", "-c", PY_PTY_SCRIPT, shell, cwd, String(cols), String(rows)], {
+          stdio: ["pipe", "pipe", "pipe"],
+          cwd,
+          env: process.env
+        })
+      : spawn(fallbackShell, fallbackArgs, {
+          stdio: ["pipe", "pipe", "pipe"],
+          cwd,
+          env: childEnv
+        });
 
     let closed = false;
     let lastSeen = Date.now();
@@ -1310,9 +1322,19 @@ function createTerminalManager(cfg) {
       isRoot: identity.isRoot,
       host: identity.host,
       cwd,
-      shell,
-      pid: proc.pid || 0
+      shell: usePythonPty ? shell : fallbackShell,
+      pid: proc.pid || 0,
+      mode: usePythonPty ? "pty" : "pipe"
     });
+
+    if (!usePythonPty) {
+      const hint = isWin
+        ? "[agy-web] Mode pipe aktif (Windows). Terminal dasar siap dipakai.\r\n"
+        : (process.platform === "darwin"
+            ? "[agy-web] Mode pipe aktif (Python 3 tidak ditemukan). Untuk full PTY/TUI: brew install python3\r\n"
+            : "[agy-web] Mode pipe aktif (Python 3 tidak ditemukan). Untuk full PTY/TUI: pkg install python (Termux) atau sudo apt install python3\r\n");
+      sendWs(0x2, Buffer.from(hint, "utf8"));
+    }
 
     pingTimer = setInterval(() => {
       if (closed) return;
@@ -1335,6 +1357,9 @@ function createTerminalManager(cfg) {
     let errTail = "";
     proc.stderr.on("data", (chunk) => {
       errTail = (errTail + chunk.toString("utf8")).slice(-512);
+      if (!usePythonPty && !closed && chunk.length) {
+        sendWs(0x2, chunk);
+      }
     });
 
     proc.on("error", (err) => {
@@ -1374,9 +1399,10 @@ function createTerminalManager(cfg) {
         if (!payload.length) return;
         const tag = payload[0];
         if (tag === 0x00 && payload.length > 1) {
-          writePty(framePtyPacket(0, payload.subarray(1)));
+          const raw = payload.subarray(1);
+          writePty(usePythonPty ? framePtyPacket(0, raw) : raw);
         } else if (tag === 0x01 && payload.length >= 5) {
-          writePty(encodeResizePacket(payload.readUInt16BE(1), payload.readUInt16BE(3)));
+          if (usePythonPty) writePty(encodeResizePacket(payload.readUInt16BE(1), payload.readUInt16BE(3)));
         }
         return;
       }
@@ -1384,9 +1410,10 @@ function createTerminalManager(cfg) {
         try {
           const msg = JSON.parse(payload.toString("utf8"));
           if (msg.t === "i" && typeof msg.d === "string" && msg.d.length) {
-            writePty(framePtyPacket(0, Buffer.from(msg.d, "utf8")));
+            const raw = Buffer.from(msg.d, "utf8");
+            writePty(usePythonPty ? framePtyPacket(0, raw) : raw);
           } else if (msg.t === "r") {
-            writePty(encodeResizePacket(msg.cols, msg.rows));
+            if (usePythonPty) writePty(encodeResizePacket(msg.cols, msg.rows));
           } else if (msg.t === "p") {
             sendJson({ t: "pong" });
           }
