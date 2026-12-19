@@ -17,6 +17,7 @@ const gallery = require("./gallery");
 const cron = require("./cron");
 const vncMod = require("./vnc");
 const terminalMod = require("./terminal");
+const updaterMod = require("./updater");
 const usageLog = require("./usage");
 
 const MIME_MEDIA = {
@@ -208,6 +209,7 @@ function startServer(cfg) {
   const cronMgr = cron.createCronManager(cfg);
   const vncMgr = vncMod.createVncManager(cfg);
   const terminalMgr = terminalMod.createTerminalManager(cfg);
+  const updater = updaterMod.createUpdater(cfg);
   const pruneRuns = () => {
     if (runRegistry.size <= 80) return;
     const cutoff = Date.now() - 30 * 60 * 1000;
@@ -380,6 +382,15 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/terminal/status" && req.method === "GET") {
       return sendJson(res, 200, terminalMgr.getStatus());
+    }
+
+    if (url.pathname === "/api/update/check" && req.method === "GET") {
+      const force = url.searchParams.get("force") === "1";
+      return sendJson(res, 200, await updater.check(force));
+    }
+
+    if (url.pathname === "/api/update/apply" && req.method === "POST") {
+      return sendJson(res, 200, await updater.apply());
     }
 
     if (url.pathname === "/api/gallery" && req.method === "GET") {

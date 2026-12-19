@@ -921,11 +921,38 @@
           </div>
           <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-subtext)"></i>
         </button>
+        <!-- Repo Watermark & Update Trigger -->
+        <div class="flex items-center justify-between gap-2 px-1 pt-0.5 text-[10px]" style="color:var(--md-subtext)">
+          <a id="sb-repo-link" href="https://github.com/rapeskul-cyber/agy-web" target="_blank" rel="noopener"
+            class="inline-flex items-center gap-1 min-w-0 hover:underline opacity-80 hover:opacity-100 transition" title="Buka repository GitHub">
+            <span class="mono truncate">rapeskul-cyber/agy-web</span>
+            <span id="sb-repo-sha" class="mono opacity-70 shrink-0"></span>
+          </a>
+          <button type="button" id="btn-check-update" onclick="onUpdateButtonClick()"
+            class="px-1.5 py-0.5 rounded-md font-semibold m3-hover transition shrink-0"
+            style="color:var(--md-subtext)" title="Periksa pembaruan dari GitHub">Cek</button>
+        </div>
       </div>
     </aside>
 
     <!-- Main Workspace Column -->
     <main class="flex-1 flex flex-col min-w-0 h-full relative" style="background:var(--md-bg)">
+
+      <!-- Update Available Notification Banner -->
+      <div id="update-banner" class="hidden shrink-0 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 text-xs"
+        style="background:var(--md-pri-cont);color:var(--md-on-pri-cont);border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="arrow-up-circle" class="w-4 h-4 shrink-0"></i>
+          <span id="update-banner-text" class="truncate font-medium">Pembaruan tersedia</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="applyRepoUpdate()" id="btn-banner-update" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition"
+            style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">Update</button>
+          <button type="button" onclick="document.getElementById('update-banner').classList.add('hidden')" class="w-6 h-6 rounded-md flex items-center justify-center hover:opacity-75" title="Tutup">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
 
       <!-- Single Adaptive Top Header Bar -->
       <header id="chat-header" class="h-12 shrink-0 px-3 sm:px-5 flex items-center justify-between gap-2" style="background:var(--md-surf);border-bottom:1px solid var(--md-outline)">
@@ -2318,6 +2345,98 @@
       if (wrap) wrap.className = VNC_EXPANDED ? "w-full h-[74dvh] bg-black transition-all" : "w-full h-[42dvh] sm:h-[46dvh] bg-black transition-all";
       if (btn) btn.textContent = VNC_EXPANDED ? "Perkecil" : "Perbesar";
     }
+
+    let UPDATE_INFO = null;
+    async function checkForUpdates(force = false) {
+      const btn = document.getElementById("btn-check-update");
+      const shaEl = document.getElementById("sb-repo-sha");
+      const linkEl = document.getElementById("sb-repo-link");
+      const banner = document.getElementById("update-banner");
+      const bannerText = document.getElementById("update-banner-text");
+      if (force && btn) btn.textContent = "...";
+      try {
+        const r = await fetch(`/api/update/check${force ? "?force=1" : ""}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        UPDATE_INFO = d;
+        if (linkEl && d.repoUrl) {
+          linkEl.href = d.repoUrl;
+          const nameSpan = linkEl.querySelector("span");
+          if (nameSpan && d.repo) nameSpan.textContent = d.repo;
+        }
+        if (shaEl && d.localSha) shaEl.textContent = `· ${d.localSha}`;
+        if (d.updateAvailable) {
+          if (btn) {
+            btn.textContent = "Update";
+            btn.style.background = "var(--md-pri-cont)";
+            btn.style.color = "var(--md-on-pri-cont)";
+            btn.title = `Update tersedia: ${d.remoteSha || "terbaru"}`;
+          }
+          if (banner && bannerText) {
+            const msg = d.remoteMessage ? ` · ${d.remoteMessage}` : "";
+            bannerText.textContent = `Update tersedia (${d.remoteSha || "baru"})${msg}`;
+            banner.classList.remove("hidden");
+            if (window.lucide) lucide.createIcons();
+          }
+          if (force) showToast(`Update tersedia (${d.remoteSha || "baru"})!`);
+        } else {
+          if (btn) {
+            btn.textContent = "Cek";
+            btn.style.background = "transparent";
+            btn.style.color = "var(--md-subtext)";
+            btn.title = d.localSha ? `Sudah versi terbaru (${d.localSha})` : "Periksa pembaruan";
+          }
+          if (banner) banner.classList.add("hidden");
+          if (force) showToast(d.error ? `Gagal cek update: ${d.error}` : "Sudah menggunakan versi terbaru.", Boolean(d.error));
+        }
+      } catch (e) {
+        if (force) showToast("Gagal memeriksa update.", true);
+      } finally {
+        if (btn && btn.textContent === "...") btn.textContent = UPDATE_INFO?.updateAvailable ? "Update" : "Cek";
+      }
+    }
+    function onUpdateButtonClick() {
+      if (UPDATE_INFO && UPDATE_INFO.updateAvailable) applyRepoUpdate();
+      else checkForUpdates(true);
+    }
+    async function applyRepoUpdate() {
+      const info = UPDATE_INFO;
+      const desc = info?.remoteSha
+        ? `Tarik pembaruan ${info.localSha || ""} → ${info.remoteSha}${info.remoteMessage ? `\n"${info.remoteMessage}"` : ""} dari GitHub?`
+        : "Tarik pembaruan terbaru dari GitHub (git pull --ff-only)?";
+      if (!await m3Confirm("Update AGY Web?", desc, "Update Sekarang", false)) return;
+      const bBtn = document.getElementById("btn-banner-update");
+      const sBtn = document.getElementById("btn-check-update");
+      if (bBtn) { bBtn.disabled = true; bBtn.textContent = "Memperbarui..."; }
+      if (sBtn) { sBtn.disabled = true; sBtn.textContent = "..."; }
+      try {
+        const r = await fetch("/api/update/apply", { method: "POST" });
+        const d = await r.json();
+        if (!d.ok) {
+          showToast(d.error || "Gagal memperbarui.", true);
+          return;
+        }
+        if (!d.updated) {
+          showToast("Sudah menggunakan versi terbaru.");
+          await checkForUpdates(true);
+          return;
+        }
+        showToast(`Berhasil update ke ${d.afterSha}!`);
+        const banner = document.getElementById("update-banner");
+        if (banner) banner.classList.add("hidden");
+        if (d.needsRestart && await m3Confirm("Restart Server?", `Kode sudah diperbarui ke ${d.afterSha}. Restart AGY Web sekarang agar perubahan aktif?`, "Restart", false)) {
+          restartWebServer();
+        } else {
+          checkForUpdates(true);
+        }
+      } catch (e) {
+        showToast("Gagal menghubungi server saat update.", true);
+      } finally {
+        if (bBtn) { bBtn.disabled = false; bBtn.textContent = "Update"; }
+        if (sBtn) { sBtn.disabled = false; }
+      }
+    }
+    setTimeout(() => checkForUpdates(false), 2500);
 
     let TERM_OPEN = false;
     let TERM_EXPANDED = false;
