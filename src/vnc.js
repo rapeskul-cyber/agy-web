@@ -8,12 +8,18 @@ const tls = require("tls");
 const http = require("http");
 const https = require("https");
 const crypto = require("crypto");
-const { spawn, execFileSync } = require("child_process");
+const { spawn, spawnSync, execFileSync } = require("child_process");
 
 const IS_TERMUX = Boolean(
   process.env.TERMUX_VERSION ||
   (process.env.PREFIX && process.env.PREFIX.includes("com.termux"))
 );
+
+const KASMVNC_WWW_DIRS = [
+  "/usr/share/kasmvnc/www",
+  "/usr/local/share/kasmvnc/www",
+  "/opt/kasmvnc/www"
+];
 
 const NOVNC_CANDIDATE_DIRS = [
   "/usr/share/novnc",
@@ -48,8 +54,34 @@ const STATIC_MIME = {
 };
 
 const WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+const kasmProbeCache = new Map();
+
+function escHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function isExecutableFile(filePath) {
+  try {
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return fs.statSync(filePath).isFile();
+  } catch (e) {
+    return false;
+  }
+}
 
 function findBin(names) {
+  const fallbackDirs = [
+    process.env.PREFIX ? path.join(process.env.PREFIX, "bin") : "",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin"
+  ].filter(Boolean);
+
   for (const name of names) {
     try {
       const out = execFileSync("which", [name], {
@@ -57,7 +89,45 @@ function findBin(names) {
         timeout: 1200,
         stdio: ["ignore", "pipe", "ignore"]
       }).trim();
-      if (out) return out.split(/\r?\n/)[0].trim();
+      if (out) {
+        const p = out.split(/\r?\n/)[0].trim();
+        if (p) return p;
+      }
+    } catch (e) {}
+    for (const dir of fallbackDirs) {
+      const candidate = path.join(dir, name);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+  return "";
+}
+
+function isKasmVncBinary(binPath) {
+  if (!binPath) return false;
+  if (kasmProbeCache.has(binPath)) return kasmProbeCache.get(binPath);
+  let ok = false;
+  try {
+    const r = spawnSync(binPath, ["-version"], {
+      encoding: "utf8",
+      timeout: 1500,
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    const combined = `${r.stdout || ""}\n${r.stderr || ""}`;
+    ok = /kasmvnc/i.test(combined);
+  } catch (e) {
+    const combined = `${e.stdout || ""}\n${e.stderr || ""}\n${e.message || ""}`;
+    ok = /kasmvnc/i.test(combined);
+  }
+  kasmProbeCache.set(binPath, ok);
+  return ok;
+}
+
+function findKasmWwwDir() {
+  for (const dir of KASMVNC_WWW_DIRS) {
+    try {
+      if (fs.existsSync(path.join(dir, "vnc.html")) || fs.existsSync(path.join(dir, "index.html"))) {
+        return dir;
+      }
     } catch (e) {}
   }
   return "";
@@ -74,29 +144,65 @@ function findNovncDir() {
   return "";
 }
 
-function probeHttpPort(port, useTls, timeoutMs = 180) {
+function isSameOriginUpgrade(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = String(req.headers.host || "").trim().toLowerCase();
+    const fwdHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim().toLowerCase();
+    if (!originHost) return false;
+    return originHost === reqHost || (Boolean(fwdHost) && originHost === fwdHost);
+  } catch (e) {
+    return false;
+  }
+}
+
+function probeHttpPort(port, useTls, timeoutMs = 240) {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (ok) => {
+    let buf = "";
+    const finish = (ok, status = 0, engine = "") => {
       if (settled) return;
       settled = true;
-      resolve(ok);
+      resolve({ ok, status, engine });
     };
     const sock = useTls
       ? tls.connect({ host: "127.0.0.1", port, rejectUnauthorized: false })
       : net.connect({ host: "127.0.0.1", port });
     sock.setTimeout(timeoutMs);
+    const parseAndFinish = () => {
+      const m = buf.match(/^HTTP\/\d\.\d\s+(\d{3})/i);
+      if (!m) return finish(false);
+      const status = Number(m[1]);
+      const srvMatch = buf.match(/^server:\s*([^\r\n]+)/im);
+      const srv = srvMatch ? srvMatch[1].trim() : "";
+      const isKasm = /kasmvnc/i.test(srv);
+      const isKnownVnc = isKasm || /websockify|novnc/i.test(srv);
+      const okStatus = [200, 301, 302, 303, 307, 308, 401].includes(status);
+      if (okStatus || isKnownVnc) {
+        return finish(true, status, isKasm ? "KasmVNC" : "WebVNC");
+      }
+      return finish(false, status, "");
+    };
     sock.on("connect", () => {
-      try { sock.write("HEAD / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n"); } catch (e) { finish(false); }
+      try {
+        sock.write(`GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`);
+      } catch (e) {
+        finish(false);
+      }
     });
     sock.on("data", (chunk) => {
-      const txt = chunk.toString("latin1", 0, 16);
-      try { sock.destroy(); } catch (e) {}
-      finish(txt.startsWith("HTTP/"));
+      buf += chunk.toString("latin1");
+      if (buf.includes("\r\n\r\n") || buf.length >= 2048) {
+        try { sock.destroy(); } catch (e) {}
+        parseAndFinish();
+      }
     });
-    sock.on("timeout", () => { try { sock.destroy(); } catch (e) {} finish(false); });
+    sock.on("end", () => parseAndFinish());
+    sock.on("timeout", () => { try { sock.destroy(); } catch (e) {} parseAndFinish(); });
     sock.on("error", () => finish(false));
-    sock.on("close", () => finish(false));
+    sock.on("close", () => { if (!settled) parseAndFinish(); });
   });
 }
 
@@ -128,6 +234,31 @@ function probeRfbPort(port, timeoutMs = 220) {
   });
 }
 
+function canBindPort(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once("error", () => resolve(false));
+    srv.listen(port, "127.0.0.1", () => {
+      srv.close(() => resolve(true));
+    });
+  });
+}
+
+async function findFreeTcpPort(preferredPorts = [6080, 6081, 6901, 6902, 6903, 6904, 6905, 6910, 6911, 6912]) {
+  for (const p of preferredPorts) {
+    if (await canBindPort(p)) return p;
+  }
+  return await new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      srv.close(() => resolve(addr.port));
+    });
+  });
+}
+
 function findFreeDisplay() {
   const tmpRoots = Array.from(new Set([os.tmpdir(), "/tmp"].filter(Boolean)));
   for (let d = 1; d <= 15; d++) {
@@ -143,6 +274,18 @@ function findFreeDisplay() {
   return { displayNum: 1, display: ":1", port: 5901 };
 }
 
+function cleanupDisplayFiles(display) {
+  const m = String(display || "").match(/^:(\d+)$/);
+  if (!m) return;
+  const num = m[1];
+  const tmpRoots = Array.from(new Set([os.tmpdir(), "/tmp"].filter(Boolean)));
+  for (const root of tmpRoots) {
+    for (const p of [path.join(root, `.X${num}-lock`), path.join(root, ".X11-unix", `X${num}`)]) {
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) {}
+    }
+  }
+}
+
 function pickDesktopSessionCmd() {
   if (findBin(["startxfce4"])) return "startxfce4";
   if (findBin(["xfce4-session"])) return "xfce4-session";
@@ -154,6 +297,17 @@ function pickDesktopSessionCmd() {
   return "";
 }
 
+function readLogTail(logPath, maxLines = 6) {
+  try {
+    if (!fs.existsSync(logPath)) return "";
+    const txt = fs.readFileSync(logPath, "utf8");
+    const lines = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    return lines.slice(-maxLines).join(" | ").slice(0, 320);
+  } catch (e) {
+    return "";
+  }
+}
+
 function createVncManager(cfg) {
   const pidPath = path.join(cfg.dataDir, "agy_vnc.json");
   const managed = {
@@ -162,6 +316,8 @@ function createVncManager(cfg) {
     sessionProc: null,
     display: "",
     rfbPort: 0,
+    webPort: 0,
+    protocol: "",
     engine: "",
     startedAt: 0,
     lastError: ""
@@ -175,6 +331,8 @@ function createVncManager(cfg) {
         x11vncPid: managed.x11vncProc?.pid || 0,
         display: managed.display,
         rfbPort: managed.rfbPort,
+        webPort: managed.webPort,
+        protocol: managed.protocol,
         engine: managed.engine
       }));
     } catch (e) {}
@@ -193,11 +351,18 @@ function createVncManager(cfg) {
   }
 
   function getCapabilities() {
+    const xvncBin = findBin(["Xvnc"]);
+    const kasmXvnc = (xvncBin && isKasmVncBinary(xvncBin)) ? xvncBin : "";
+    const kasmWwwDir = findKasmWwwDir();
+    const xtigervncBin = findBin(["Xtigervnc"]) || (xvncBin && !kasmXvnc ? xvncBin : "");
     return {
-      novncDir: findNovncDir(),
-      xtigervnc: findBin(["Xtigervnc", "Xvnc"]),
-      tigervncserver: findBin(["tigervncserver", "vncserver"]),
+      kasmXvnc,
+      kasmWwwDir,
+      kasmReady: Boolean(kasmXvnc && kasmWwwDir),
       kasmvncserver: findBin(["kasmvncserver"]),
+      novncDir: findNovncDir(),
+      xtigervnc: xtigervncBin,
+      tigervncserver: findBin(["tigervncserver", "vncserver"]),
       xvfb: findBin(["Xvfb"]),
       x11vnc: findBin(["x11vnc"]),
       sessionCmd: pickDesktopSessionCmd()
@@ -218,40 +383,82 @@ function createVncManager(cfg) {
 
     backendCache.inflight = (async () => {
       try {
-        const webPorts = [6080, 6081, 6901, 5800, 5801];
-        for (const port of webPorts) {
-          if (await probeHttpPort(port, true)) {
-            const v = { running: true, kind: "web", protocol: "https", host: "127.0.0.1", port };
-            backendCache = { ts: Date.now(), val: v, inflight: null };
-            return v;
-          }
-          if (await probeHttpPort(port, false)) {
-            const v = { running: true, kind: "web", protocol: "http", host: "127.0.0.1", port };
-            backendCache = { ts: Date.now(), val: v, inflight: null };
-            return v;
-          }
-        }
-
-        if (managed.xvncProc && managed.xvncProc.exitCode === null && managed.rfbPort) {
-          const v = { running: true, kind: "rfb", protocol: "rfb", host: "127.0.0.1", port: managed.rfbPort, banner: "RFB 003.008" };
+        if (managed.xvncProc && managed.xvncProc.exitCode === null && managed.webPort) {
+          const v = {
+            running: true,
+            kind: "web",
+            protocol: managed.protocol || "http",
+            host: "127.0.0.1",
+            port: managed.webPort,
+            engine: managed.engine || "KasmVNC"
+          };
           backendCache = { ts: Date.now(), val: v, inflight: null };
           return v;
         }
 
         const saved = readManagedState();
+        const webCandidates = [managed.webPort, saved?.webPort, 6080, 6081, 6901, 5800, 5801].filter(Boolean);
+        const seenWeb = new Set();
+        for (const port of webCandidates) {
+          if (seenWeb.has(port)) continue;
+          seenWeb.add(port);
+          const isManagedPort = port === managed.webPort || port === saved?.webPort;
+          const protoOrder = (isManagedPort && saved?.protocol !== "https")
+            ? [false, true]
+            : [true, false];
+          for (const useTls of protoOrder) {
+            const res = await probeHttpPort(port, useTls);
+            if (res.ok) {
+              const v = {
+                running: true,
+                kind: "web",
+                protocol: useTls ? "https" : "http",
+                host: "127.0.0.1",
+                port,
+                engine: res.engine || (isManagedPort ? (saved?.engine || "KasmVNC") : "WebVNC")
+              };
+              backendCache = { ts: Date.now(), val: v, inflight: null };
+              return v;
+            }
+          }
+        }
+
+        if (managed.xvncProc && managed.xvncProc.exitCode === null && managed.rfbPort) {
+          const v = {
+            running: true,
+            kind: "rfb",
+            protocol: "rfb",
+            host: "127.0.0.1",
+            port: managed.rfbPort,
+            engine: managed.engine || "Xtigervnc",
+            banner: "RFB 003.008"
+          };
+          backendCache = { ts: Date.now(), val: v, inflight: null };
+          return v;
+        }
+
         const rfbCandidates = [managed.rfbPort, saved?.rfbPort, 5901, 5900, 5902].filter(Boolean);
-        const seen = new Set();
+        const seenRfb = new Set();
         for (const port of rfbCandidates) {
-          if (seen.has(port)) continue;
-          seen.add(port);
+          if (seenRfb.has(port)) continue;
+          seenRfb.add(port);
           const res = await probeRfbPort(port);
           if (res.ok) {
-            const v = { running: true, kind: "rfb", protocol: "rfb", host: "127.0.0.1", port, banner: res.banner };
+            const v = {
+              running: true,
+              kind: "rfb",
+              protocol: "rfb",
+              host: "127.0.0.1",
+              port,
+              engine: saved?.engine || "Xtigervnc",
+              banner: res.banner
+            };
             backendCache = { ts: Date.now(), val: v, inflight: null };
             return v;
           }
         }
-        const none = { running: false, kind: "none", protocol: "", host: "", port: 0 };
+
+        const none = { running: false, kind: "none", protocol: "", host: "", port: 0, engine: "" };
         backendCache = { ts: Date.now(), val: none, inflight: null };
         return none;
       } finally {
@@ -270,23 +477,38 @@ function createVncManager(cfg) {
     return {
       ok: true,
       running: backend.running,
+      engine: backend.running ? (backend.engine || managed.engine || saved?.engine || "") : "",
       backend,
       managedByAgy: liveManaged,
       display: managed.display || saved?.display || "",
       lastError: managed.lastError || "",
       installed: {
+        kasmvnc: caps.kasmReady,
+        kasmServer: Boolean(caps.kasmXvnc || caps.kasmvncserver),
+        kasmWww: Boolean(caps.kasmWwwDir),
         novnc: Boolean(caps.novncDir),
         xtigervnc: Boolean(caps.xtigervnc),
         xvfbX11vnc: Boolean(caps.xvfb && caps.x11vnc),
-        kasmvnc: Boolean(caps.kasmvncserver),
         desktop: caps.sessionCmd || ""
       }
     };
   }
 
-  async function waitForRfb(port, timeoutMs = 4500) {
+  async function waitForHttp(port, useTls, timeoutMs = 6500, procRef = null) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      if (procRef && procRef.exitCode !== null) return false;
+      const p = await probeHttpPort(port, useTls, 220);
+      if (p.ok) return true;
+      await new Promise(r => setTimeout(r, 180));
+    }
+    return false;
+  }
+
+  async function waitForRfb(port, timeoutMs = 5000, procRef = null) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (procRef && procRef.exitCode !== null) return false;
       const p = await probeRfbPort(port, 180);
       if (p.ok) return true;
       await new Promise(r => setTimeout(r, 150));
@@ -294,16 +516,18 @@ function createVncManager(cfg) {
     return false;
   }
 
-  function spawnDesktopSession(display, sessionCmd, logFd) {
+  function spawnDesktopSession(display, sessionCmd, logFd, keepAlive = false) {
     if (!sessionCmd) return null;
     const runtimeDir = path.join(os.tmpdir(), `agy-vnc-runtime-${process.getuid ? process.getuid() : "user"}`);
     try { fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 }); } catch (e) {}
     const env = { ...process.env, DISPLAY: display, XDG_RUNTIME_DIR: runtimeDir };
     delete env.SESSION_MANAGER;
     delete env.DBUS_SESSION_BUS_ADDRESS;
+    if (!env.HOME) env.HOME = os.homedir() || "/root";
     const dbusRun = findBin(["dbus-run-session"]);
+    const wrappedCmd = keepAlive ? `${sessionCmd}; while true; do sleep 3600; done` : sessionCmd;
     const cmd = dbusRun || "sh";
-    const args = dbusRun ? ["--", sessionCmd] : ["-c", sessionCmd];
+    const args = dbusRun ? ["--", "sh", "-c", wrappedCmd] : ["-c", wrappedCmd];
     const ch = spawn(cmd, args, { detached: true, stdio: ["ignore", logFd, logFd], env });
     ch.unref();
     return ch;
@@ -316,19 +540,10 @@ function createVncManager(cfg) {
       return { ok: true, alreadyRunning: true, ...(await getStatus()) };
     }
     if (process.platform === "win32") {
-      return { ok: false, error: "Built-in headless VNC hanya mendukung host Linux/macOS X11; di Windows gunakan TightVNC di port 5900 atau isi URL VNC manual di Pengaturan." };
+      return { ok: false, error: "Built-in headless VNC hanya mendukung host Linux/macOS X11; di Windows gunakan TightVNC atau KasmVNC eksternal dan isi URL VNC di Pengaturan." };
     }
 
     const caps = getCapabilities();
-    if (!caps.novncDir) {
-      return {
-        ok: false,
-        error: IS_TERMUX
-          ? "Paket noVNC belum terpasang. Jalankan di Termux: git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC"
-          : "Paket noVNC belum terpasang. Jalankan di server: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
-      };
-    }
-
     const logPath = path.join(cfg.dataDir, "agy_vnc.log");
     const logFd = fs.openSync(logPath, "a");
     const free = findFreeDisplay();
@@ -336,6 +551,69 @@ function createVncManager(cfg) {
     managed.lastError = "";
 
     try {
+      // Priority 1: KasmVNC (built-in HTML5/WebSocket UI, WebP/QOI adaptive compression, no separate noVNC/websockify needed)
+      if (caps.kasmReady) {
+        const wsPort = await findFreeTcpPort();
+        const xvnc = spawn(caps.kasmXvnc, [
+          free.display,
+          "-desktop", "AGY-Desktop",
+          "-interface", "127.0.0.1",
+          "-websocketPort", String(wsPort),
+          "-rfbport", "-1",
+          "-sslOnly", "0",
+          "-DisableBasicAuth", "1",
+          "-SecurityTypes", "None",
+          "-BlacklistThreshold", "0",
+          "-AlwaysShared",
+          "-noreset",
+          "-AcceptSetDesktopSize", "0",
+          "-CompareFB", "2",
+          "-FrameRate", "60",
+          "-DynamicQualityMin", "7",
+          "-DynamicQualityMax", "9",
+          "-TreatLossless", "10",
+          "-httpd", caps.kasmWwwDir,
+          "-geometry", geom,
+          "-depth", "24"
+        ], { detached: true, stdio: ["ignore", logFd, logFd] });
+        xvnc.unref();
+        managed.xvncProc = xvnc;
+        managed.display = free.display;
+        managed.rfbPort = 0;
+        managed.webPort = wsPort;
+        managed.protocol = "http";
+        managed.engine = "KasmVNC";
+        managed.startedAt = Date.now();
+        xvnc.on("exit", (code) => {
+          if (managed.xvncProc === xvnc) {
+            managed.xvncProc = null;
+            if (code) managed.lastError = `KasmVNC keluar (code ${code})`;
+          }
+        });
+
+        const ready = await waitForHttp(wsPort, false, 7000, xvnc);
+        if (!ready) {
+          const tail = readLogTail(logPath);
+          throw new Error(`KasmVNC gagal membuka WebSocket port ${wsPort}.${tail ? ` Log: ${tail}` : ""}`);
+        }
+        managed.sessionProc = spawnDesktopSession(free.display, caps.sessionCmd, logFd, true);
+        writeManagedState();
+        invalidateProbeCache();
+        try { fs.closeSync(logFd); } catch (e) {}
+        return { ok: true, ...(await getStatus()) };
+      }
+
+      if (!caps.novncDir) {
+        try { fs.closeSync(logFd); } catch (e) {}
+        return {
+          ok: false,
+          error: IS_TERMUX
+            ? "Paket noVNC belum terpasang. Jalankan di Termux: git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC"
+            : "KasmVNC (atau noVNC + TigerVNC) belum terpasang. Install KasmVNC (.deb dari github.com/kasmtech/KasmVNC/releases) atau fallback: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
+        };
+      }
+
+      // Priority 2: TigerVNC (Xtigervnc / Termux Xvnc) + noVNC
       if (caps.xtigervnc) {
         const xvnc = spawn(caps.xtigervnc, [
           free.display,
@@ -352,6 +630,8 @@ function createVncManager(cfg) {
         managed.xvncProc = xvnc;
         managed.display = free.display;
         managed.rfbPort = free.port;
+        managed.webPort = 0;
+        managed.protocol = "rfb";
         managed.engine = "Xtigervnc";
         managed.startedAt = Date.now();
         xvnc.on("exit", (code) => {
@@ -361,17 +641,19 @@ function createVncManager(cfg) {
           }
         });
 
-        const ready = await waitForRfb(free.port, 5000);
+        const ready = await waitForRfb(free.port, 5000, xvnc);
         if (!ready) {
-          throw new Error("Xtigervnc gagal membuka port RFB tepat waktu. Cek log Desktop VNC.");
+          const tail = readLogTail(logPath);
+          throw new Error(`Xtigervnc gagal membuka port RFB.${tail ? ` Log: ${tail}` : ""}`);
         }
-        managed.sessionProc = spawnDesktopSession(free.display, caps.sessionCmd, logFd);
+        managed.sessionProc = spawnDesktopSession(free.display, caps.sessionCmd, logFd, false);
         writeManagedState();
         invalidateProbeCache();
         try { fs.closeSync(logFd); } catch (e) {}
         return { ok: true, ...(await getStatus()) };
       }
 
+      // Priority 3: Xvfb + x11vnc + noVNC
       if (caps.xvfb && caps.x11vnc) {
         const xvfb = spawn(caps.xvfb, [free.display, "-screen", "0", `${geom}x24`], {
           detached: true, stdio: ["ignore", logFd, logFd]
@@ -380,10 +662,12 @@ function createVncManager(cfg) {
         managed.xvncProc = xvfb;
         managed.display = free.display;
         managed.rfbPort = free.port;
+        managed.webPort = 0;
+        managed.protocol = "rfb";
         managed.engine = "Xvfb+x11vnc";
         managed.startedAt = Date.now();
         await new Promise(r => setTimeout(r, 700));
-        managed.sessionProc = spawnDesktopSession(free.display, caps.sessionCmd, logFd);
+        managed.sessionProc = spawnDesktopSession(free.display, caps.sessionCmd, logFd, false);
         const x11vnc = spawn(caps.x11vnc, [
           "-display", free.display,
           "-localhost",
@@ -394,7 +678,7 @@ function createVncManager(cfg) {
         ], { detached: true, stdio: ["ignore", logFd, logFd] });
         x11vnc.unref();
         managed.x11vncProc = x11vnc;
-        const ready = await waitForRfb(free.port, 5000);
+        const ready = await waitForRfb(free.port, 5000, x11vnc);
         try { fs.closeSync(logFd); } catch (e) {}
         if (!ready) throw new Error("x11vnc gagal membuka port RFB tepat waktu.");
         writeManagedState();
@@ -406,7 +690,7 @@ function createVncManager(cfg) {
         ok: false,
         error: IS_TERMUX
           ? "Tidak ada VNC server terpasang (Xvnc / Xtigervnc). Jalankan di Termux: pkg install -y x11-repo && pkg install -y tigervnc xfce4"
-          : "Tidak ada VNC server terpasang (Xtigervnc / Xvfb+x11vnc). Jalankan: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
+          : "Tidak ada VNC server terpasang (KasmVNC / Xtigervnc / Xvfb+x11vnc). Install KasmVNC atau: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
       };
     } catch (e) {
       try { fs.closeSync(logFd); } catch (e) {}
@@ -416,24 +700,45 @@ function createVncManager(cfg) {
     }
   }
 
-  function killPidOrGroup(pid) {
+  function killPidOrGroup(pid, sig = "SIGTERM") {
     if (!pid || pid <= 0) return;
-    try { process.kill(-pid, "SIGTERM"); } catch (e) {
-      try { process.kill(pid, "SIGTERM"); } catch (e2) {}
+    try { process.kill(-pid, sig); } catch (e) {
+      try { process.kill(pid, sig); } catch (e2) {}
     }
   }
 
   function stopManaged() {
     invalidateProbeCache();
     const saved = readManagedState();
-    killPidOrGroup(managed.x11vncProc?.pid || saved?.x11vncPid);
-    killPidOrGroup(managed.sessionProc?.pid || saved?.sessionPid);
-    killPidOrGroup(managed.xvncProc?.pid || saved?.xvncPid);
+    const pids = [
+      managed.x11vncProc?.pid || saved?.x11vncPid || 0,
+      managed.sessionProc?.pid || saved?.sessionPid || 0,
+      managed.xvncProc?.pid || saved?.xvncPid || 0
+    ].filter((p, i, arr) => p > 0 && arr.indexOf(p) === i);
+    const oldDisplay = managed.display || saved?.display || "";
+
+    for (const pid of pids) killPidOrGroup(pid, "SIGTERM");
+
+    if (pids.length || oldDisplay) {
+      const t = setTimeout(() => {
+        for (const pid of pids) {
+          if (isPidAlive(pid)) killPidOrGroup(pid, "SIGKILL");
+        }
+        const anyAlive = pids.some(p => isPidAlive(p));
+        if (!anyAlive && oldDisplay && managed.display !== oldDisplay) {
+          cleanupDisplayFiles(oldDisplay);
+        }
+      }, 1200);
+      t.unref?.();
+    }
+
     managed.x11vncProc = null;
     managed.sessionProc = null;
     managed.xvncProc = null;
     managed.display = "";
     managed.rfbPort = 0;
+    managed.webPort = 0;
+    managed.protocol = "";
     managed.engine = "";
     try { if (fs.existsSync(pidPath)) fs.unlinkSync(pidPath); } catch (e) {}
     return { ok: true };
@@ -441,25 +746,38 @@ function createVncManager(cfg) {
 
   function renderLauncherHtml(status) {
     const inst = status.installed || {};
-    const canAutoStart = (inst.novnc && (inst.xtigervnc || inst.xvfbX11vnc));
-    const missingItems = [];
+    const canAutoStart = Boolean(inst.kasmvnc || (inst.novnc && (inst.xtigervnc || inst.xvfbX11vnc)));
     let installHint = "";
     if (IS_TERMUX) {
       const pkgItems = [];
       if (!inst.xtigervnc && !inst.xvfbX11vnc) pkgItems.push("tigervnc");
       if (!inst.desktop) pkgItems.push("xfce4");
       const parts = [];
-      if (pkgItems.length) parts.push(`pkg install -y x11-repo &amp;&amp; pkg install -y ${pkgItems.join(" ")}`);
+      if (pkgItems.length) parts.push(`pkg install -y x11-repo && pkg install -y ${pkgItems.join(" ")}`);
       if (!inst.novnc) parts.push("git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC");
-      installHint = parts.join(" &amp;&amp; ");
-    } else {
+      installHint = parts.join(" && ");
+    } else if (!inst.kasmvnc) {
+      const missingItems = [];
       if (!inst.novnc) missingItems.push("novnc");
       if (!inst.xtigervnc && !inst.xvfbX11vnc) missingItems.push("tigervnc-standalone-server");
       if (!inst.desktop) missingItems.push("xfce4 dbus-x11");
-      installHint = missingItems.length
-        ? `sudo apt update &amp;&amp; sudo apt install -y ${missingItems.join(" ")}`
-        : "";
+      if (missingItems.length) {
+        installHint = `Install KasmVNC (.deb dari github.com/kasmtech/KasmVNC/releases) atau fallback: sudo apt update && sudo apt install -y ${missingItems.join(" ")}`;
+      }
     }
+
+    const engineLabel = inst.kasmvnc
+      ? "KasmVNC"
+      : inst.xtigervnc
+        ? "Xtigervnc"
+        : inst.xvfbX11vnc
+          ? "Xvfb+x11vnc"
+          : "Belum";
+    const webUiLabel = inst.kasmvnc
+      ? "KasmVNC Web"
+      : inst.novnc
+        ? "noVNC"
+        : "Belum";
 
     return `<!DOCTYPE html>
 <html lang="id">
@@ -496,28 +814,29 @@ function createVncManager(cfg) {
     .cmd {
       margin-top: 12px; padding: 10px 12px; border-radius: 12px;
       background: #f3f4f6; border: 1px solid #e5e7eb;
-      font-family: ui-monospace, monospace; font-size: 11.5px; word-break: break-all;
+      font-family: ui-monospace, monospace; font-size: 11.5px; word-break: break-word;
     }
     .err {
       margin-top: 12px; padding: 10px 12px; border-radius: 12px;
       background: #fef2f2; color: #b91c1c; font-size: 12px; display: none;
+      word-break: break-word;
     }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Desktop VNC Built-in</h1>
-    <p>Berjalan langsung di domain AGY Web ini (<code style="font-size:12px">/vnc/</code>) tanpa perlu tunnel atau domain eksternal lain.</p>
+    <p>Berjalan langsung di domain AGY Web ini (<code style="font-size:12px">/vnc/</code>) dengan prioritas <strong>KasmVNC</strong> (WebP/QOI &amp; WebSocket bawaan) serta fallback TigerVNC + noVNC.</p>
     <div class="chips">
-      <span class="chip ${inst.novnc ? "ok" : ""}">noVNC: ${inst.novnc ? "Siap" : "Belum"}</span>
-      <span class="chip ${inst.xtigervnc || inst.xvfbX11vnc ? "ok" : ""}">VNC Server: ${inst.xtigervnc ? "Xtigervnc" : inst.xvfbX11vnc ? "Xvfb+x11vnc" : "Belum"}</span>
-      <span class="chip ${inst.desktop ? "ok" : ""}">Desktop: ${inst.desktop || "Minimal"}</span>
+      <span class="chip ${inst.kasmvnc || inst.xtigervnc || inst.xvfbX11vnc ? "ok" : ""}">Engine: ${escHtml(engineLabel)}</span>
+      <span class="chip ${inst.kasmvnc || inst.novnc ? "ok" : ""}">Web UI: ${escHtml(webUiLabel)}</span>
+      <span class="chip ${inst.desktop ? "ok" : ""}">Desktop: ${escHtml(inst.desktop || "Minimal")}</span>
     </div>
     ${canAutoStart
-      ? `<button id="startBtn" class="btn" onclick="startVnc()">Nyalakan Desktop VNC Sekarang</button>`
+      ? `<button id="startBtn" class="btn" onclick="startVnc()">Nyalakan Desktop ${escHtml(inst.kasmvnc ? "KasmVNC" : "VNC")} Sekarang</button>`
       : `<button id="startBtn" class="btn" onclick="location.reload()">Cek Ulang Status VNC</button>`}
-    ${installHint ? `<div class="cmd">${installHint}</div>` : ""}
-    <div id="errBox" class="err">${status.lastError ? String(status.lastError).replace(/[<>&]/g, "") : ""}</div>
+    ${installHint ? `<div class="cmd">${escHtml(installHint)}</div>` : ""}
+    <div id="errBox" class="err">${escHtml(status.lastError || "")}</div>
   </div>
   <script>
     const errBox = document.getElementById("errBox");
@@ -549,15 +868,19 @@ function createVncManager(cfg) {
     const targetPath = stripped + (url.search || "");
     const headers = { ...req.headers };
     delete headers["accept-encoding"];
+    delete headers["cookie"];
+    delete headers["authorization"];
+    delete headers["proxy-authorization"];
     headers.host = `127.0.0.1:${backend.port}`;
     if (headers.origin) headers.origin = `${backend.protocol}://127.0.0.1:${backend.port}`;
     if (headers.referer) headers.referer = `${backend.protocol}://127.0.0.1:${backend.port}/`;
 
+    const isHeadToKasm = backend.engine === "KasmVNC" && req.method === "HEAD";
     const mod = backend.protocol === "https" ? https : http;
     const preq = mod.request({
       host: "127.0.0.1",
       port: backend.port,
-      method: req.method,
+      method: isHeadToKasm ? "GET" : req.method,
       path: targetPath,
       headers,
       rejectUnauthorized: false
@@ -565,16 +888,25 @@ function createVncManager(cfg) {
       const outHeaders = { ...pres.headers };
       delete outHeaders["x-frame-options"];
       delete outHeaders["content-security-policy"];
+      delete outHeaders["cross-origin-opener-policy"];
+      delete outHeaders["cross-origin-embedder-policy"];
+      const ctype = String(outHeaders["content-type"] || "");
+      if (ctype.includes("text/html")) outHeaders["cache-control"] = "no-store";
       if (outHeaders.location && typeof outHeaders.location === "string" && outHeaders.location.startsWith("/") && !outHeaders.location.startsWith("/vnc")) {
         outHeaders.location = "/vnc" + outHeaders.location;
       }
       res.writeHead(pres.statusCode || 200, outHeaders);
+      if (isHeadToKasm) {
+        pres.destroy();
+        return res.end();
+      }
       pres.pipe(res);
     });
     preq.on("error", (err) => {
       if (!res.headersSent) res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("VNC backend error: " + (err.message || "unavailable"));
     });
+    if (isHeadToKasm) return preq.end();
     req.pipe(preq);
   }
 
@@ -583,7 +915,8 @@ function createVncManager(cfg) {
     if (!rel || rel === "index.html") {
       const hasFile = fs.existsSync(path.join(novncDir, "vnc.html")) ? "vnc.html" : "vnc_lite.html";
       res.writeHead(302, {
-        Location: `/vnc/${hasFile}?autoconnect=1&resize=scale&reconnect=1&path=${encodeURIComponent("vnc/websockify")}`
+        Location: `/vnc/${hasFile}?autoconnect=1&resize=scale&reconnect=1&path=${encodeURIComponent("vnc/websockify")}`,
+        "Cache-Control": "no-store"
       });
       return res.end();
     }
@@ -613,12 +946,29 @@ function createVncManager(cfg) {
       return res.end();
     }
     if (url.pathname === "/vnc") {
-      res.writeHead(302, { Location: "/vnc/" + (url.search || "") });
+      res.writeHead(302, { Location: "/vnc/" + (url.search || ""), "Cache-Control": "no-store" });
       return res.end();
     }
 
     const backend = await probeBackend();
     if (backend.running && backend.kind === "web") {
+      if (
+        backend.engine === "KasmVNC" &&
+        (req.method === "GET") &&
+        (url.pathname === "/vnc/" || url.pathname === "/vnc/index.html" || url.pathname === "/vnc/vnc.html") &&
+        (!url.searchParams.has("path") || !url.searchParams.has("resize"))
+      ) {
+        const sp = new URLSearchParams(url.searchParams);
+        if (!sp.has("autoconnect")) sp.set("autoconnect", "1");
+        if (!sp.has("resize")) sp.set("resize", "scale");
+        if (!sp.has("reconnect")) sp.set("reconnect", "1");
+        if (!sp.has("path")) sp.set("path", "vnc/websockify");
+        res.writeHead(302, {
+          Location: `/vnc/vnc.html?${sp.toString()}`,
+          "Cache-Control": "no-store"
+        });
+        return res.end();
+      }
       return proxyHttpToBackend(req, res, url, backend);
     }
 
@@ -627,7 +977,7 @@ function createVncManager(cfg) {
       if (novncDir) {
         return serveStaticNovnc(req, res, url, novncDir);
       }
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       return res.end(renderLauncherHtml(await getStatus()));
     }
 
@@ -647,12 +997,15 @@ function createVncManager(cfg) {
     clientSocket.setNoDelay(true);
     upstream.setNoDelay(true);
 
+    let connected = false;
     upstream.on("connect", () => {
+      connected = true;
       const lines = [`${req.method || "GET"} ${targetPath} HTTP/1.1`];
       for (let i = 0; i < req.rawHeaders.length; i += 2) {
         const k = req.rawHeaders[i];
         const v = req.rawHeaders[i + 1];
         const kl = k.toLowerCase();
+        if (kl === "cookie" || kl === "authorization" || kl === "proxy-authorization") continue;
         if (kl === "host") lines.push(`Host: 127.0.0.1:${backend.port}`);
         else if (kl === "origin") lines.push(`Origin: ${backend.protocol}://127.0.0.1:${backend.port}`);
         else lines.push(`${k}: ${v}`);
@@ -667,7 +1020,12 @@ function createVncManager(cfg) {
       try { clientSocket.destroy(); } catch (e) {}
       try { upstream.destroy(); } catch (e) {}
     };
-    upstream.on("error", cleanup);
+    upstream.on("error", () => {
+      if (!connected && !clientSocket.destroyed) {
+        try { clientSocket.write("HTTP/1.1 502 Bad Gateway\r\n\r\n"); } catch (e) {}
+      }
+      cleanup();
+    });
     clientSocket.on("error", cleanup);
     upstream.on("close", cleanup);
     clientSocket.on("close", cleanup);
@@ -807,6 +1165,10 @@ function createVncManager(cfg) {
     if (!pathname.startsWith("/vnc") && pathname !== "/websockify") return socket.destroy();
     if (!isAuthedFn(req)) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      return socket.destroy();
+    }
+    if (!isSameOriginUpgrade(req)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       return socket.destroy();
     }
     const backend = await probeBackend();

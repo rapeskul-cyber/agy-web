@@ -2277,16 +2277,17 @@
 
     const VNC_SETUP_GUIDES = {
       linux: [
-        { label: "Ubuntu / Debian", cmd: "sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4" },
-        { label: "Fedora / RHEL / Rocky", cmd: "sudo dnf install -y tigervnc-server novnc python3-websockify xfce4-desktop dbus-x11" },
-        { label: "Arch Linux / Manjaro", cmd: "sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus" },
-        { label: "Catatan", note: "Setelah terpasang, klik Nyalakan Desktop di atas. AGY Web otomatis memakai /vnc/." }
+        { label: "Rekomendasi: KasmVNC (Debian / Ubuntu)", cmd: "sudo apt update && sudo apt install -y xfce4 dbus-x11 ssl-cert && wget -O /tmp/kasmvnc.deb https://github.com/kasmtech/KasmVNC/releases/latest/download/kasmvncserver_jammy_amd64.deb && sudo apt install -y /tmp/kasmvnc.deb" },
+        { label: "Catatan KasmVNC", note: "Sesuaikan nama file .deb/.rpm dengan distro & arsitektur di github.com/kasmtech/KasmVNC/releases (mis. bookworm, noble, arm64). AGY Web otomatis memprioritaskan KasmVNC begitu terpasang (WebP/QOI & WebSocket bawaan, tanpa perlu noVNC/websockify)." },
+        { label: "Fallback: TigerVNC + noVNC (Ubuntu / Debian)", cmd: "sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4" },
+        { label: "Fallback: Fedora / RHEL / Rocky", cmd: "sudo dnf install -y tigervnc-server novnc python3-websockify xfce4-desktop dbus-x11" },
+        { label: "Fallback: Arch Linux / Manjaro", cmd: "sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus" },
+        { label: "Selesai", note: "Setelah terpasang, klik Nyalakan Desktop di atas. AGY Web otomatis melayani desktop di /vnc/." }
       ],
       termux: [
-        { label: "Install paket Termux", cmd: "pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4 python" },
-        { label: "Install websockify & noVNC", cmd: "pip install websockify && git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC" },
-        { label: "Jalankan VNC + bridge browser", cmd: "vncserver :1 && websockify --web ~/noVNC 6080 localhost:5901" },
-        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
+        { label: "Install paket Termux", cmd: "pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4" },
+        { label: "Clone noVNC (tanpa compile websockify)", cmd: "git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC" },
+        { label: "Catatan", note: "Jangan jalankan pip install websockify mentah di Termux karena memicu build cmake/numpy. AGY Web memakai bridge WebSocket/RFB bawaan di /vnc/. Jika butuh port custom: pkg install -y python python-numpy && pip install --no-deps websockify." }
       ],
       macos: [
         { label: "Aktifkan Screen Sharing", note: "Buka System Settings → General → Sharing → aktifkan Screen Sharing (port 5900)." },
@@ -2361,8 +2362,9 @@
         const r = await fetch("/api/vnc/status");
         const d = await r.json();
         VNC_STATUS = d;
+        const eng = d.engine || d.backend?.engine || "";
         const txt = d.running
-          ? `Aktif · :${d.backend?.port || ""}`
+          ? `${eng || "Aktif"} · :${d.backend?.port || ""}`
           : "Nonaktif";
         if (lbl) lbl.textContent = `/vnc/ · ${txt}`;
         if (pBtn) {
@@ -2377,8 +2379,8 @@
         }
         if (cSub) {
           cSub.textContent = d.running
-            ? `/vnc/ · Display ${d.display || ":1"}`
-            : "Belum aktif · /vnc/";
+            ? `/vnc/ · ${eng ? `${eng} · ` : ""}Display ${d.display || ":1"}`
+            : `Belum aktif · /vnc/${d.installed?.kasmvnc ? " · KasmVNC siap" : ""}`;
         }
         if (cPower) {
           cPower.classList.toggle("hidden", Boolean(d.running && !d.managedByAgy));

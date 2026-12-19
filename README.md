@@ -104,9 +104,17 @@ install.cmd
 ```
 
 ### Optional: Built-In Desktop VNC Setup (All OS)
-To use the built-in same-origin **Desktop VNC** (`/vnc/`), install VNC + noVNC/websockify according to your OS:
+On Linux, **AGY Web** automatically prioritizes **KasmVNC** (built-in HTML5/WebSocket UI, adaptive WebP/QOI compression, seamless clipboard, no separate `novnc`/`websockify` required) and falls back to **TigerVNC + noVNC** or **Xvfb + x11vnc + noVNC**.
 
-**Ubuntu / Debian Linux:**
+**Recommended — KasmVNC (Linux):**
+- Download the matching `.deb` / `.rpm` for your distro & arch from https://github.com/kasmtech/KasmVNC/releases, then install with `xfce4 dbus-x11`:
+```bash
+sudo apt update && sudo apt install -y xfce4 dbus-x11 ssl-cert
+sudo apt install -y /path/to/kasmvncserver_*.deb
+```
+*(After installing, just click **Nyalakan Desktop** in AGY Web — it binds `Xvnc` locally on `127.0.0.1` with auto-picked WebSocket port, `-noreset`, `-DisableBasicAuth 1`, and mobile `scale` mode behind AGY Web auth.)*
+
+**Fallback — Ubuntu / Debian Linux (TigerVNC + noVNC):**
 ```bash
 sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4
 ```
