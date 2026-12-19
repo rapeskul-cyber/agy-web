@@ -10,11 +10,19 @@ const https = require("https");
 const crypto = require("crypto");
 const { spawn, execFileSync } = require("child_process");
 
+const IS_TERMUX = Boolean(
+  process.env.TERMUX_VERSION ||
+  (process.env.PREFIX && process.env.PREFIX.includes("com.termux"))
+);
+
 const NOVNC_CANDIDATE_DIRS = [
   "/usr/share/novnc",
   "/usr/share/webapps/novnc",
-  "/opt/novnc"
-];
+  "/opt/novnc",
+  process.env.PREFIX ? path.join(process.env.PREFIX, "share", "novnc") : "",
+  path.join(os.homedir(), "noVNC"),
+  path.join(os.homedir(), "novnc")
+].filter(Boolean);
 
 const STATIC_MIME = {
   ".html": "text/html; charset=utf-8",
@@ -44,7 +52,11 @@ const WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 function findBin(names) {
   for (const name of names) {
     try {
-      const out = execFileSync("which", [name], { encoding: "utf8", timeout: 1200 }).trim();
+      const out = execFileSync("which", [name], {
+        encoding: "utf8",
+        timeout: 1200,
+        stdio: ["ignore", "pipe", "ignore"]
+      }).trim();
       if (out) return out.split(/\r?\n/)[0].trim();
     } catch (e) {}
   }
@@ -117,10 +129,14 @@ function probeRfbPort(port, timeoutMs = 220) {
 }
 
 function findFreeDisplay() {
+  const tmpRoots = Array.from(new Set([os.tmpdir(), "/tmp"].filter(Boolean)));
   for (let d = 1; d <= 15; d++) {
-    const sock = `/tmp/.X11-unix/X${d}`;
-    const lock = `/tmp/.X${d}-lock`;
-    if (!fs.existsSync(sock) && !fs.existsSync(lock)) {
+    const busy = tmpRoots.some((root) => {
+      const sock = path.join(root, ".X11-unix", `X${d}`);
+      const lock = path.join(root, `.X${d}-lock`);
+      return fs.existsSync(sock) || fs.existsSync(lock);
+    });
+    if (!busy) {
       return { displayNum: d, display: `:${d}`, port: 5900 + d };
     }
   }
@@ -179,7 +195,7 @@ function createVncManager(cfg) {
   function getCapabilities() {
     return {
       novncDir: findNovncDir(),
-      xtigervnc: findBin(["Xtigervnc"]),
+      xtigervnc: findBin(["Xtigervnc", "Xvnc"]),
       tigervncserver: findBin(["tigervncserver", "vncserver"]),
       kasmvncserver: findBin(["kasmvncserver"]),
       xvfb: findBin(["Xvfb"]),
@@ -307,7 +323,9 @@ function createVncManager(cfg) {
     if (!caps.novncDir) {
       return {
         ok: false,
-        error: "Paket noVNC belum terpasang. Jalankan di server: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
+        error: IS_TERMUX
+          ? "Paket noVNC belum terpasang. Jalankan di Termux: git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC"
+          : "Paket noVNC belum terpasang. Jalankan di server: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
       };
     }
 
@@ -386,7 +404,9 @@ function createVncManager(cfg) {
       try { fs.closeSync(logFd); } catch (e) {}
       return {
         ok: false,
-        error: "Tidak ada VNC server terpasang (Xtigervnc / Xvfb+x11vnc). Jalankan: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
+        error: IS_TERMUX
+          ? "Tidak ada VNC server terpasang (Xvnc / Xtigervnc). Jalankan di Termux: pkg install -y x11-repo && pkg install -y tigervnc xfce4"
+          : "Tidak ada VNC server terpasang (Xtigervnc / Xvfb+x11vnc). Jalankan: sudo apt update && sudo apt install -y tigervnc-standalone-server novnc xfce4 dbus-x11"
       };
     } catch (e) {
       try { fs.closeSync(logFd); } catch (e) {}
@@ -423,12 +443,23 @@ function createVncManager(cfg) {
     const inst = status.installed || {};
     const canAutoStart = (inst.novnc && (inst.xtigervnc || inst.xvfbX11vnc));
     const missingItems = [];
-    if (!inst.novnc) missingItems.push("novnc");
-    if (!inst.xtigervnc && !inst.xvfbX11vnc) missingItems.push("tigervnc-standalone-server");
-    if (!inst.desktop) missingItems.push("xfce4 dbus-x11");
-    const installHint = missingItems.length
-      ? `sudo apt update &amp;&amp; sudo apt install -y ${missingItems.join(" ")}`
-      : "";
+    let installHint = "";
+    if (IS_TERMUX) {
+      const pkgItems = [];
+      if (!inst.xtigervnc && !inst.xvfbX11vnc) pkgItems.push("tigervnc");
+      if (!inst.desktop) pkgItems.push("xfce4");
+      const parts = [];
+      if (pkgItems.length) parts.push(`pkg install -y x11-repo &amp;&amp; pkg install -y ${pkgItems.join(" ")}`);
+      if (!inst.novnc) parts.push("git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC");
+      installHint = parts.join(" &amp;&amp; ");
+    } else {
+      if (!inst.novnc) missingItems.push("novnc");
+      if (!inst.xtigervnc && !inst.xvfbX11vnc) missingItems.push("tigervnc-standalone-server");
+      if (!inst.desktop) missingItems.push("xfce4 dbus-x11");
+      installHint = missingItems.length
+        ? `sudo apt update &amp;&amp; sudo apt install -y ${missingItems.join(" ")}`
+        : "";
+    }
 
     return `<!DOCTYPE html>
 <html lang="id">

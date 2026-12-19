@@ -122,12 +122,12 @@ sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus
 ```
 
 **Termux (Android):**
+*(Do **not** use `sudo apt` on Termux — root/sudo is disabled by default.)*
 ```bash
-pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4 python
-pip install websockify
+pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4
 git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC
 ```
-*(Start with `vncserver :1` and `websockify --web ~/noVNC 6080 localhost:5901`, then set URL VNC in Settings if using a custom port.)*
+*(After installing, restart AGY Web, open `/vnc/`, and click **Nyalakan Desktop VNC Sekarang** — no `websockify` or `python` needed because AGY Web has a built-in WebSocket/RFB bridge. If you still want manual `websockify` for a custom port, install `pkg install -y python python-numpy && pip install --no-deps websockify` instead of plain `pip install websockify` to avoid compiling `cmake`/`numpy` from source.)*
 
 **macOS (Homebrew):**
 ```bash
