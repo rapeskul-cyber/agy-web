@@ -1550,11 +1550,15 @@
               <input id="brain-toggle-enabled" type="checkbox" onchange="saveBrainToggles()" style="accent-color:var(--md-primary)" />
               <span>Auto-Inject</span>
             </label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="Sinkronkan blok Brain ke ~/.gemini/GEMINI.md">
-              <input id="brain-toggle-sync" type="checkbox" onchange="saveBrainToggles()" style="accent-color:var(--md-primary)" />
-              <span>Sync GEMINI.md</span>
-              <span class="mono text-[10px] opacity-70" style="color:var(--md-subtext)">(~/.gemini/GEMINI.md)</span>
-            </label>
+            <div class="inline-flex items-center gap-1.5">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="Sinkronkan blok Brain ke ~/.gemini/GEMINI.md">
+                <input id="brain-toggle-sync" type="checkbox" onchange="saveBrainToggles()" style="accent-color:var(--md-primary)" />
+                <span>Sync GEMINI.md</span>
+              </label>
+              <button type="button" onclick="openFilePreviewModal('/root/.gemini/GEMINI.md', 'GEMINI.md')"
+                class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold underline decoration-dotted hover:bg-black/10 transition"
+                style="color:var(--md-primary)" title="Lihat isi ~/.gemini/GEMINI.md">Lihat</button>
+            </div>
           </div>
         </div>
 
