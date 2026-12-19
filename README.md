@@ -103,12 +103,53 @@ cd agy-web
 install.cmd
 ```
 
-### Optional: Built-In Desktop VNC Packages (Linux only)
-If you want to use the built-in same-origin **Desktop VNC** (`/vnc/`):
+### Optional: Built-In Desktop VNC Setup (All OS)
+To use the built-in same-origin **Desktop VNC** (`/vnc/`), install VNC + noVNC/websockify according to your OS:
+
+**Ubuntu / Debian Linux:**
 ```bash
-sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4
+sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4
 ```
-*(Without these packages, AGY Web still runs normally for chat, File Manager, Cron, Brain & Skills, and Usage Analytics.)*
+
+**Fedora / RHEL / Rocky Linux:**
+```bash
+sudo dnf install -y tigervnc-server novnc python3-websockify xfce4-desktop dbus-x11
+```
+
+**Arch Linux / Manjaro:**
+```bash
+sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus
+```
+
+**Termux (Android):**
+```bash
+pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4 python
+pip install websockify
+git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC
+```
+*(Start with `vncserver :1` and `websockify --web ~/noVNC 6080 localhost:5901`, then set URL VNC in Settings if using a custom port.)*
+
+**macOS (Homebrew):**
+```bash
+brew install --cask tigervnc-viewer
+# Or enable built-in Screen Sharing: System Settings → General → Sharing → Screen Sharing
+# Bridge to browser via noVNC + websockify:
+pip3 install websockify
+git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC
+websockify --web ~/noVNC 6080 localhost:5900
+```
+
+**Windows:**
+- Install **TightVNC** or **TigerVNC Server** (`winget install GlavSoft.TightVNC` or `winget install TigerVNC.TigerVNC`).
+- Bridge to browser with `websockify` + `noVNC`:
+```powershell
+pip install websockify
+git clone --depth 1 https://github.com/novnc/noVNC.git $HOME\noVNC
+websockify --web $HOME\noVNC 6080 localhost:5900
+```
+- Then set **URL VNC** in AGY Web **Settings** (e.g. `http://localhost:6080/vnc.html`).
+
+*(Without these packages, AGY Web still runs normally for chat, File Manager, Terminal, Cron, Brain & Skills, and Usage Analytics.)*
 
 ---
 

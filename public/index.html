@@ -1266,6 +1266,10 @@
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <button id="cloud-vnc-power" type="button" onclick="toggleCloudVncPower()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Nyalakan Desktop</button>
+            <button type="button" onclick="openVncSetupModal()" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs inline-flex items-center gap-1.5">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+              <span>Panduan Setup</span>
+            </button>
             <button type="button" onclick="setMainView('chat'); toggleVncPanel(true);" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Buka di Chat</button>
             <a id="cloud-vnc-link" href="/vnc/" target="_blank" rel="noopener" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs inline-flex items-center gap-1.5">
               <span>Layar Penuh</span>
@@ -1275,6 +1279,28 @@
         </div>
         <div id="cloud-vnc-preview-wrap" class="w-full h-[54dvh] min-h-[320px] bg-black">
           <iframe id="cloud-vnc-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+        </div>
+      </div>
+
+      <!-- VNC Setup Tutorial Modal -->
+      <div id="vnc-setup-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" style="background:rgba(0,0,0,0.55);backdrop-filter:blur(3px)" onclick="if(event.target===this) closeVncSetupModal()">
+        <div class="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0" style="border-bottom:1px solid var(--md-outline)">
+            <div class="flex items-center gap-2 font-bold text-sm">
+              <i data-lucide="monitor" class="w-4 h-4" style="color:var(--md-primary)"></i>
+              <span>Panduan Setup Desktop VNC</span>
+            </div>
+            <button type="button" onclick="closeVncSetupModal()" class="p-1.5 rounded-lg m3-hover" style="color:var(--md-subtext)" aria-label="Tutup">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="px-4 pt-3 flex items-center gap-1.5 flex-wrap shrink-0" id="vnc-setup-tabs">
+            <button type="button" data-os="linux" onclick="setVncSetupOs('linux')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Linux</button>
+            <button type="button" data-os="termux" onclick="setVncSetupOs('termux')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Termux (Android)</button>
+            <button type="button" data-os="macos" onclick="setVncSetupOs('macos')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">macOS</button>
+            <button type="button" data-os="windows" onclick="setVncSetupOs('windows')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Windows</button>
+          </div>
+          <div id="vnc-setup-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
         </div>
       </div>
     </div>
@@ -2249,6 +2275,65 @@
       if (MAIN_VIEW === "vault" && VAULT_TAB === "diag") loadDiagnosticsLogs();
     }
 
+    const VNC_SETUP_GUIDES = {
+      linux: [
+        { label: "Ubuntu / Debian", cmd: "sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4" },
+        { label: "Fedora / RHEL / Rocky", cmd: "sudo dnf install -y tigervnc-server novnc python3-websockify xfce4-desktop dbus-x11" },
+        { label: "Arch Linux / Manjaro", cmd: "sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus" },
+        { label: "Catatan", note: "Setelah terpasang, klik Nyalakan Desktop di atas. AGY Web otomatis memakai /vnc/." }
+      ],
+      termux: [
+        { label: "Install paket Termux", cmd: "pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4 python" },
+        { label: "Install websockify & noVNC", cmd: "pip install websockify && git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC" },
+        { label: "Jalankan VNC + bridge browser", cmd: "vncserver :1 && websockify --web ~/noVNC 6080 localhost:5901" },
+        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
+      ],
+      macos: [
+        { label: "Aktifkan Screen Sharing", note: "Buka System Settings → General → Sharing → aktifkan Screen Sharing (port 5900)." },
+        { label: "Bridge ke browser via noVNC", cmd: "pip3 install websockify && git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC && websockify --web ~/noVNC 6080 localhost:5900" },
+        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
+      ],
+      windows: [
+        { label: "Install TightVNC / TigerVNC Server", cmd: "winget install GlavSoft.TightVNC" },
+        { label: "Bridge ke browser (PowerShell)", cmd: "pip install websockify; git clone --depth 1 https://github.com/novnc/noVNC.git $HOME\\noVNC; websockify --web $HOME\\noVNC 6080 localhost:5900" },
+        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
+      ]
+    };
+    function openVncSetupModal() {
+      const m = document.getElementById("vnc-setup-modal");
+      if (!m) return;
+      m.classList.remove("hidden");
+      setVncSetupOs("linux");
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeVncSetupModal() {
+      const m = document.getElementById("vnc-setup-modal");
+      if (m) m.classList.add("hidden");
+    }
+    function setVncSetupOs(os) {
+      const tabs = document.querySelectorAll("#vnc-setup-tabs button[data-os]");
+      tabs.forEach(btn => {
+        const active = btn.getAttribute("data-os") === os;
+        btn.style.background = active ? "var(--md-primary)" : "var(--md-surf-high)";
+        btn.style.color = active ? "var(--md-on-primary, #fff)" : "var(--md-text)";
+      });
+      const body = document.getElementById("vnc-setup-body");
+      if (!body) return;
+      const steps = VNC_SETUP_GUIDES[os] || VNC_SETUP_GUIDES.linux;
+      body.innerHTML = steps.map(s => {
+        if (s.note && !s.cmd) {
+          return `<div class="p-3 rounded-xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)"><span class="font-semibold" style="color:var(--md-text)">${esc(s.label)}:</span> ${esc(s.note)}</div>`;
+        }
+        const cmdSafe = esc(s.cmd || "");
+        return `<div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold" style="color:var(--md-text)">${esc(s.label)}</span>
+            <button type="button" onclick="copyText(${JSON.stringify(s.cmd || "")}, this)" class="px-2.5 py-1 rounded-lg text-[10.5px] font-semibold m3-hover" style="background:var(--md-surf-high);color:var(--md-text)">Salin</button>
+          </div>
+          <pre class="p-3 rounded-xl mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all" style="background:var(--md-bg);border:1px solid var(--md-outline);color:var(--md-text)">${cmdSafe}</pre>
+        </div>`;
+      }).join("");
+    }
     let VNC_OPEN = false;
     let VNC_EXPANDED = false;
     let VNC_STATUS = null;
