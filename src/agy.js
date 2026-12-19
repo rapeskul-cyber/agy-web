@@ -498,6 +498,335 @@ async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInP
   return { ok: true, summary, session: newSess };
 }
 
+function resolveTranscriptPaths(agyHome, convId) {
+  const safeId = String(convId || "").trim();
+  if (!agyHome || !/^[a-zA-Z0-9-]+$/.test(safeId)) return null;
+  const brainRoot = path.resolve(String(agyHome), "brain");
+  const logsDir = path.resolve(brainRoot, safeId, ".system_generated", "logs");
+  if (!logsDir.startsWith(brainRoot + path.sep)) return null;
+  try {
+    const realBrain = fs.realpathSync(brainRoot);
+    if (!fs.existsSync(logsDir)) return null;
+    const realLogs = fs.realpathSync(logsDir);
+    if (!realLogs.startsWith(realBrain + path.sep)) return null;
+    return { realBrain, realLogs };
+  } catch (e) {
+    return null;
+  }
+}
+
+function resolveSafeTranscriptFile(paths, filename) {
+  if (!paths) return "";
+  const fp = path.join(paths.realLogs, filename);
+  try {
+    if (!fs.existsSync(fp)) return "";
+    const realFp = fs.realpathSync(fp);
+    if (!realFp.startsWith(paths.realBrain + path.sep)) return "";
+    const st = fs.statSync(realFp);
+    return st.isFile() ? realFp : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function getTranscriptOffsets(agyHome, convId) {
+  const paths = resolveTranscriptPaths(agyHome, convId);
+  if (!paths) return { size: 0, fullSize: 0 };
+  const safeSize = (filename) => {
+    const fp = resolveSafeTranscriptFile(paths, filename);
+    if (!fp) return 0;
+    try {
+      const st = fs.statSync(fp);
+      return st.isFile() ? st.size : 0;
+    } catch (e) {
+      return 0;
+    }
+  };
+  return {
+    size: safeSize("transcript.jsonl"),
+    fullSize: safeSize("transcript_full.jsonl")
+  };
+}
+
+function readJsonlFromOffset(filePath, startOffset = 0) {
+  let st;
+  try {
+    st = fs.statSync(filePath);
+  } catch (e) {
+    return [];
+  }
+  const offset = Math.max(0, Number(startOffset) || 0);
+  if (!st.isFile() || st.size <= offset) return [];
+  const totalBytes = st.size - offset;
+  let fd;
+  let raw = "";
+  try {
+    fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(totalBytes);
+    let pos = 0;
+    while (pos < totalBytes) {
+      const n = fs.readSync(fd, buf, pos, totalBytes - pos, offset + pos);
+      if (n <= 0) break;
+      pos += n;
+    }
+    raw = buf.toString("utf8", 0, pos);
+  } catch (e) {
+    return [];
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch (e) {}
+    }
+  }
+  const rows = [];
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === "object") rows.push(obj);
+    } catch (e) {}
+  }
+  return rows;
+}
+
+function readTranscriptThinking(agyHome, convId, opts = {}) {
+  const paths = resolveTranscriptPaths(agyHome, convId);
+  if (!paths) return "";
+  const tp = resolveSafeTranscriptFile(paths, "transcript.jsonl");
+  if (!tp) return "";
+  const fullTp = resolveSafeTranscriptFile(paths, "transcript_full.jsonl");
+  const startOffset = Math.max(0, Number(opts.startOffset) || 0);
+  const fullStartOffset = Math.max(0, Number(opts.fullStartOffset) || 0);
+
+  let st;
+  try {
+    st = fs.statSync(tp);
+  } catch (e) {
+    return "";
+  }
+  if (!st.isFile() || st.size <= startOffset) return "";
+
+  let fullSt = null;
+  if (fullTp) {
+    try { fullSt = fs.statSync(fullTp); } catch (e) {}
+  }
+  const fullSizeNow = fullSt && fullSt.isFile() ? fullSt.size : -1;
+  const fullMtimeNow = fullSt && fullSt.isFile() ? fullSt.mtimeMs : -1;
+  const cache = opts.cache && typeof opts.cache === "object" ? opts.cache : null;
+  if (
+    cache
+    && cache.logsDir === paths.realLogs
+    && cache.startOffset === startOffset
+    && cache.fullStartOffset === fullStartOffset
+    && cache.size === st.size
+    && cache.mtimeMs === st.mtimeMs
+    && cache.fullSize === fullSizeNow
+    && cache.fullMtimeMs === fullMtimeNow
+  ) {
+    return cache.text || "";
+  }
+
+  const rows = readJsonlFromOffset(tp, startOffset);
+  const stepMap = new Map();
+  const compactIdxCount = new Map();
+  const truncatedKeys = new Set();
+  const truncatedIndices = new Set();
+
+  for (const obj of rows) {
+    if (obj.type !== "PLANNER_RESPONSE") continue;
+    const idx = Number.isFinite(obj.step_index) ? obj.step_index : -1;
+    const createdAt = typeof obj.created_at === "string" ? obj.created_at : "";
+    const key = idx >= 0 ? `${idx}|${createdAt}` : `row|${stepMap.size}|${createdAt}`;
+    const isTrunc = Array.isArray(obj.truncated_fields) && obj.truncated_fields.includes("thinking");
+    const txt = typeof obj.thinking === "string" ? obj.thinking.trim() : "";
+    const hadKey = stepMap.has(key);
+    if (txt) {
+      stepMap.set(key, { idx, createdAt, text: txt });
+    } else if (isTrunc && !hadKey) {
+      stepMap.set(key, { idx, createdAt, text: "" });
+    }
+    if (!hadKey && idx >= 0 && stepMap.has(key)) {
+      compactIdxCount.set(idx, (compactIdxCount.get(idx) || 0) + 1);
+    }
+    if (isTrunc) {
+      truncatedKeys.add(key);
+      if (idx >= 0) truncatedIndices.add(idx);
+    }
+  }
+
+  if (truncatedKeys.size > 0 && fullTp && fullSizeNow > fullStartOffset) {
+    const fullRows = readJsonlFromOffset(fullTp, fullStartOffset);
+    const fullByKey = new Map();
+    const fullIdxEntries = new Map();
+    const claimedKeys = new Set();
+    for (const key of stepMap.keys()) {
+      if (!truncatedKeys.has(key)) claimedKeys.add(key);
+    }
+    for (const obj of fullRows) {
+      if (obj.type !== "PLANNER_RESPONSE") continue;
+      const txt = typeof obj.thinking === "string" ? obj.thinking.trim() : "";
+      if (!txt) continue;
+      const idx = Number.isFinite(obj.step_index) ? obj.step_index : -1;
+      const createdAt = typeof obj.created_at === "string" ? obj.created_at : "";
+      const key = idx >= 0 ? `${idx}|${createdAt}` : "";
+      if (key && truncatedKeys.has(key)) {
+        fullByKey.set(key, txt);
+        claimedKeys.add(key);
+      }
+      if (idx >= 0 && truncatedIndices.has(idx)) {
+        if (!fullIdxEntries.has(idx)) fullIdxEntries.set(idx, []);
+        fullIdxEntries.get(idx).push({ createdAt, key, text: txt });
+      }
+    }
+    for (const key of truncatedKeys) {
+      const cur = stepMap.get(key);
+      if (!cur) continue;
+      let replacement = fullByKey.get(key) || "";
+      if (!replacement && cur.idx >= 0) {
+        const candidates = (fullIdxEntries.get(cur.idx) || []).filter(c => !claimedKeys.has(c.key));
+        if (candidates.length === 1) {
+          const cand = candidates[0];
+          if (!cur.createdAt || !cand.createdAt || compactIdxCount.get(cur.idx) === 1) {
+            replacement = cand.text;
+            claimedKeys.add(cand.key);
+          }
+        }
+      }
+      if (replacement) stepMap.set(key, { idx: cur.idx, createdAt: cur.createdAt, text: replacement });
+    }
+  }
+
+  const out = Array.from(stepMap.values()).map(v => v.text).filter(Boolean).join("\n\n").trim();
+  if (cache) {
+    cache.logsDir = paths.realLogs;
+    cache.startOffset = startOffset;
+    cache.fullStartOffset = fullStartOffset;
+    cache.size = st.size;
+    cache.mtimeMs = st.mtimeMs;
+    cache.fullSize = fullSizeNow;
+    cache.fullMtimeMs = fullMtimeNow;
+    cache.text = out;
+  }
+  return out;
+}
+
+function extractLegacyReasoning(raw, opts = {}) {
+  const src = String(raw || "");
+  if (!/<\/?reasoning>/i.test(src)) return { reasoning: "", text: src, open: false };
+
+  let tokenBase = "__AGY_CODE_MASK_";
+  while (src.includes(tokenBase)) tokenBase += "X";
+  const masked = [];
+  const mask = (m) => {
+    const id = `${tokenBase}${masked.length}__`;
+    masked.push(m);
+    return id;
+  };
+  const unmask = (str) => {
+    let out = str;
+    for (let i = masked.length - 1; i >= 0; i--) {
+      out = out.replace(`${tokenBase}${i}__`, () => masked[i]);
+    }
+    return out;
+  };
+
+  const maskInlineCodeLine = (line) => {
+    if (!line.includes("`")) return line;
+    let out = "";
+    let i = 0;
+    while (i < line.length) {
+      if (line[i] !== "`") {
+        out += line[i++];
+        continue;
+      }
+      let openEnd = i;
+      while (openEnd < line.length && line[openEnd] === "`") openEnd++;
+      const tickLen = openEnd - i;
+      let j = openEnd;
+      let closeEnd = -1;
+      while (j < line.length) {
+        if (line[j] !== "`") { j++; continue; }
+        let runEnd = j;
+        while (runEnd < line.length && line[runEnd] === "`") runEnd++;
+        if (runEnd - j === tickLen) {
+          closeEnd = runEnd;
+          break;
+        }
+        j = runEnd;
+      }
+      if (closeEnd >= 0) {
+        out += mask(line.slice(i, closeEnd));
+        i = closeEnd;
+      } else {
+        out += line.slice(i, openEnd);
+        i = openEnd;
+      }
+    }
+    return out;
+  };
+
+  const segments = src.match(/[^\r\n]*(?:\r?\n|$)/g) || [];
+  let work = "";
+  let fence = null;
+  let fenceBuf = "";
+  for (const seg of segments) {
+    if (seg === "") continue;
+    const eolMatch = seg.match(/\r?\n$/);
+    const eol = eolMatch ? eolMatch[0] : "";
+    const content = eol ? seg.slice(0, -eol.length) : seg;
+    if (fence) {
+      const closeM = content.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/);
+      if (closeM && closeM[1][0] === fence.ch && closeM[1].length >= fence.len) {
+        work += mask(fenceBuf + content) + eol;
+        fence = null;
+        fenceBuf = "";
+      } else {
+        fenceBuf += seg;
+      }
+      continue;
+    }
+    const openM = content.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
+    if (openM && !(openM[1][0] === "`" && openM[2].includes("`"))) {
+      fence = { ch: openM[1][0], len: openM[1].length };
+      fenceBuf = seg;
+      continue;
+    }
+    work += maskInlineCodeLine(content) + eol;
+  }
+  if (fence && fenceBuf) {
+    work += mask(fenceBuf);
+  }
+
+  const parts = [];
+  let open = false;
+  let changed = false;
+  work = work.replace(/(^|\r?\n)[ \t]*<reasoning>([\s\S]*?)<\/reasoning>[ \t]*(?=\r?\n|$)/gi, (full, lead, inner) => {
+    changed = true;
+    const cleaned = unmask(String(inner || "")).trim();
+    if (cleaned) parts.push(cleaned);
+    return lead;
+  });
+
+  if (opts && opts.streaming) {
+    const om = work.match(/(^|\r?\n)[ \t]*<reasoning>([\s\S]*)$/i);
+    if (om) {
+      changed = true;
+      const cleaned = unmask(String(om[2] || "")).trim();
+      if (cleaned) parts.push(cleaned);
+      work = work.slice(0, om.index) + (om[1] || "");
+      open = true;
+    }
+  }
+
+  if (!changed) return { reasoning: "", text: src, open: false };
+  work = work.replace(/(?:\r?\n){3,}/g, "\n\n").trim();
+  return {
+    reasoning: parts.join("\n\n").trim(),
+    text: unmask(work),
+    open
+  };
+}
+
 module.exports = {
   needsShell,
   buildChildEnv,
@@ -518,5 +847,8 @@ module.exports = {
   startHostLogin,
   completeHostLogin,
   runSlashCommand,
-  compactSession
+  compactSession,
+  getTranscriptOffsets,
+  readTranscriptThinking,
+  extractLegacyReasoning
 };

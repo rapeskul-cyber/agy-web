@@ -124,7 +124,69 @@
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4 { letter-spacing: -0.02em; }
-    #chat-messages { font-family: var(--font-ai); }
+    #chat-messages {
+      font-family: var(--font-ai);
+    }
+    .agy-msg-card {
+      border-radius: 20px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .agy-msg-card-assistant {
+      background: var(--md-surf-low);
+      border: 1px solid var(--md-outline);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      padding: 14px 16px;
+    }
+    .agy-msg-card-user {
+      background: var(--user-bubble);
+      color: var(--user-text);
+      border: 1px solid color-mix(in srgb, var(--md-outline) 65%, transparent);
+      border-bottom-right-radius: 6px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      padding: 10px 14px;
+    }
+    .agy-msg-chrome,
+    .agy-msg-card button,
+    .agy-msg-card summary {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .agy-msg-selectable,
+    .agy-msg-selectable * {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .agy-msg-selectable {
+      cursor: text;
+    }
+    #m3-lb-stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #m3-lb-img,
+    #m3-lb-video {
+      max-width: 100%;
+      max-height: 100%;
+      transform-origin: center center;
+      will-change: transform;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+    }
+    #m3-lb-stage.is-zoomed { cursor: grab; }
+    #m3-lb-stage.is-dragging { cursor: grabbing; }
+    #m3-lb-zoom-bar button {
+      user-select: none;
+      -webkit-user-select: none;
+    }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .ui-ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; vertical-align: middle; }
     .ui-ico svg { width: 1em; height: 1em; display: block; }
@@ -788,7 +850,7 @@
           <button type="button" data-nav="vault" onclick="openVaultModal(VAULT_TAB || 'quota'); if(window.innerWidth<768) toggleSidebar(false);"
             class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
             <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Brankas &amp; Pengaturan</span>
+            <span class="flex-1 truncate">Pengaturan</span>
           </button>
         </div>
 
@@ -825,8 +887,28 @@
         </div>
       </div>
 
-      <!-- Sidebar Footer: Account Card -->
-      <div class="p-2.5 shrink-0" style="border-top:1px solid var(--md-outline)">
+      <!-- Sidebar Footer: Quick Actions (Terminal + VNC + Theme) & Account Card -->
+      <div class="p-2.5 shrink-0 space-y-2" style="border-top:1px solid var(--md-outline)">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="toggleTerminalPanel(); if(window.innerWidth<768) toggleSidebar(false);" id="btn-terminal-toggle"
+            class="flex-[1.25] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
+            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Terminal Root">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">Terminal</span>
+          </button>
+          <button type="button" onclick="toggleVncPanel(); if(window.innerWidth<768) toggleSidebar(false);" id="btn-vnc-toggle"
+            class="flex-[0.82] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
+            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Desktop VNC di Obrolan">
+            <i data-lucide="monitor" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">VNC</span>
+          </button>
+          <button type="button" onclick="toggleLightDark()" id="btn-theme-toggle"
+            class="flex-[1.1] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
+            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Ganti Mode Terang/Gelap">
+            <i data-lucide="moon" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">Gelap</span>
+          </button>
+        </div>
         <button onclick="openVaultModal('quota')" class="w-full flex items-center gap-2.5 p-2 rounded-2xl text-left m3-hover transition"
           style="background:var(--md-surf);border:1px solid var(--md-outline)">
           <div class="relative shrink-0">
@@ -875,21 +957,7 @@
 
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="chat-status" class="hidden max-w-[200px] truncate text-[11px] mono px-2.5 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"></span>
-          <button onclick="toggleVncPanel()" id="btn-vnc-toggle" class="h-8 px-2.5 rounded-full flex items-center gap-1.5 m3-hover transition shrink-0 text-xs font-medium"
-            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Desktop VNC di Obrolan">
-            <i data-lucide="monitor" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="hidden sm:inline">VNC</span>
-          </button>
-          <button onclick="openVaultModal('quota')" id="hdr-quota-pill" class="m3-btn px-2 sm:px-2.5 py-1 text-[11px] font-medium flex items-center gap-1.5 m3-hover shrink-0"
-            style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" title="Brankas Akun & Kuota">
-            <span id="hdr-acct-avatar" class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">A</span>
-            <span id="hdr-acct-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-            <span id="hdr-acct-label" class="hidden md:inline truncate max-w-[130px]">Kuota &amp; Akun</span>
-          </button>
-          <button type="button" onclick="toggleLightDark()" id="btn-theme-toggle" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Ganti Mode Terang/Gelap">
-            <i data-lucide="moon" class="w-4 h-4"></i>
-          </button>
-          <button onclick="restartWebServer()" id="btn-server-restart" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Restart Server AGY Web">
+          <button onclick="restartWebServer()" id="btn-server-restart" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Restart Server">
             <i data-lucide="rotate-cw" class="w-4 h-4"></i>
           </button>
         </div>
@@ -902,7 +970,7 @@
             <span class="font-semibold flex items-center gap-1.5 shrink-0" style="color:var(--md-primary)">
               <i data-lucide="monitor" class="w-3.5 h-3.5"></i> Desktop VNC
             </span>
-            <span id="vnc-url-label" class="mono truncate opacity-75">Built-in (/vnc/)</span>
+            <span id="vnc-url-label" class="mono truncate opacity-75">/vnc/</span>
             <span id="vnc-host-pill" class="hidden md:inline-block mono text-[10px] px-2 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)">Disk -</span>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -915,6 +983,41 @@
         </div>
         <div id="vnc-frame-wrap" class="w-full h-[42dvh] sm:h-[46dvh] bg-black transition-all">
           <iframe id="vnc-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+        </div>
+      </div>
+
+      <!-- Collapsible Split Root Terminal Drawer -->
+      <div id="term-panel" class="hidden shrink-0 flex flex-col overflow-hidden" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
+        <div class="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0" style="background:var(--md-surf);border-bottom:1px solid var(--md-outline)">
+          <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <span class="font-semibold flex items-center gap-1.5 shrink-0" style="color:var(--md-text)">
+              <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Terminal
+            </span>
+            <span id="term-user-badge" class="mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-err-cont);color:var(--md-err-text)">root</span>
+            <span id="term-status-label" class="hidden sm:inline mono text-[10.5px] truncate" style="color:var(--md-subtext)">Siap</span>
+          </div>
+          <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <button type="button" onclick="toggleTermKeys()" id="btn-term-keys" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Tampilkan tombol cepat">
+              <i data-lucide="keyboard" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Keys</span>
+            </button>
+            <button type="button" onclick="reconnectTerminalPanel()" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Sesi Baru">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Reset</span>
+            </button>
+            <button type="button" onclick="toggleTermSize()" id="btn-term-size" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Perbesar / Perkecil">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Perbesar</span>
+            </button>
+            <a href="/terminal/" target="_blank" rel="noopener" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Buka di Tab Baru">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Tab Baru</span>
+            </a>
+            <button type="button" onclick="toggleTerminalPanel(false)" class="px-2 py-1 rounded-lg font-semibold hover:opacity-80" style="color:var(--md-err-text)">Tutup</button>
+          </div>
+        </div>
+        <div id="term-frame-wrap" class="w-full h-[42dvh] sm:h-[46dvh] transition-all" style="background:var(--md-bg)">
+          <iframe id="term-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
         </div>
       </div>
 
@@ -933,8 +1036,8 @@
                 <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">
                   <span class="gemini-grad">Halo!</span> Ada yang bisa dibantu?
                 </h2>
-                <p id="welcome-sub" class="text-xs sm:text-sm" style="color:var(--md-subtext)">
-                  Terhubung langsung ke harness resmi Google Antigravity CLI.
+                <p id="welcome-sub" class="text-xs sm:text-sm mono" style="color:var(--md-subtext)">
+                  Google Antigravity CLI
                 </p>
               </div>
 
@@ -943,9 +1046,9 @@
                   style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
                   <div class="flex items-center gap-2 text-xs font-semibold">
                     <i data-lucide="gauge" class="w-4 h-4" style="color:var(--md-primary)"></i>
-                    <span>Cek Sisa Kuota</span>
+                    <span>Cek Kuota</span>
                   </div>
-                  <p class="text-[11px]" style="color:var(--md-subtext)">Pantau sisa limit 5 jam &amp; mingguan (`/quota`)</p>
+                  <p class="text-[11px] mono" style="color:var(--md-subtext)">/quota</p>
                 </button>
 
                 <button onclick="quickPrompt('/diff')" class="text-left p-3.5 rounded-2xl transition m3-hover active:scale-[0.99] space-y-1"
@@ -954,7 +1057,7 @@
                     <i data-lucide="git-compare" class="w-4 h-4" style="color:var(--md-primary)"></i>
                     <span>Review Perubahan</span>
                   </div>
-                  <p class="text-[11px]" style="color:var(--md-subtext)">Lihat `git diff` / file terbaru di workspace (`/diff`)</p>
+                  <p class="text-[11px] mono" style="color:var(--md-subtext)">/diff</p>
                 </button>
 
                 <button onclick="quickPrompt('Tolong jelaskan struktur file dan arsitektur utama di workspace ini secara ringkas.')" class="text-left p-3.5 rounded-2xl transition m3-hover active:scale-[0.99] space-y-1"
@@ -963,16 +1066,16 @@
                     <i data-lucide="folder-search" class="w-4 h-4" style="color:var(--md-primary)"></i>
                     <span>Pelajari Workspace</span>
                   </div>
-                  <p class="text-[11px]" style="color:var(--md-subtext)">Baca project aktif &amp; rangkum komponen intinya</p>
+                  <p class="text-[11px]" style="color:var(--md-subtext)">Ringkas struktur proyek</p>
                 </button>
 
                 <button onclick="quickPrompt('/help')" class="text-left p-3.5 rounded-2xl transition m3-hover active:scale-[0.99] space-y-1"
                   style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
                   <div class="flex items-center gap-2 text-xs font-semibold">
                     <i data-lucide="command" class="w-4 h-4" style="color:var(--md-primary)"></i>
-                    <span>Daftar Slash Command</span>
+                    <span>Daftar Perintah</span>
                   </div>
-                  <p class="text-[11px]" style="color:var(--md-subtext)">Lihat semua perintah `/` seperti `/fork`, `/compact`, `/plan`</p>
+                  <p class="text-[11px] mono" style="color:var(--md-subtext)">/help</p>
                 </button>
               </div>
             </div>
@@ -1020,13 +1123,13 @@
 
               <div class="flex items-center justify-between gap-2 pt-1">
                 <div class="flex items-center gap-1 flex-wrap">
-                  <div class="relative w-8 h-8 rounded-full flex items-center justify-center m3-hover transition overflow-hidden shrink-0" style="color:var(--md-subtext)" title="Lampirkan semua format file (max 95 MB)">
+                  <div class="relative w-8 h-8 rounded-full flex items-center justify-center m3-hover transition overflow-hidden shrink-0" style="color:var(--md-subtext)" title="Lampirkan file">
                     <i data-lucide="paperclip" class="w-4 h-4 pointer-events-none"></i>
                     <input type="file" id="chat-fileinput" multiple onclick="this.value=''" onchange="onChatFilesPicked(this)"
                       class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" aria-label="Lampirkan file" />
                   </div>
                   <button type="button" onclick="toggleSlashMenu()"
-                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition mono font-bold text-sm" style="color:var(--md-primary)" title="Menu Slash Command (/)">/</button>
+                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition mono font-bold text-sm" style="color:var(--md-primary)" title="Perintah">/</button>
                 </div>
 
                 <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
@@ -1038,10 +1141,10 @@
 
             <!-- Micro Caption Footer -->
             <div id="chat-footer-meta" class="flex items-center justify-between px-3 text-[11px]" style="color:var(--md-subtext)">
-              <button onclick="promptChangeWorkspace()" class="mono inline-flex items-center gap-1.5 truncate max-w-[70%] hover:underline text-left" title="Klik untuk ganti workspace">
+              <span class="mono inline-flex items-center gap-1.5 truncate max-w-[70%]">
                 <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0"></i>
                 <span id="footer-workspace" class="truncate">...</span>
-              </button>
+              </span>
               <span id="footer-session-badge" class="mono truncate">Sesi Baru</span>
             </div>
           </div>
@@ -1053,14 +1156,13 @@
     <div class="w-full max-w-5xl mx-auto space-y-4">
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <h3 class="font-bold text-base">Komputasi Awan &amp; Sumber Daya Host</h3>
-          <p id="cloud-host-sub" class="text-xs" style="color:var(--md-subtext)">Memantau sisa disk, memori RAM, beban CPU, cache, dan Desktop VNC lokal.</p>
+          <h3 class="font-bold text-base">Komputasi Awan</h3>
+          <p id="cloud-host-sub" class="text-xs mono" style="color:var(--md-subtext)">-</p>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" onclick="refreshCloudView()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs flex items-center gap-1.5">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Segarkan
           </button>
-          <button type="button" onclick="openVaultModal('diag')" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Log &amp; Backup</button>
         </div>
       </div>
 
@@ -1122,10 +1224,10 @@
         <div class="p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap" style="border-bottom:1px solid var(--md-outline)">
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-2">
-              <span class="font-bold text-sm">Desktop Virtual (Built-in VNC)</span>
+              <span class="font-bold text-sm">Desktop VNC</span>
               <span id="cloud-vnc-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-subtext)">Memeriksa...</span>
             </div>
-            <p id="cloud-vnc-sub" class="text-xs truncate" style="color:var(--md-subtext)">Berjalan langsung di domain ini (/vnc/) tanpa layanan eksternal.</p>
+            <p id="cloud-vnc-sub" class="text-xs mono truncate" style="color:var(--md-subtext)">/vnc/</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <button id="cloud-vnc-power" type="button" onclick="toggleCloudVncPower()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Nyalakan Desktop</button>
@@ -1151,10 +1253,10 @@
 
         <!-- Tabs -->
         <div class="px-5 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
-          <button type="button" id="vault-tab-quota" onclick="setVaultTab('quota')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Brankas &amp; Kuota</button>
-          <button type="button" id="vault-tab-usage" onclick="setVaultTab('usage')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Usage &amp; Analytics</button>
-          <button type="button" id="vault-tab-settings" onclick="setVaultTab('settings')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Pengaturan &amp; Compact</button>
-          <button type="button" id="vault-tab-diag" onclick="setVaultTab('diag')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Diagnostik, Log &amp; Backup</button>
+          <button type="button" id="vault-tab-quota" onclick="setVaultTab('quota')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Kuota</button>
+          <button type="button" id="vault-tab-usage" onclick="setVaultTab('usage')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Statistik</button>
+          <button type="button" id="vault-tab-settings" onclick="setVaultTab('settings')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Pengaturan</button>
+          <button type="button" id="vault-tab-diag" onclick="setVaultTab('diag')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Diagnostik</button>
         </div>
 
         <!-- Body -->
@@ -1173,15 +1275,12 @@
               <button onclick="startAgyLogin()" class="m3-btn m3-btn-pri px-3.5 py-2 text-xs flex items-center gap-1.5">
                 <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Tambah Akun
               </button>
-              <button onclick="agyLogout()" class="m3-btn m3-btn-err px-3.5 py-2 text-xs flex items-center gap-1.5">
-                <i data-lucide="power-off" class="w-3.5 h-3.5"></i> Matikan Semua
-              </button>
             </div>
 
             <!-- Quota Bars -->
             <div id="agy-quota-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div class="p-3.5 rounded-2xl text-xs col-span-full" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)">
-                Klik <b>Cek Kuota</b> untuk memuat sisa limit 5 jam &amp; mingguan dari CLI resmi.
+                Belum dimuat. Tekan <b>Cek Kuota</b>.
               </div>
             </div>
 
@@ -1202,7 +1301,7 @@
             <!-- Account Vault -->
             <div class="p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold">Brankas Akun AGY (Maks 1 Aktif)</span>
+                <span class="text-xs font-semibold">Akun AGY</span>
                 <span id="agy-vault-count" class="text-[11px] mono" style="color:var(--md-subtext)">0 akun</span>
               </div>
               <div id="agy-vault-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -1210,28 +1309,16 @@
               </div>
             </div>
 
-            <!-- Workspace & Host Stats -->
+            <!-- Workspace & Sessions -->
             <div class="p-3.5 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-xs font-semibold">Workspace &amp; Host Info</span>
+                <span class="text-xs font-semibold">Workspace &amp; Sesi</span>
                 <div class="flex items-center gap-1.5">
                   <button onclick="promptChangeWorkspace()" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Ganti Workspace</button>
                   <button onclick="stopWebServer()" class="m3-btn m3-btn-err px-3 py-1 text-[11px]">Matikan Server</button>
                 </div>
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-                <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                  <div class="text-[10px]" style="color:var(--md-subtext)">Sisa Disk</div>
-                  <div id="stat-disk" class="mono font-bold mt-0.5 truncate">-</div>
-                </div>
-                <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                  <div class="text-[10px]" style="color:var(--md-subtext)">RAM Host</div>
-                  <div id="stat-ram" class="mono font-bold mt-0.5 truncate">-</div>
-                </div>
-                <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                  <div class="text-[10px]" style="color:var(--md-subtext)">CPU / Load</div>
-                  <div id="stat-cpu" class="mono font-bold mt-0.5 truncate">-</div>
-                </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
                 <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <div class="text-[10px]" style="color:var(--md-subtext)">Token Sesi</div>
                   <div id="stat-tokens" class="mono font-bold mt-0.5">0</div>
@@ -1239,10 +1326,6 @@
                 <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <div class="text-[10px]" style="color:var(--md-subtext)">Jumlah Chat</div>
                   <div id="stat-sessions" class="mono font-bold mt-0.5">0</div>
-                </div>
-                <div class="p-2.5 rounded-xl" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                  <div class="text-[10px]" style="color:var(--md-subtext)">Runtime</div>
-                  <div id="stat-host" class="mono font-bold text-[11px] mt-0.5 truncate">-</div>
                 </div>
               </div>
             </div>
@@ -1256,15 +1339,15 @@
                 <div>
                   <label class="block text-[11px] mb-1" style="color:var(--md-subtext)">Mode Kerja Default</label>
                   <select id="set-approval-mode" class="m3-input w-full px-3 py-2 text-xs">
-                    <option value="auto">Eksekusi Penuh (Auto)</option>
-                    <option value="accept-edits">Accept Edits (Utamakan baca/edit file)</option>
-                    <option value="plan">Plan Mode (Susun rencana dulu)</option>
+                    <option value="auto">Auto</option>
+                    <option value="accept-edits">Accept Edits</option>
+                    <option value="plan">Plan</option>
                   </select>
                 </div>
                 <label class="flex items-center justify-between gap-3 p-3 rounded-xl cursor-pointer" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <div>
                     <div class="font-medium">Konfirmasi Chat Baru</div>
-                    <div class="text-[10.5px]" style="color:var(--md-subtext)">Minta konfirmasi browser sebelum mulai Chat Baru saat sesi aktif (bukan izin tool agent)</div>
+                    <div class="text-[10.5px]" style="color:var(--md-subtext)">Konfirmasi sebelum reset sesi aktif</div>
                   </div>
                   <input id="set-confirm-chat" type="checkbox" class="w-4 h-4 shrink-0" style="accent-color:var(--md-primary)" />
                 </label>
@@ -1274,8 +1357,8 @@
             <div class="p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="flex items-center justify-between gap-2">
                 <div>
-                  <div class="font-semibold text-xs" style="color:var(--md-primary)">Manajemen Konteks (Auto-Compact)</div>
-                  <div class="text-[10.5px]" style="color:var(--md-subtext)">Otomatis ringkas pesan lama sambil menjaga N pesan terbaru tetap utuh</div>
+                  <div class="font-semibold text-xs" style="color:var(--md-primary)">Auto-Compact</div>
+                  <div class="text-[10.5px]" style="color:var(--md-subtext)">Ringkas riwayat lama otomatis</div>
                 </div>
                 <input id="set-autocompact" type="checkbox" class="w-4 h-4 shrink-0" style="accent-color:var(--md-primary)" />
               </div>
@@ -1297,7 +1380,6 @@
 
             <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="font-semibold text-xs" style="color:var(--md-primary)">Tema Tampilan</div>
-              <p class="text-[10.5px]" style="color:var(--md-subtext)">Pilih palet warna antarmuka (Clean White default atau mode gelap aksen).</p>
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
                 <button type="button" onclick="setM3Theme('light')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <span class="w-3.5 h-3.5 rounded-full bg-white border border-gray-300"></span> Clean White
@@ -1322,7 +1404,6 @@
 
             <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="font-semibold text-xs" style="color:var(--md-primary)">Font Tampilan</div>
-              <p class="text-[10.5px]" style="color:var(--md-subtext)">Ganti font antarmuka &amp; balasan AI secara langsung (tersimpan di browser).</p>
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
                 <button type="button" id="font-btn-native" onclick="setFontPreset('native')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">System Native</button>
                 <button type="button" id="font-btn-geist" onclick="setFontPreset('geist')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Geist</button>
@@ -1334,9 +1415,8 @@
             </div>
 
             <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <div class="font-semibold text-xs" style="color:var(--md-primary)">Panel Desktop VNC</div>
-              <label class="block text-[10.5px]" style="color:var(--md-subtext)">URL KasmVNC / noVNC (kosongkan = otomatis Built-in /vnc/ anti-ribet)</label>
-              <input id="set-vnc-url" type="text" placeholder="Otomatis (Built-in /vnc/) atau https://..." class="m3-input w-full px-3 py-2 text-xs mono" />
+              <div class="font-semibold text-xs" style="color:var(--md-primary)">URL VNC</div>
+              <input id="set-vnc-url" type="text" placeholder="Kosong = /vnc/" class="m3-input w-full px-3 py-2 text-xs mono" />
             </div>
 
             <div class="flex items-center justify-between gap-2">
@@ -1345,24 +1425,19 @@
             </div>
           </div>
 
-          <!-- TAB 3: Diagnostik, Log & Backup -->
+          <!-- TAB 3: Diagnostik -->
           <div id="vault-pane-diag" class="hidden space-y-4 text-xs">
             <div class="p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <div class="font-semibold text-xs" style="color:var(--md-primary)">Penyimpanan &amp; Kesehatan Host</div>
-              <div id="diag-disk-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
-            </div>
-
-            <div class="p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <div class="font-semibold text-xs" style="color:var(--md-primary)">Pencadangan &amp; Pemulihan (Backup &amp; Restore)</div>
-              <p class="text-[11px]" style="color:var(--md-subtext)">Ekspor semua sesi chat, Brain (`SOUL.md`, `MEMORY.md`, `USER.md`), custom skills, jadwal cron, dan pengaturan ke satu file `.json`.</p>
+              <div class="font-semibold text-xs" style="color:var(--md-primary)">Backup &amp; Restore</div>
+              <p class="text-[11px]" style="color:var(--md-subtext)">Ekspor &amp; pulihkan data dalam satu file JSON.</p>
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="downloadBackupBundle()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Unduh Backup (.json)</button>
+                <button type="button" onclick="downloadBackupBundle()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Unduh Backup</button>
                 <select id="diag-restore-mode" class="m3-input px-3 py-2 text-xs">
-                  <option value="merge">Mode Restore: Gabung Sesi Baru</option>
-                  <option value="replace">Mode Restore: Timpa Semua Sesi</option>
+                  <option value="merge">Gabung Sesi Baru</option>
+                  <option value="replace">Timpa Semua Sesi</option>
                 </select>
                 <label class="m3-btn m3-btn-tonal px-4 py-2 text-xs cursor-pointer">
-                  Pulihkan dari File
+                  Pulihkan File
                   <input type="file" accept=".json" class="hidden" onchange="restoreBackupFile(this)" />
                 </label>
               </div>
@@ -1371,7 +1446,7 @@
             <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <div class="font-semibold text-xs" style="color:var(--md-primary)">Log Server Live &amp; Kesehatan Disk</div>
+                  <div class="font-semibold text-xs" style="color:var(--md-primary)">Log Server</div>
                   <div id="diag-meta" class="text-[10.5px] mono" style="color:var(--md-subtext)">-</div>
                 </div>
                 <div class="flex items-center gap-1.5">
@@ -1380,7 +1455,7 @@
                     <option value="6">6 jam</option>
                     <option value="24">24 jam</option>
                   </select>
-                  <button type="button" onclick="loadDiagnosticsLogs()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11px]">Refresh</button>
+                  <button type="button" onclick="loadDiagnosticsLogs()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11px]">Segarkan</button>
                   <button type="button" onclick="copyDiagnosticsLogs()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11px]">Salin Log</button>
                 </div>
               </div>
@@ -1389,29 +1464,29 @@
             </div>
           </div>
 
-          <!-- TAB 4: Usage & Analytics -->
+          <!-- TAB 4: Statistik -->
           <div id="vault-pane-usage" class="hidden space-y-4 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1 flex-wrap p-1 rounded-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-                <button type="button" id="usage-sub-overview" onclick="setUsageSubTab('overview')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Overview</button>
-                <button type="button" id="usage-sub-details" onclick="setUsageSubTab('details')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Details</button>
-                <button type="button" id="usage-sub-errors" onclick="setUsageSubTab('errors')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Errors</button>
-                <button type="button" id="usage-sub-leaderboard" onclick="setUsageSubTab('leaderboard')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Leaderboard</button>
-                <button type="button" id="usage-sub-savings" onclick="setUsageSubTab('savings')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Savings</button>
+                <button type="button" id="usage-sub-overview" onclick="setUsageSubTab('overview')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Ringkasan</button>
+                <button type="button" id="usage-sub-details" onclick="setUsageSubTab('details')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Detail</button>
+                <button type="button" id="usage-sub-errors" onclick="setUsageSubTab('errors')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Error</button>
+                <button type="button" id="usage-sub-leaderboard" onclick="setUsageSubTab('leaderboard')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Peringkat</button>
+                <button type="button" id="usage-sub-savings" onclick="setUsageSubTab('savings')" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">Hemat</button>
               </div>
               <div class="flex items-center gap-1.5">
-                <button type="button" onclick="loadUsageAnalytics()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11px]">Refresh</button>
+                <button type="button" onclick="loadUsageAnalytics()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11px]">Segarkan</button>
                 <button type="button" onclick="clearUsageLog()" class="m3-btn m3-btn-err px-3 py-1.5 text-[11px]">Reset Log</button>
               </div>
             </div>
 
             <div class="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-full w-fit max-w-full" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <button type="button" id="usage-rng-today" onclick="setUsageRange('today')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Today</button>
-              <button type="button" id="usage-rng-24h" onclick="setUsageRange('24h')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">24h</button>
-              <button type="button" id="usage-rng-7d" onclick="setUsageRange('7d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">7D</button>
-              <button type="button" id="usage-rng-30d" onclick="setUsageRange('30d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">30D</button>
-              <button type="button" id="usage-rng-60d" onclick="setUsageRange('60d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">60D</button>
-              <button type="button" id="usage-rng-all" onclick="setUsageRange('all')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">All</button>
+              <button type="button" id="usage-rng-today" onclick="setUsageRange('today')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Hari ini</button>
+              <button type="button" id="usage-rng-24h" onclick="setUsageRange('24h')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">24j</button>
+              <button type="button" id="usage-rng-7d" onclick="setUsageRange('7d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">7H</button>
+              <button type="button" id="usage-rng-30d" onclick="setUsageRange('30d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">30H</button>
+              <button type="button" id="usage-rng-60d" onclick="setUsageRange('60d')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">60H</button>
+              <button type="button" id="usage-rng-all" onclick="setUsageRange('all')" class="px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition">Semua</button>
             </div>
 
             <div id="usage-analytics-body" class="space-y-3">
@@ -1435,7 +1510,7 @@
             <button type="button" onclick="setBrainTab('soul')" id="brain-tab-soul" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">SOUL.md</button>
             <button type="button" onclick="setBrainTab('memory')" id="brain-tab-memory" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">MEMORY.md</button>
             <button type="button" onclick="setBrainTab('user')" id="brain-tab-user" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">USER.md</button>
-            <button type="button" onclick="setBrainTab('skills')" id="brain-tab-skills" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">Skills (<span id="brain-skills-cnt">0</span>)</button>
+            <button type="button" onclick="setBrainTab('skills')" id="brain-tab-skills" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition inline-flex items-center gap-1.5"><span>Skills</span><span id="brain-skills-cnt" class="px-1.5 py-0.5 rounded-full text-[10px] opacity-80" style="background:var(--md-surf-high);color:var(--md-text)">0</span></button>
           </div>
           <div class="flex items-center gap-3 text-[11px]">
             <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
@@ -1450,7 +1525,6 @@
         </div>
 
         <div id="brain-editor-pane" class="p-4 sm:p-5 flex-1 flex flex-col gap-3 overflow-y-auto">
-          <div id="brain-mem-overview" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
           <div class="p-3 rounded-2xl space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <div class="flex items-center justify-between gap-2 flex-wrap text-xs">
               <label class="inline-flex items-center gap-2 cursor-pointer font-semibold">
@@ -1491,7 +1565,7 @@
             </label>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <input id="brain-skill-search" type="text" oninput="renderBrainSkillsList()" placeholder="Cari skill (nama, deskripsi, sumber)..."
+            <input id="brain-skill-search" type="text" oninput="renderBrainSkillsList()" placeholder="Cari skill..."
               class="flex-1 min-w-[180px] px-3.5 py-2 rounded-full text-xs outline-none"
               style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)" />
             <div class="flex items-center gap-1 text-[11px]">
@@ -1504,10 +1578,10 @@
 
           <div id="brain-new-skill-box" class="hidden p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input id="brain-ns-name" type="text" placeholder="Nama skill (contoh: deploy-vps)" class="px-3 py-2 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
-              <input id="brain-ns-desc" type="text" placeholder="Deskripsi singkat kapan skill dipakai" class="px-3 py-2 rounded-xl text-xs outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
+              <input id="brain-ns-name" type="text" placeholder="deploy-vps" class="px-3 py-2 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
+              <input id="brain-ns-desc" type="text" placeholder="Deskripsi singkat" class="px-3 py-2 rounded-xl text-xs outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
             </div>
-            <textarea id="brain-ns-content" rows="5" placeholder="Isi SKILL.md (opsional, boleh markdown atau frontmatter YAML lengkap)..." class="w-full p-3 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
+            <textarea id="brain-ns-content" rows="5" placeholder="Markdown atau YAML SKILL.md..." class="w-full p-3 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
             <div class="flex justify-end gap-2">
               <button type="button" onclick="toggleNewSkillForm(false)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Batal</button>
               <button type="button" onclick="submitNewSkill()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan SKILL.md</button>
@@ -1533,16 +1607,16 @@
               <button type="button" onclick="fmLoadDir(OVERVIEW?.host?.workspaceDir || '')" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-xs shrink-0" title="Ke Workspace">WS</button>
               <input id="fm-path-input" type="text" onkeydown="if(event.key==='Enter')fmLoadDir(this.value)"
                 class="m3-input flex-1 px-3 py-1.5 text-xs mono min-w-0" />
-              <button type="button" onclick="fmLoadDir(document.getElementById('fm-path-input').value)" class="m3-btn m3-btn-pri px-3 py-1.5 text-xs shrink-0">Buka</button>
+              <button type="button" onclick="fmLoadDir(document.getElementById('fm-path-input').value)" class="m3-btn m3-btn-pri px-2.5 py-1.5 text-xs shrink-0" title="Buka path">→</button>
             </div>
             <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <button type="button" onclick="fmCreateFolder()" class="m3-btn m3-btn-tonal px-3 py-1.5">+ Folder</button>
                 <label class="m3-btn m3-btn-pri px-3 py-1.5 cursor-pointer">
-                  Upload ke Sini
+                  Upload
                   <input type="file" multiple class="hidden" onchange="fmUploadFiles(this)" />
                 </label>
-                <button type="button" onclick="fmLoadDir(FM_STATE.current)" class="m3-btn m3-btn-tonal px-3 py-1.5">Refresh</button>
+                <button type="button" onclick="fmLoadDir(FM_STATE.current)" class="m3-btn m3-btn-tonal px-3 py-1.5">Segarkan</button>
               </div>
               <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--md-subtext)">
                 <input id="fm-show-hidden" type="checkbox" onchange="fmLoadDir(FM_STATE.current)" style="accent-color:var(--md-primary)" />
@@ -1613,7 +1687,7 @@
               </div>
               <button type="button" id="gal-select-btn" onclick="toggleGallerySelectMode()" class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition m3-hover inline-flex items-center gap-1"
                 style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" title="Pilih beberapa file untuk diunduh atau dihapus">Pilih</button>
-              <button type="button" onclick="loadGallery(true)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] shrink-0">Refresh</button>
+              <button type="button" onclick="loadGallery(true)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] shrink-0">Segarkan</button>
             </div>
           </div>
 
@@ -1673,9 +1747,9 @@
         style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
         <div class="px-5 py-2.5 flex items-center gap-1.5 flex-wrap shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
           <button type="button" id="cron-tab-jobs" onclick="setCronTab('jobs')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold">Jadwal Aktif</button>
-          <button type="button" id="cron-tab-history" onclick="setCronTab('history')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold">Riwayat Eksekusi (<span id="cron-hist-cnt">0</span>)</button>
+          <button type="button" id="cron-tab-history" onclick="setCronTab('history')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5"><span>Riwayat</span><span id="cron-hist-cnt" class="px-1.5 py-0.5 rounded-full text-[10px] opacity-80" style="background:var(--md-surf-high);color:var(--md-text)">0</span></button>
           <input id="cron-search" type="text" oninput="renderCronJobs()" placeholder="Cari tugas..." class="m3-input px-3 py-1 text-[11px] w-36 sm:w-48 ml-auto" />
-          <button type="button" onclick="loadCronJobs()" class="text-[11px] px-2.5 py-1 rounded-full m3-hover" style="color:var(--md-subtext)">Refresh</button>
+          <button type="button" onclick="loadCronJobs()" class="text-[11px] px-2.5 py-1 rounded-full m3-hover" style="color:var(--md-subtext)">Segarkan</button>
           <button type="button" onclick="toggleCronForm()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs shrink-0">+ Buat</button>
         </div>
 
@@ -1700,7 +1774,7 @@
           <div id="cron-form-box" class="hidden p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <input id="cron-f-id" type="hidden" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input id="cron-f-name" type="text" placeholder="Nama jadwal (mis: Cek backup harian)" class="m3-input px-3 py-2 text-xs" />
+              <input id="cron-f-name" type="text" placeholder="Nama jadwal" class="m3-input px-3 py-2 text-xs" />
               <select id="cron-f-type" onchange="document.getElementById('cron-f-model').classList.toggle('hidden', this.value==='command')" class="m3-input px-3 py-2 text-xs">
                 <option value="prompt">Prompt AGY CLI</option>
                 <option value="command">Perintah Bash / Shell</option>
@@ -1709,14 +1783,14 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <select id="cron-f-kind" onchange="toggleCronScheduleKind()" class="m3-input px-3 py-2 text-xs">
                 <option value="interval">Interval Menit</option>
-                <option value="daily">Harian (Jam Tetap)</option>
+                <option value="daily">Harian</option>
               </select>
               <input id="cron-f-interval" type="number" min="1" max="10080" value="60" placeholder="Menit" class="m3-input px-3 py-2 text-xs mono" />
               <input id="cron-f-time" type="time" value="08:00" class="hidden m3-input px-3 py-2 text-xs mono" />
               <select id="cron-f-model" class="m3-input px-3 py-2 text-xs">
-                <option value="gemini-4-hydrogen-low">Hydrogen (Low)</option>
-                <option value="gemini-4-hydrogen-medium">Hydrogen (Medium)</option>
-                <option value="gemini-4-hydrogen-high">Hydrogen (High)</option>
+                <option value="gemini-4-hydrogen-low">Hydrogen Low</option>
+                <option value="gemini-4-hydrogen-medium">Hydrogen Medium</option>
+                <option value="gemini-4-hydrogen-high">Hydrogen High</option>
               </select>
             </div>
             <textarea id="cron-f-payload" rows="3" placeholder="Isi prompt untuk AGY atau command bash..." class="m3-input w-full p-3 text-xs mono"></textarea>
@@ -1772,9 +1846,9 @@
             Tempelkan riwayat chat format <b>JSON / JSONL / Markdown</b> (<code class="mono">User: ... / Assistant: ...</code>), atau pilih file ekspor sesi:
           </div>
           <div class="flex flex-col sm:flex-row gap-2">
-            <input id="import-paste-title" type="text" placeholder="Judul sesi (opsional)..." class="m3-input flex-1 px-3.5 py-2 text-xs" />
+            <input id="import-paste-title" type="text" placeholder="Judul sesi" class="m3-input flex-1 px-3.5 py-2 text-xs" />
             <label class="m3-btn m3-btn-tonal px-4 py-2 text-xs text-center cursor-pointer shrink-0">
-              Pilih File (.json/.jsonl/.md/.txt)
+              Pilih File
               <input type="file" accept=".json,.jsonl,.md,.txt,.log" class="hidden" onchange="onImportFilePicked(this)" />
             </label>
           </div>
@@ -1825,17 +1899,26 @@
     </div>
   </div>
 
-  <!-- M3 Media Lightbox -->
-  <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm p-4" onclick="if(event.target===this)closeLightbox()">
-    <div class="w-full max-w-3xl flex items-center justify-between mb-3">
-      <span id="m3-lb-title" class="text-xs mono truncate text-white/80"></span>
-      <div class="flex items-center gap-2">
-        <button id="m3-lb-del-btn" type="button" onclick="deleteFromLightbox()" class="hidden m3-btn m3-btn-err px-3.5 py-1.5 text-xs">Hapus</button>
-        <a id="m3-lb-dl" href="#" download class="m3-btn m3-btn-tonal px-3.5 py-1.5 text-xs">Unduh</a>
-        <button onclick="closeLightbox()" class="m3-btn m3-btn-err px-3.5 py-1.5 text-xs">Tutup</button>
+  <!-- M3 Media Lightbox (Zoom & Pan Viewer) -->
+  <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col bg-black/92 backdrop-blur-sm select-none">
+    <div class="w-full px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-black/60">
+      <span id="m3-lb-title" class="text-xs mono truncate text-white/85 min-w-0"></span>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="m3-lb-zoom-bar" class="flex items-center gap-0.5 rounded-full px-1 py-0.5 bg-white/10 border border-white/15">
+          <button type="button" onclick="zoomLightboxBy(-0.5)" class="w-7 h-7 rounded-full flex items-center justify-center text-white text-sm font-bold hover:bg-white/15 active:scale-95 transition" title="Perkecil">−</button>
+          <button type="button" id="m3-lb-zoom-pct" onclick="resetLightboxZoom()" class="min-w-[44px] h-7 px-1.5 rounded-full text-[11px] mono text-white/90 hover:bg-white/15 transition" title="Reset zoom">100%</button>
+          <button type="button" onclick="zoomLightboxBy(0.5)" class="w-7 h-7 rounded-full flex items-center justify-center text-white text-sm font-bold hover:bg-white/15 active:scale-95 transition" title="Perbesar">+</button>
+        </div>
+        <button id="m3-lb-del-btn" type="button" onclick="deleteFromLightbox()" class="hidden m3-btn m3-btn-err px-3 py-1.5 text-xs">Hapus</button>
+        <a id="m3-lb-dl" href="#" download class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Unduh</a>
+        <button type="button" onclick="closeLightbox()" class="m3-btn m3-btn-err px-3 py-1.5 text-xs">Tutup</button>
       </div>
     </div>
-    <img id="m3-lb-img" src="" class="max-w-full max-h-[82vh] rounded-2xl object-contain" />
+    <div id="m3-lb-stage" class="p-2 sm:p-4">
+      <img id="m3-lb-img" src="" alt="" draggable="false" class="rounded-xl object-contain" />
+      <video id="m3-lb-video" controls playsinline class="hidden rounded-xl bg-black"></video>
+    </div>
+    <div id="m3-lb-hint" class="shrink-0 py-1.5 text-center text-[10.5px] text-white/45 pointer-events-none">Pinch / scroll · Ketuk 2×</div>
   </div>
 
   <!-- M3 Universal File Preview Modal -->
@@ -1872,7 +1955,7 @@
       <div class="flex items-center justify-between px-1">
         <h3 id="m3-picker-title" class="font-bold text-sm">Pilih</h3>
         <div class="flex items-center gap-1">
-          <button type="button" id="m3-picker-refresh" onclick="refreshModelsFromPicker()" class="hidden h-7 px-2.5 rounded-full text-[11px] font-medium m3-hover flex items-center gap-1" style="color:var(--md-primary)" title="Muat ulang daftar model CLI">↻ Refresh</button>
+          <button type="button" id="m3-picker-refresh" onclick="refreshModelsFromPicker()" class="hidden h-7 px-2.5 rounded-full text-[11px] font-medium m3-hover flex items-center gap-1" style="color:var(--md-primary)" title="Muat ulang daftar model">↻ Segarkan</button>
           <button onclick="closePicker()" class="w-7 h-7 rounded-full flex items-center justify-center m3-hover text-xs" style="color:var(--md-subtext)">✕</button>
         </div>
       </div>
@@ -2002,9 +2085,13 @@
       try { localStorage.setItem("m3_theme", t); } catch (e) {}
       const btn = document.getElementById("btn-theme-toggle");
       if (btn) {
-        btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}" class="w-4 h-4"></i>`;
+        btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">${isDark ? "Terang" : "Gelap"}</span>`;
         btn.title = isDark ? "Beralih ke Mode Putih Terang" : "Beralih ke Mode Gelap";
         if (window.lucide) lucide.createIcons();
+      }
+      const termFrame = document.getElementById("term-frame");
+      if (termFrame && termFrame.contentWindow && termFrame.src && termFrame.src !== "about:blank") {
+        try { termFrame.contentWindow.postMessage({ type: "agy-theme", theme: t }, location.origin); } catch (e) {}
       }
     }
     function toggleLightDark() {
@@ -2081,7 +2168,7 @@
         pageTitle = { soul: "Soul Agent", memory: "Memori Persisten", user: "Profil User", skills: "Keterampilan" }[bt] || "Brain & Skills";
       } else if (MAIN_VIEW === "vault") {
         const vt = subTab || VAULT_TAB || "quota";
-        pageTitle = { quota: "Brankas & Kuota", usage: "Usage & Analytics", settings: "Model & Pengaturan", diag: "Diagnostik & Backup" }[vt] || "Brankas & Pengaturan";
+        pageTitle = { quota: "Kuota", usage: "Statistik", settings: "Pengaturan", diag: "Diagnostik" }[vt] || "Pengaturan";
       }
       if (titleEl) titleEl.textContent = pageTitle;
       document.querySelectorAll(".lv-nav-item[data-nav]").forEach(el => {
@@ -2150,9 +2237,9 @@
         const d = await r.json();
         VNC_STATUS = d;
         const txt = d.running
-          ? `Aktif (${d.backend?.protocol || "vnc"} :${d.backend?.port || ""})`
-          : "Siap Dinyalakan";
-        if (lbl) lbl.textContent = `Built-in · ${txt}`;
+          ? `Aktif · :${d.backend?.port || ""}`
+          : "Nonaktif";
+        if (lbl) lbl.textContent = `/vnc/ · ${txt}`;
         if (pBtn) {
           pBtn.classList.toggle("hidden", !(d.running ? d.managedByAgy : true));
           pBtn.textContent = d.running ? "Matikan VNC" : "Nyalakan VNC";
@@ -2165,8 +2252,8 @@
         }
         if (cSub) {
           cSub.textContent = d.running
-            ? `Terhubung di domain ini (/vnc/) · Display ${d.display || ":1"}`
-            : "Belum menyala — klik Nyalakan Desktop untuk memulai Xfce + noVNC lokal.";
+            ? `/vnc/ · Display ${d.display || ":1"}`
+            : "Belum aktif · /vnc/";
         }
         if (cPower) {
           cPower.classList.toggle("hidden", Boolean(d.running && !d.managedByAgy));
@@ -2203,7 +2290,7 @@
       const btn = document.getElementById("btn-vnc-toggle");
       const frame = document.getElementById("vnc-frame");
       const u = getVncUrl();
-      document.getElementById("vnc-url-label").textContent = u === "/vnc/" ? "Built-in (/vnc/)" : u;
+      document.getElementById("vnc-url-label").textContent = u === "/vnc/" ? "/vnc/" : u;
       document.getElementById("vnc-ext-link").href = u;
       panel.classList.toggle("hidden", !VNC_OPEN);
       if (btn) {
@@ -2211,6 +2298,7 @@
         btn.style.color = VNC_OPEN ? "var(--md-on-pri-cont)" : "var(--md-text)";
       }
       if (VNC_OPEN) {
+        if (typeof toggleTerminalPanel === "function" && TERM_OPEN) toggleTerminalPanel(false);
         refreshVncStatus();
         if (!frame.src || frame.src === "about:blank") {
           frame.src = u;
@@ -2230,17 +2318,91 @@
       if (wrap) wrap.className = VNC_EXPANDED ? "w-full h-[74dvh] bg-black transition-all" : "w-full h-[42dvh] sm:h-[46dvh] bg-black transition-all";
       if (btn) btn.textContent = VNC_EXPANDED ? "Perkecil" : "Perbesar";
     }
+
+    let TERM_OPEN = false;
+    let TERM_EXPANDED = false;
+    function postToTermFrame(msg) {
+      const frame = document.getElementById("term-frame");
+      if (frame && frame.contentWindow && frame.src && frame.src !== "about:blank") {
+        try { frame.contentWindow.postMessage(msg, location.origin); } catch (e) {}
+      }
+    }
+    function toggleTerminalPanel(force = null) {
+      TERM_OPEN = force !== null ? Boolean(force) : !TERM_OPEN;
+      const panel = document.getElementById("term-panel");
+      const btn = document.getElementById("btn-terminal-toggle");
+      const frame = document.getElementById("term-frame");
+      if (panel) panel.classList.toggle("hidden", !TERM_OPEN);
+      if (btn) {
+        btn.style.background = TERM_OPEN ? "var(--md-pri-cont)" : "var(--md-surf)";
+        btn.style.color = TERM_OPEN ? "var(--md-on-pri-cont)" : "var(--md-text)";
+      }
+      if (TERM_OPEN) {
+        if (VNC_OPEN) toggleVncPanel(false);
+        if (frame && (!frame.src || frame.src === "about:blank")) {
+          const stLbl = document.getElementById("term-status-label");
+          if (stLbl) stLbl.textContent = "Menghubungkan...";
+          frame.src = "/terminal/?embed=1";
+        } else {
+          setTimeout(() => postToTermFrame({ type: "agy-terminal-focus" }), 60);
+        }
+      }
+      lucide.createIcons();
+    }
+    function reconnectTerminalPanel() {
+      const frame = document.getElementById("term-frame");
+      if (!frame) return;
+      if (!frame.src || frame.src === "about:blank") frame.src = "/terminal/?embed=1";
+      else postToTermFrame({ type: "agy-terminal-reconnect" });
+    }
+    function toggleTermKeys() {
+      postToTermFrame({ type: "agy-terminal-toggle-keys" });
+    }
+    function toggleTermSize() {
+      TERM_EXPANDED = !TERM_EXPANDED;
+      const wrap = document.getElementById("term-frame-wrap");
+      const btn = document.getElementById("btn-term-size");
+      if (wrap) wrap.className = TERM_EXPANDED ? "w-full h-[76dvh] transition-all" : "w-full h-[42dvh] sm:h-[46dvh] transition-all";
+      if (btn) {
+        btn.innerHTML = `<i data-lucide="${TERM_EXPANDED ? "minimize-2" : "maximize-2"}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${TERM_EXPANDED ? "Perkecil" : "Perbesar"}</span>`;
+        if (window.lucide) lucide.createIcons();
+      }
+      setTimeout(() => postToTermFrame({ type: "agy-terminal-resize" }), 180);
+    }
+    window.addEventListener("message", (ev) => {
+      if (ev.origin !== location.origin || !ev.data || ev.data.source !== "agy-terminal") return;
+      const d = ev.data;
+      if (d.type === "status") {
+        const stLbl = document.getElementById("term-status-label");
+        const uBadge = document.getElementById("term-user-badge");
+        if (d.info && uBadge) {
+          uBadge.textContent = d.info.isRoot ? "root" : (d.info.user || "user");
+          uBadge.style.background = d.info.isRoot ? "var(--md-err-cont)" : "var(--md-surf-high)";
+          uBadge.style.color = d.info.isRoot ? "var(--md-err-text)" : "var(--md-subtext)";
+        }
+        if (stLbl) {
+          const map = { connecting: "Menghubungkan...", connected: "Terhubung", closed: "Terputus", error: "Error" };
+          stLbl.textContent = map[d.state] || d.message || "";
+        }
+      } else if (d.type === "keybar") {
+        const kBtn = document.getElementById("btn-term-keys");
+        if (kBtn) {
+          kBtn.style.background = d.open ? "var(--md-pri-cont)" : "transparent";
+          kBtn.style.color = d.open ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+        }
+      }
+    });
     let VAULT_TAB = "quota";
     function setVaultTab(tab) {
       VAULT_TAB = ["quota", "usage", "settings", "diag"].includes(tab) ? tab : "quota";
       const pageTitle = document.getElementById("page-view-title");
       if (pageTitle && MAIN_VIEW === "vault") {
         pageTitle.textContent = {
-          quota: "Brankas & Kuota",
-          usage: "Usage & Analytics",
-          settings: "Model & Pengaturan",
-          diag: "Diagnostik & Backup"
-        }[VAULT_TAB] || "Brankas & Pengaturan";
+          quota: "Kuota",
+          usage: "Statistik",
+          settings: "Pengaturan",
+          diag: "Diagnostik"
+        }[VAULT_TAB] || "Pengaturan";
       }
       ["quota", "usage", "settings", "diag"].forEach(t => {
         const btn = document.getElementById(`vault-tab-${t}`);
@@ -2279,6 +2441,20 @@
     }
     let USAGE_RANGE = "today";
     let USAGE_DATA = null;
+    let USAGE_REQ_SEQ = 0;
+    function fmtDurMs(ms) {
+      const n = Number(ms || 0);
+      if (!n || n <= 0) return "-";
+      if (n < 1000) return `${Math.round(n)}ms`;
+      const s = n / 1000;
+      if (s < 60) return `${s.toFixed(1)}s`;
+      const m = Math.floor(s / 60);
+      const remS = Math.round(s % 60);
+      if (m < 60) return `${m}m ${remS}s`;
+      const h = Math.floor(m / 60);
+      const remM = m % 60;
+      return `${h}j ${remM}m`;
+    }
     function setUsageSubTab(sub) {
       USAGE_SUB = ["overview", "details", "errors", "leaderboard", "savings"].includes(sub) ? sub : "overview";
       ["overview", "details", "errors", "leaderboard", "savings"].forEach(k => {
@@ -2304,17 +2480,27 @@
     }
     async function loadUsageAnalytics() {
       const box = document.getElementById("usage-analytics-body");
+      const reqId = ++USAGE_REQ_SEQ;
+      if (box && !USAGE_DATA) {
+        box.innerHTML = `<div class="p-6 text-center rounded-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)">Memuat statistik...</div>`;
+      } else if (box) {
+        box.style.opacity = "0.55";
+      }
       try {
         const r = await fetch(`/api/agy/analytics?range=${encodeURIComponent(USAGE_RANGE)}`);
         const d = await r.json();
+        if (reqId !== USAGE_REQ_SEQ) return;
         if (!r.ok || !d.ok) {
-          if (box) box.innerHTML = `<div class="p-4 rounded-2xl text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Endpoint Usage Analytics belum aktif. Klik tombol Restart server di header lalu muat ulang.</div>`;
+          if (box) box.innerHTML = `<div class="p-4 rounded-2xl text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Endpoint Statistik belum aktif. Klik tombol Restart server lalu muat ulang.</div>`;
           return;
         }
         USAGE_DATA = d;
         setUsageSubTab(USAGE_SUB);
       } catch (e) {
-        if (box) box.innerHTML = `<div class="p-4 rounded-2xl text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal memuat analitik penggunaan.</div>`;
+        if (reqId !== USAGE_REQ_SEQ) return;
+        if (box) box.innerHTML = `<div class="p-4 rounded-2xl text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal memuat statistik.</div>`;
+      } finally {
+        if (reqId === USAGE_REQ_SEQ && box) box.style.opacity = "";
       }
     }
     async function clearUsageLog() {
@@ -2357,12 +2543,12 @@
             <div class="p-4 rounded-2xl space-y-1.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <div class="text-[11px] font-semibold uppercase tracking-wider" style="color:var(--md-subtext)">Total Tokens</div>
               <div class="text-2xl font-bold mono">${fmtNum(ov.totalTokens || 0)}</div>
-              <div class="text-[11px]" style="color:var(--md-subtext)">Rata-rata latensi ${ov.avgDurationMs ? (ov.avgDurationMs / 1000).toFixed(1) + "s" : "-"}</div>
+              <div class="text-[11px]" style="color:var(--md-subtext)">Rata-rata latensi ${fmtDurMs(ov.avgDurationMs)}</div>
             </div>
             <div class="p-4 rounded-2xl space-y-1.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <div class="text-[11px] font-semibold uppercase tracking-wider" style="color:var(--md-subtext)">Est. Cost</div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider" style="color:var(--md-subtext)">Est. Biaya</div>
               <div class="text-2xl font-bold mono text-amber-500">${fmtUsd(ov.estCostUsd)}</div>
-              <div class="text-[11px]" style="color:var(--md-subtext)">Estimasi setara API publik (bukan tagihan)</div>
+              <div class="text-[11px]" style="color:var(--md-subtext)">Estimasi setara API</div>
             </div>
           </div>`;
       } else if (USAGE_SUB === "details") {
@@ -2394,16 +2580,15 @@
           </div>
           <div class="p-3.5 rounded-2xl space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="font-semibold text-xs" style="color:var(--md-primary)">Log Request &amp; Pesan Terbaru (<span id="usage-log-count">${recent.length}</span>)</div>
-              <span class="text-[10.5px]" style="color:var(--md-subtext)">Klik baris untuk lihat isi pesan &amp; rincian token</span>
+              <div class="font-semibold text-xs inline-flex items-center gap-1.5" style="color:var(--md-primary)"><span>Log Request</span><span id="usage-log-count" class="px-1.5 py-0.5 rounded-full text-[10px] mono" style="background:var(--md-surf-high);color:var(--md-subtext)">${recent.length}</span></div>
             </div>
             ${recent.length ? `<input id="usage-log-search" type="search" value="${esc(USAGE_SEARCH)}" oninput="filterUsageDetails(this.value)" placeholder="Cari pesan, balasan, model, atau judul sesi…" class="w-full px-3 py-1.5 rounded-xl text-xs outline-none transition" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">` : ""}
             <div id="usage-log-empty-filter" class="hidden text-xs py-3 text-center" style="color:var(--md-subtext)">Tidak ada log yang cocok dengan pencarian.</div>
             ${!recent.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada request tercatat.</div>` : recent.map(ev => {
               const userMsg = String(ev.userMessage || ev.sessionTitle || "").trim();
-              const cleanReply = String(ev.assistantPreview || "").replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "").trim();
+              const cleanReply = extractLegacyReasoning(ev.assistantPreview || "").text.trim();
               const shortPrompt = userMsg.replace(/\s+/g, " ").slice(0, 90);
-              const searchHay = `${ev.sessionTitle || ""} ${ev.model || ""} ${userMsg} ${cleanReply} ${ev.error || ""}`.toLowerCase();
+              const searchHay = `${ev.sessionTitle || ""} ${ev.model || ""} ${userMsg.slice(0, 200)} ${cleanReply.slice(0, 200)} ${(ev.error || "").slice(0, 160)}`.toLowerCase();
               const canOpen = Boolean(ev.sessionId && ev.sessionExists !== false);
               return `
               <details data-usage-row="1" data-search="${esc(searchHay)}" class="rounded-xl overflow-hidden group" style="background:var(--md-surf);border:1px solid var(--md-outline)">
@@ -2418,7 +2603,7 @@
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <div class="text-[11px] mono" style="color:var(--md-subtext)">
-                      ${fmtNum(ev.total || 0)} tok${ev.durationMs ? " · " + (ev.durationMs / 1000).toFixed(1) + "s" : ""} · ${new Date(ev.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      ${fmtNum(ev.total || 0)} tok${ev.durationMs && !ev.legacyCumDur ? " · " + fmtDurMs(ev.durationMs) : ""} · ${new Date(ev.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
                     </div>
                     <svg class="agy-acc-chev w-3.5 h-3.5 opacity-60 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--md-subtext)" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                   </div>
@@ -2431,7 +2616,7 @@
                     </div>
                     <div class="p-2.5 rounded-xl space-y-1" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                       <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:${ev.ok ? "var(--md-primary)" : "var(--md-err-text)"}">${ev.ok ? "Balasan Asisten" : "Detail Error"}</div>
-                      <div class="whitespace-pre-wrap break-words leading-relaxed max-h-36 overflow-y-auto" style="color:${ev.ok ? "var(--md-text)" : "var(--md-err-text)"}">${esc(ev.ok ? (cleanReply || "(Belum ada preview balasan tersimpan)") : (ev.error || "Unknown error"))}</div>
+                      <div class="whitespace-pre-wrap break-words leading-relaxed max-h-36 overflow-y-auto" style="color:${ev.ok ? "var(--md-text)" : "var(--md-err-text)"}">${esc(ev.ok ? (cleanReply || "Tidak ada preview") : (ev.error || "Unknown error"))}</div>
                     </div>
                   </div>
                   <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
@@ -2444,7 +2629,7 @@
                     </div>
                     ${canOpen
                       ? `<button type="button" onclick="openChatSession('${esc(ev.sessionId)}');setMainView('chat');" class="m3-btn m3-btn-tonal px-3 py-1 text-[11px]">Buka Sesi</button>`
-                      : `<span class="text-[10.5px] opacity-60 italic" style="color:var(--md-subtext)">Sesi sudah tidak tersimpan</span>`}
+                      : `<span class="text-[10px] px-2 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext)">Arsip</span>`}
                   </div>
                 </div>
               </details>`;
@@ -2469,7 +2654,7 @@
         const sess = USAGE_DATA.topSessions || [];
         box.innerHTML = `
           <div class="p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-            <div class="font-semibold text-xs" style="color:var(--md-primary)">Top Models (Token)</div>
+            <div class="font-semibold text-xs" style="color:var(--md-primary)">Model Teratas</div>
             ${!models.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada data model.</div>` : models.map((m, idx) => {
               const pct = Math.max(3, Math.round(((m.total || 0) / maxM) * 100));
               return `
@@ -2488,13 +2673,13 @@
             <div class="font-semibold text-xs" style="color:var(--md-primary)">Top Sesi Obrolan</div>
             ${!sess.length ? `<div class="text-xs py-2" style="color:var(--md-subtext)">Belum ada data sesi.</div>` : sess.map((s, idx) => s.sessionExists === false ? `
               <div class="w-full text-left p-2.5 rounded-xl flex items-center justify-between gap-2 opacity-75" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-                <span class="truncate font-medium">#${idx + 1} ${esc(s.title)} <span class="text-[10px] opacity-65 font-normal">(tidak tersimpan)</span></span>
-                <span class="mono text-[11px] shrink-0" style="color:var(--md-subtext)">${fmtNum(s.total)} tok (${fmtNum(s.requests)} req)</span>
+                <span class="truncate font-medium inline-flex items-center gap-1.5">#${idx + 1} ${esc(s.title)} <span class="text-[10px] px-1.5 py-0.5 rounded-full font-normal" style="background:var(--md-surf-high);color:var(--md-subtext)">Arsip</span></span>
+                <span class="mono text-[11px] shrink-0" style="color:var(--md-subtext)">${fmtNum(s.total)} tok · ${fmtNum(s.requests)} req</span>
               </div>` : `
               <button type="button" onclick="openChatSession('${esc(s.sessionId)}');setMainView('chat');"
                 class="w-full text-left p-2.5 rounded-xl flex items-center justify-between gap-2 m3-hover transition" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                 <span class="truncate font-medium">#${idx + 1} ${esc(s.title)}</span>
-                <span class="mono text-[11px] shrink-0" style="color:var(--md-subtext)">${fmtNum(s.total)} tok (${fmtNum(s.requests)} req)</span>
+                <span class="mono text-[11px] shrink-0" style="color:var(--md-subtext)">${fmtNum(s.total)} tok · ${fmtNum(s.requests)} req</span>
               </button>`).join("")}
           </div>`;
       } else if (USAGE_SUB === "savings") {
@@ -2503,7 +2688,7 @@
           <div class="p-4 rounded-2xl space-y-1.5" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">
             <div class="text-[11px] font-semibold uppercase tracking-wider">Penghematan Prompt Cache</div>
             <div class="text-2xl font-bold mono">${fmtUsd(ov.cacheSavingsUsd)}</div>
-            <div class="text-xs">${fmtNum(ov.cachedTokens || 0)} token dilayani dari cache (${ov.cacheHitPct || 0}% hit rate dari total input).</div>
+            <div class="text-xs">${fmtNum(ov.cachedTokens || 0)} tok · ${ov.cacheHitPct || 0}% hit</div>
           </div>
           <div class="p-3.5 rounded-2xl space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
             <div class="font-semibold text-xs" style="color:var(--md-primary)">Efisiensi Cache per Model</div>
@@ -2621,30 +2806,30 @@
     const SLASH_COMMANDS = [
       { cmd: "/help", cat: "Bantuan", hint: "", desc: "Tampilkan daftar lengkap slash command", autoRun: true },
       { cmd: "/usage", cat: "Kuota", hint: "", desc: "Cek sisa kuota 5 jam & mingguan", autoRun: true },
-      { cmd: "/quota", cat: "Kuota", hint: "", desc: "Alias /usage — cek sisa kuota model", autoRun: true },
+      { cmd: "/quota", cat: "Kuota", hint: "", desc: "Alias /usage", autoRun: true, alias: true },
       { cmd: "/credits", cat: "Kuota", hint: "", desc: "Cek sisa AI credits", autoRun: true },
       { cmd: "/context", cat: "Sesi", hint: "", desc: "Lihat pemakaian token & konteks sesi aktif", autoRun: true },
       { cmd: "/clear", cat: "Sesi", hint: "", desc: "Reset sesi chat & mulai percakapan baru", autoRun: true },
-      { cmd: "/new", cat: "Sesi", hint: "", desc: "Alias /clear — mulai sesi baru", autoRun: true },
+      { cmd: "/new", cat: "Sesi", hint: "", desc: "Alias /clear", autoRun: true, alias: true },
       { cmd: "/rename", cat: "Sesi", hint: "<nama baru>", desc: "Ganti nama sesi aktif", autoRun: false },
       { cmd: "/resume", cat: "Sesi", hint: "", desc: "Muat daftar sesi tersimpan", autoRun: true },
       { cmd: "/import", cat: "Sesi", hint: "", desc: "Import sesi dari AGY CLI, IDE, Hermes, Claude, Codex", autoRun: true },
       { cmd: "/brain", cat: "Memori", hint: "", desc: "Buka editor SOUL.md, MEMORY.md, USER.md & Skills", autoRun: true },
       { cmd: "/memory", cat: "Memori", hint: "", desc: "Kelola memori persisten lintas sesi", autoRun: true },
       { cmd: "/fork", cat: "Sesi", hint: "[judul]", desc: "Cabangkan percakapan ke sesi paralel baru", autoRun: true },
-      { cmd: "/branch", cat: "Sesi", hint: "[judul]", desc: "Alias /fork — cabangkan sesi", autoRun: true },
+      { cmd: "/branch", cat: "Sesi", hint: "[judul]", desc: "Alias /fork", autoRun: true, alias: true },
       { cmd: "/rewind", cat: "Sesi", hint: "[jumlah]", desc: "Mundurkan percakapan n turn terakhir", autoRun: true },
-      { cmd: "/undo", cat: "Sesi", hint: "[jumlah]", desc: "Alias /rewind — batalkan turn terakhir", autoRun: true },
+      { cmd: "/undo", cat: "Sesi", hint: "[jumlah]", desc: "Alias /rewind", autoRun: true, alias: true },
       { cmd: "/compact", cat: "Sesi", hint: "[fokus]", desc: "Ringkas riwayat sesi jadi checkpoint hemat token", autoRun: true },
       { cmd: "/copy", cat: "Utilitas", hint: "[ke-n]", desc: "Salin balasan agent terakhir ke clipboard", autoRun: true },
       { cmd: "/diff", cat: "Workspace", hint: "[folder]", desc: "Lihat git diff / file terbaru diubah", autoRun: true },
       { cmd: "/tasks", cat: "Workspace", hint: "", desc: "Cek stream aktif & proses host", autoRun: true },
-      { cmd: "/add-dir", cat: "Workspace", hint: "<path|list|clear>", desc: "Tambah folder workspace (--add-dir)", autoRun: false },
+      { cmd: "/add-dir", cat: "Workspace", hint: "<path|list|clear>", desc: "Tambah folder workspace", autoRun: false },
       { cmd: "/cd", cat: "Workspace", hint: "<path>", desc: "Ganti direktori kerja utama workspace", autoRun: false },
       { cmd: "/model", cat: "Config", hint: "[model] [prompt]", desc: "Lihat atau ganti model aktif", autoRun: true },
       { cmd: "/effort", cat: "Config", hint: "<low|medium|high|xhigh>", desc: "Ubah level effort Gemini 4 Hydrogen", autoRun: false },
-      { cmd: "/mode", cat: "Config", hint: "<auto|accept-edits|plan>", desc: "Pilih mode Auto (eksekusi penuh), Accept Edits (edit file saja), atau Plan (rencana dulu)", autoRun: false },
-      { cmd: "/reasoning", cat: "Config", hint: "<on|off>", desc: "Tampilkan blok proses penalaran AI sebelum jawaban", autoRun: false },
+      { cmd: "/mode", cat: "Config", hint: "<auto|accept-edits|plan>", desc: "Pilih mode Auto, Accept Edits, atau Plan", autoRun: false },
+      { cmd: "/reasoning", cat: "Config", hint: "<on|off>", desc: "Tampilkan/sembunyikan proses thinking bawaan model", autoRun: false },
       { cmd: "/config", cat: "Config", hint: "", desc: "Lihat konfigurasi sesi saat ini", autoRun: true },
       { cmd: "/skills", cat: "CLI", hint: "", desc: "Daftar Agent Skills yang tersedia", autoRun: true },
       { cmd: "/agents", cat: "CLI", hint: "", desc: "Daftar custom agents terpasang", autoRun: true },
@@ -2663,7 +2848,7 @@
       { cmd: "/learn", cat: "Skill", hint: "<instruksi>", desc: "Simpan koreksi sebagai rule/skill permanen", autoRun: false },
       { cmd: "/agy-customizations", cat: "Skill", hint: "[pertanyaan]", desc: "Panduan buat skill, rule, hook, plugin, MCP", autoRun: false },
       { cmd: "/antigravity-guide", cat: "Skill", hint: "[pertanyaan]", desc: "Tanya dokumentasi resmi Google Antigravity", autoRun: false },
-      { cmd: "/logout", cat: "Akun", hint: "", desc: "Matikan akun AGY aktif (ke status OFF)", autoRun: true }
+      { cmd: "/logout", cat: "Akun", hint: "", desc: "Matikan akun AGY aktif", autoRun: true }
     ];
 
     function syncUrlConvId(id) {
@@ -2778,36 +2963,32 @@
       const hdrWs = document.getElementById("hdr-workspace");
       if (hdrWs) hdrWs.textContent = d.host.workspaceDir;
       document.getElementById("footer-workspace").textContent = d.host.workspaceDir;
-      document.getElementById("welcome-sub").textContent = `Official agy ${d.host.agyVersion} · Workspace: ${d.host.workspaceDir}`;
+      document.getElementById("welcome-sub").textContent = `agy ${d.host.agyVersion} · ${d.host.workspaceDir}`;
 
       const sbDotCls = d.agyLoggedIn ? "w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5" : "w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5";
-      const hdrDotCls = d.agyLoggedIn ? "w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" : "w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0";
       document.getElementById("sb-acct-dot").className = sbDotCls;
-      document.getElementById("hdr-acct-dot").className = hdrDotCls;
       const emailTxt = d.agyLoggedIn ? (d.agyEmail || "Akun Aktif") : "Semua Akun OFF";
       const initial = (d.agyLoggedIn && d.agyEmail ? String(d.agyEmail).trim()[0] : "A").toUpperCase();
       const sbAv = document.getElementById("sb-acct-avatar");
-      const hdrAv = document.getElementById("hdr-acct-avatar");
       if (sbAv) sbAv.textContent = initial;
-      if (hdrAv) hdrAv.textContent = initial;
       document.getElementById("sb-acct-email").textContent = emailTxt;
-      document.getElementById("hdr-acct-label").textContent = d.agyLoggedIn ? (d.agyEmail || "Aktif") : "Akun OFF";
-
-      document.getElementById("agy-auth-status").innerHTML = d.agyLoggedIn
-        ? `<span style="color:var(--md-primary)">● Aktif:</span> <span class="font-semibold">${esc(d.agyEmail || "Akun Aktif")}</span>`
-        : `<span style="color:var(--md-subtext)">○ Semua OFF</span> · Pilih akun di Brankas untuk menyalakan`;
 
       const accs = d.agyAccounts || [];
+      const activeInVault = accs.some(a => a.active);
+      document.getElementById("agy-auth-status").innerHTML = d.agyLoggedIn
+        ? `<span style="color:var(--md-primary)">● Aktif:</span> <span class="font-semibold">${esc(d.agyEmail || "Akun Aktif")}</span>${!activeInVault ? ` <button onclick="agyLogout()" class="ml-2 m3-btn m3-btn-tonal px-2 py-0.5 text-[10.5px]">Matikan</button>` : ""}`
+        : `<span style="color:var(--md-subtext)">○ Nonaktif</span>`;
+
       document.getElementById("agy-vault-count").textContent = `${accs.length} akun`;
       const vList = document.getElementById("agy-vault-list");
       if (accs.length === 0) {
-        vList.innerHTML = `<div class="col-span-full" style="color:var(--md-subtext)">Belum ada akun tersimpan. Klik <b>+ Tambah Akun</b> untuk login OAuth.</div>`;
+        vList.innerHTML = `<div class="col-span-full" style="color:var(--md-subtext)">Belum ada akun tersimpan.</div>`;
       } else {
         vList.innerHTML = accs.map(a => `
           <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl" style="background:${a.active ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${a.active ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
             <div class="min-w-0">
               <div class="truncate font-semibold">${esc(a.email)}</div>
-              <div class="text-[10px] opacity-85">${a.active ? "● ON (Aktif)" : "○ OFF"}</div>
+              <div class="text-[10px] opacity-85">${a.active ? "● Aktif" : "○ Nonaktif"}</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               ${a.active ? `<button onclick="agyLogout()" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10.5px]">Matikan</button>` : `<button onclick="activateAgyAccount('${esc(a.email)}')" class="m3-btn m3-btn-pri px-2.5 py-1 text-[10.5px]">Pakai</button>`}
@@ -2826,14 +3007,10 @@
       const upSec = d.host?.uptimeSec || 0;
       const upStr = upSec >= 86400 ? `${Math.floor(upSec / 86400)}h ${Math.floor((upSec % 86400) / 3600)}j` : `${Math.floor(upSec / 3600)}j ${Math.floor((upSec % 3600) / 60)}m`;
 
-      document.getElementById("stat-tokens").textContent = fmtNum(d.sessionStats?.total || 0);
-      document.getElementById("stat-sessions").textContent = fmtNum(d.sessionStats?.count || 0);
-      document.getElementById("stat-ram").textContent = `${ram.usedMB}/${ram.totalMB} MB (${ramPct}%)`;
-      const sDisk = document.getElementById("stat-disk");
-      if (sDisk) sDisk.textContent = disk.ok ? `${disk.availGB} GB bebas / ${disk.totalGB} GB` : (!d.host?.disk ? "Perlu Restart Server" : "-");
-      const sCpu = document.getElementById("stat-cpu");
-      if (sCpu) sCpu.textContent = d.host?.cpuCount ? `${cpuCores}C · ${upStr}` : "Perlu Restart";
-      document.getElementById("stat-host").textContent = `${d.host.user} · ${d.host.nodeVersion}`;
+      const sTok = document.getElementById("stat-tokens");
+      if (sTok) sTok.textContent = fmtNum(d.sessionStats?.total || 0);
+      const sSess = document.getElementById("stat-sessions");
+      if (sSess) sSess.textContent = fmtNum(d.sessionStats?.count || 0);
 
       // VNC & File Manager Telemetry Strips
       const vncPill = document.getElementById("vnc-host-pill");
@@ -2841,11 +3018,11 @@
       const fmBar = document.getElementById("fm-disk-bar");
       if (disk.ok) {
         const diskColor = disk.usedPct >= 90 ? "var(--md-err-text)" : (disk.usedPct >= 75 ? "#d97706" : "var(--md-primary)");
-        if (fmSum) fmSum.textContent = `Sisa Disk: ${disk.availGB} GB bebas (${disk.usedPct}% terpakai)`;
+        if (fmSum) fmSum.textContent = `Sisa Disk: ${disk.availGB} GB (${disk.usedPct}%)`;
         if (fmBar) { fmBar.style.width = `${disk.usedPct}%`; fmBar.style.background = diskColor; }
-        if (vncPill) vncPill.textContent = `Disk ${disk.availGB} GB bebas · RAM ${ramPct}%`;
+        if (vncPill) vncPill.textContent = `Disk ${disk.availGB} GB · RAM ${ramPct}%`;
       } else if (!d.host?.disk) {
-        if (fmSum) fmSum.textContent = "Sisa Disk: Klik Restart ↻ di pojok atas";
+        if (fmSum) fmSum.textContent = "Sisa Disk: Perlu restart";
         if (vncPill) vncPill.textContent = `RAM ${ramPct}% · Perlu Restart`;
       }
 
@@ -2859,12 +3036,12 @@
       if (disk.ok && cDiskFree) {
         const dCol = disk.usedPct >= 90 ? "var(--md-err-text)" : (disk.usedPct >= 75 ? "#d97706" : "var(--md-primary)");
         cDiskFree.textContent = `${disk.availGB} GB bebas`;
-        if (cDiskPct) cDiskPct.textContent = `${disk.usedPct}% terpakai`;
+        if (cDiskPct) cDiskPct.textContent = `${disk.usedPct}%`;
         if (cDiskBar) { cDiskBar.style.width = `${disk.usedPct}%`; cDiskBar.style.background = dCol; }
-        if (cDiskDet) cDiskDet.textContent = `${disk.usedGB} GB terpakai dari ${disk.totalGB} GB (${disk.path})`;
+        if (cDiskDet) cDiskDet.textContent = `${disk.usedGB} / ${disk.totalGB} GB · ${disk.path}`;
       } else if (cDiskFree && !d.host?.disk) {
         cDiskFree.textContent = "Perlu Restart";
-        if (cDiskDet) cDiskDet.textContent = "Klik tombol Restart ↻ di pojok kanan atas untuk memuat API backend terbaru";
+        if (cDiskDet) cDiskDet.textContent = "Restart server untuk memuat API terbaru.";
       }
       const cRamFree = document.getElementById("cloud-ram-free");
       const cRamPct = document.getElementById("cloud-ram-pct");
@@ -3020,16 +3197,19 @@
       const { family, effort } = parseModelLabelParts(modelObj.id, modelObj.label);
       const meta = getEffortMeta(effort);
       if (lbl) lbl.textContent = family;
-      if (iconEl) iconEl.innerHTML = getModelSparkleSvg(family, meta.starColor);
+      if (iconEl) {
+        iconEl.style.color = "var(--md-subtext)";
+        iconEl.innerHTML = getModelSparkleSvg(family, "currentColor", true);
+      }
       if (effEl) {
         effEl.textContent = effort ? meta.label : "";
-        effEl.style.color = meta.color;
-        effEl.style.textShadow = meta.key === "xhigh" ? `0 0 10px ${meta.color}80` : "none";
+        effEl.style.color = "var(--md-subtext)";
+        effEl.style.textShadow = "none";
         effEl.classList.toggle("hidden", !effort);
       }
       if (btn) {
-        btn.style.borderColor = meta.key === "xhigh" ? `${meta.color}66` : "var(--md-outline)";
-        btn.style.boxShadow = meta.key === "xhigh" ? `0 0 14px ${meta.color}26` : "none";
+        btn.style.borderColor = "var(--md-outline)";
+        btn.style.boxShadow = "none";
       }
     }
 
@@ -3154,15 +3334,17 @@
       };
     }
 
-    function getModelSparkleSvg(family, color) {
+    function getModelSparkleSvg(family, color, monochrome = false) {
       const f = String(family || "").toLowerCase();
       if (f.includes("claude")) {
+        const stroke = monochrome ? "currentColor" : "#f97316";
         return `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18" stroke="#f97316" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round"/>
         </svg>`;
       }
+      const fill = monochrome ? "currentColor" : color;
       return `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 2.8c.55 4.95 4.25 8.65 9.2 9.2-4.95.55-8.65 4.25-9.2 9.2-.55-4.95-4.25-8.65-9.2-9.2 4.95-.55 8.65-4.25 9.2-9.2Z" fill="${color}"/>
+        <path d="M12 2.8c.55 4.95 4.25 8.65 9.2 9.2-4.95.55-8.65 4.25-9.2 9.2-.55-4.95-4.25-8.65-9.2-9.2 4.95-.55 8.65-4.25 9.2-9.2Z" fill="${fill}"/>
       </svg>`;
     }
 
@@ -3240,11 +3422,7 @@
               style="left:${getEffortThumbCssLeft(pct)};box-shadow:0 2px 10px rgba(0,0,0,0.45), 0 0 15px ${meta.color}99;"></div>
           </div>
           ${stepsHtml}
-          <div class="mt-3 flex items-center justify-between gap-2 px-0.5">
-            <span class="text-[10.5px] opacity-65 truncate">${isSingle ? "Model ini hanya memiliki 1 level effort" : "Geser atau ketuk level untuk mengganti"}</span>
-            <button type="button" onclick="closePicker()" class="px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition m3-hover shrink-0"
-              style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">Selesai</button>
-          </div>
+          ${isSingle ? `<div class="mt-2 px-0.5 text-[10.5px] opacity-60">1 level</div>` : ""}
         </div>`;
 
       if (!isSingle) bindEffortSliderEvents(group);
@@ -3531,7 +3709,11 @@
     function getFilteredSlash(query) {
       const q = query.trim().toLowerCase();
       if (!q.startsWith("/") || q.includes(" ")) return [];
-      return SLASH_COMMANDS.filter(c => c.cmd.startsWith(q) || c.desc.toLowerCase().includes(q.slice(1))).slice(0, 14);
+      const exactOnly = q.length > 1;
+      return SLASH_COMMANDS.filter(c => {
+        if (c.alias && !exactOnly) return false;
+        return c.cmd.startsWith(q) || (!c.alias && c.desc.toLowerCase().includes(q.slice(1)));
+      }).slice(0, 14);
     }
 
     function renderSlashMenu(items) {
@@ -3560,7 +3742,7 @@
       if (!inp.value.startsWith("/")) inp.value = "/";
       inp.focus();
       CHAT_STATE.slashIdx = 0;
-      renderSlashMenu(SLASH_COMMANDS);
+      renderSlashMenu(SLASH_COMMANDS.filter(c => !c.alias));
     }
 
     function pickSlashCmd(cmd, autoRun) {
@@ -3586,7 +3768,7 @@
       const menu = document.getElementById("chat-slashmenu");
       const val = document.getElementById("chat-input").value;
       if (!menu.classList.contains("hidden")) {
-        const items = (val === "/" || !val.startsWith("/")) ? SLASH_COMMANDS : getFilteredSlash(val);
+        const items = (val === "/" || !val.startsWith("/")) ? SLASH_COMMANDS.filter(c => !c.alias) : getFilteredSlash(val);
         if (event.key === "ArrowDown") {
           event.preventDefault();
           CHAT_STATE.slashIdx = (CHAT_STATE.slashIdx + 1) % Math.max(1, items.length);
@@ -3948,9 +4130,237 @@
     }
 
     let LB_DELETE_CTX = null;
+    let LB_ZOOM_BOUND = false;
+    const LB_ZOOM = {
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      min: 1,
+      max: 6,
+      dragging: false,
+      moved: false,
+      startX: 0,
+      startY: 0,
+      startTx: 0,
+      startTy: 0,
+      pinchStartDist: 0,
+      pinchStartScale: 1,
+      pinchStartTx: 0,
+      pinchStartTy: 0,
+      pinchStartMidX: 0,
+      pinchStartMidY: 0,
+      lastTapAt: 0,
+      lastTapX: 0,
+      lastTapY: 0,
+      mode: "image"
+    };
+
+    function getActiveLightboxEl() {
+      return LB_ZOOM.mode === "video"
+        ? document.getElementById("m3-lb-video")
+        : document.getElementById("m3-lb-img");
+    }
+
+    function applyLightboxTransform(smooth = false) {
+      const el = getActiveLightboxEl();
+      const stage = document.getElementById("m3-lb-stage");
+      const pctBtn = document.getElementById("m3-lb-zoom-pct");
+      if (LB_ZOOM.scale <= 1.001) {
+        LB_ZOOM.scale = 1;
+        LB_ZOOM.tx = 0;
+        LB_ZOOM.ty = 0;
+      } else if (stage) {
+        const maxTx = Math.max(0, (stage.clientWidth * (LB_ZOOM.scale - 1)) / 2 + 120);
+        const maxTy = Math.max(0, (stage.clientHeight * (LB_ZOOM.scale - 1)) / 2 + 120);
+        LB_ZOOM.tx = Math.max(-maxTx, Math.min(maxTx, LB_ZOOM.tx));
+        LB_ZOOM.ty = Math.max(-maxTy, Math.min(maxTy, LB_ZOOM.ty));
+      }
+      if (el) {
+        el.style.transition = smooth ? "transform 160ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+        el.style.transform = `translate3d(${LB_ZOOM.tx}px, ${LB_ZOOM.ty}px, 0) scale(${LB_ZOOM.scale})`;
+      }
+      if (stage) stage.classList.toggle("is-zoomed", LB_ZOOM.scale > 1.01);
+      if (pctBtn) pctBtn.textContent = `${Math.round(LB_ZOOM.scale * 100)}%`;
+    }
+
+    function resetLightboxZoom(smooth = true) {
+      LB_ZOOM.scale = 1;
+      LB_ZOOM.tx = 0;
+      LB_ZOOM.ty = 0;
+      applyLightboxTransform(smooth);
+    }
+
+    function setLightboxZoom(nextScale, clientX = null, clientY = null, smooth = false) {
+      const clamped = Math.max(LB_ZOOM.min, Math.min(LB_ZOOM.max, nextScale));
+      const stage = document.getElementById("m3-lb-stage");
+      if (stage && clientX !== null && clientY !== null && LB_ZOOM.scale > 0) {
+        const rect = stage.getBoundingClientRect();
+        const ox = clientX - (rect.left + rect.width / 2);
+        const oy = clientY - (rect.top + rect.height / 2);
+        const ratio = clamped / LB_ZOOM.scale;
+        LB_ZOOM.tx = ox - (ox - LB_ZOOM.tx) * ratio;
+        LB_ZOOM.ty = oy - (oy - LB_ZOOM.ty) * ratio;
+      }
+      LB_ZOOM.scale = clamped;
+      applyLightboxTransform(smooth);
+    }
+
+    function zoomLightboxBy(delta) {
+      setLightboxZoom(LB_ZOOM.scale + delta, null, null, true);
+    }
+
+    function initLightboxZoom() {
+      if (LB_ZOOM_BOUND) return;
+      const stage = document.getElementById("m3-lb-stage");
+      if (!stage) return;
+      LB_ZOOM_BOUND = true;
+
+      const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      stage.addEventListener("wheel", (e) => {
+        if (document.getElementById("m3-lightbox")?.classList.contains("hidden")) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        setLightboxZoom(LB_ZOOM.scale * factor, e.clientX, e.clientY, false);
+      }, { passive: false });
+
+      stage.addEventListener("dblclick", (e) => {
+        if (LB_ZOOM.mode === "video" && e.target.tagName === "VIDEO") return;
+        e.preventDefault();
+        if (LB_ZOOM.scale > 1.05) {
+          resetLightboxZoom(true);
+        } else {
+          setLightboxZoom(2.5, e.clientX, e.clientY, true);
+        }
+      });
+
+      stage.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (LB_ZOOM.mode === "video" && e.target.tagName === "VIDEO" && LB_ZOOM.scale <= 1.01) return;
+        LB_ZOOM.moved = false;
+        if (LB_ZOOM.scale > 1.01) {
+          LB_ZOOM.dragging = true;
+          LB_ZOOM.startX = e.clientX;
+          LB_ZOOM.startY = e.clientY;
+          LB_ZOOM.startTx = LB_ZOOM.tx;
+          LB_ZOOM.startTy = LB_ZOOM.ty;
+          stage.classList.add("is-dragging");
+          e.preventDefault();
+        }
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!LB_ZOOM.dragging) return;
+        const dx = e.clientX - LB_ZOOM.startX;
+        const dy = e.clientY - LB_ZOOM.startY;
+        if (Math.hypot(dx, dy) > 4) LB_ZOOM.moved = true;
+        LB_ZOOM.tx = LB_ZOOM.startTx + dx;
+        LB_ZOOM.ty = LB_ZOOM.startTy + dy;
+        applyLightboxTransform(false);
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!LB_ZOOM.dragging) return;
+        LB_ZOOM.dragging = false;
+        stage.classList.remove("is-dragging");
+      });
+
+      stage.addEventListener("click", (e) => {
+        if (LB_ZOOM.moved) { LB_ZOOM.moved = false; return; }
+        if (e.target === stage && LB_ZOOM.scale <= 1.01) closeLightbox();
+      });
+
+      stage.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+          const t1 = e.touches[0], t2 = e.touches[1];
+          LB_ZOOM.pinchStartDist = Math.max(10, touchDist(t1, t2));
+          LB_ZOOM.pinchStartScale = LB_ZOOM.scale;
+          LB_ZOOM.pinchStartTx = LB_ZOOM.tx;
+          LB_ZOOM.pinchStartTy = LB_ZOOM.ty;
+          const rect = stage.getBoundingClientRect();
+          LB_ZOOM.pinchStartMidX = (t1.clientX + t2.clientX) / 2 - (rect.left + rect.width / 2);
+          LB_ZOOM.pinchStartMidY = (t1.clientY + t2.clientY) / 2 - (rect.top + rect.height / 2);
+          LB_ZOOM.dragging = false;
+          LB_ZOOM.moved = true;
+          e.preventDefault();
+        } else if (e.touches.length === 1) {
+          const t = e.touches[0];
+          const now = Date.now();
+          if (now - LB_ZOOM.lastTapAt < 280 && Math.hypot(t.clientX - LB_ZOOM.lastTapX, t.clientY - LB_ZOOM.lastTapY) < 30) {
+            if (LB_ZOOM.mode !== "video" || LB_ZOOM.scale > 1.05) {
+              e.preventDefault();
+              if (LB_ZOOM.scale > 1.05) resetLightboxZoom(true);
+              else setLightboxZoom(2.5, t.clientX, t.clientY, true);
+              LB_ZOOM.lastTapAt = 0;
+              return;
+            }
+          }
+          LB_ZOOM.lastTapAt = now;
+          LB_ZOOM.lastTapX = t.clientX;
+          LB_ZOOM.lastTapY = t.clientY;
+          LB_ZOOM.moved = false;
+          if (LB_ZOOM.scale > 1.01) {
+            LB_ZOOM.dragging = true;
+            LB_ZOOM.startX = t.clientX;
+            LB_ZOOM.startY = t.clientY;
+            LB_ZOOM.startTx = LB_ZOOM.tx;
+            LB_ZOOM.startTy = LB_ZOOM.ty;
+          }
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2 && LB_ZOOM.pinchStartDist > 0) {
+          e.preventDefault();
+          const t1 = e.touches[0], t2 = e.touches[1];
+          const dist = touchDist(t1, t2);
+          const nextScale = Math.max(LB_ZOOM.min, Math.min(LB_ZOOM.max, LB_ZOOM.pinchStartScale * (dist / LB_ZOOM.pinchStartDist)));
+          const rect = stage.getBoundingClientRect();
+          const midX = (t1.clientX + t2.clientX) / 2 - (rect.left + rect.width / 2);
+          const midY = (t1.clientY + t2.clientY) / 2 - (rect.top + rect.height / 2);
+          const ratio = nextScale / LB_ZOOM.pinchStartScale;
+          LB_ZOOM.tx = midX - (LB_ZOOM.pinchStartMidX - LB_ZOOM.pinchStartTx) * ratio;
+          LB_ZOOM.ty = midY - (LB_ZOOM.pinchStartMidY - LB_ZOOM.pinchStartTy) * ratio;
+          LB_ZOOM.scale = nextScale;
+          applyLightboxTransform(false);
+        } else if (e.touches.length === 1 && LB_ZOOM.dragging && LB_ZOOM.scale > 1.01) {
+          e.preventDefault();
+          const t = e.touches[0];
+          const dx = t.clientX - LB_ZOOM.startX;
+          const dy = t.clientY - LB_ZOOM.startY;
+          if (Math.hypot(dx, dy) > 4) LB_ZOOM.moved = true;
+          LB_ZOOM.tx = LB_ZOOM.startTx + dx;
+          LB_ZOOM.ty = LB_ZOOM.startTy + dy;
+          applyLightboxTransform(false);
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchend", (e) => {
+        if (e.touches.length < 2) LB_ZOOM.pinchStartDist = 0;
+        if (e.touches.length === 0) LB_ZOOM.dragging = false;
+      });
+    }
+
     function openLightbox(url, title, opts = null) {
-      document.getElementById("m3-lb-img").src = url;
-      document.getElementById("m3-lb-title").textContent = title || "Preview Gambar";
+      initLightboxZoom();
+      const isVideo = Boolean(opts && opts.type === "video");
+      LB_ZOOM.mode = isVideo ? "video" : "image";
+      const imgEl = document.getElementById("m3-lb-img");
+      const vidEl = document.getElementById("m3-lb-video");
+      if (isVideo) {
+        imgEl.classList.add("hidden");
+        imgEl.src = "";
+        vidEl.classList.remove("hidden");
+        vidEl.src = url;
+      } else {
+        vidEl.pause();
+        vidEl.classList.add("hidden");
+        vidEl.src = "";
+        imgEl.classList.remove("hidden");
+        imgEl.src = url;
+      }
+      resetLightboxZoom(false);
+      document.getElementById("m3-lb-title").textContent = title || (isVideo ? "Preview Video" : "Preview Gambar");
       document.getElementById("m3-lb-dl").href = url + (url.includes("?") ? "&dl=1" : "?dl=1");
       LB_DELETE_CTX = (opts && opts.allowDelete && opts.path && !opts.protected) ? opts : null;
       const delBtn = document.getElementById("m3-lb-del-btn");
@@ -3959,7 +4369,11 @@
     }
     function closeLightbox() {
       document.getElementById("m3-lightbox").classList.add("hidden");
-      document.getElementById("m3-lb-img").src = "";
+      const imgEl = document.getElementById("m3-lb-img");
+      const vidEl = document.getElementById("m3-lb-video");
+      if (imgEl) { imgEl.src = ""; imgEl.style.transform = ""; }
+      if (vidEl) { vidEl.pause(); vidEl.src = ""; vidEl.style.transform = ""; }
+      resetLightboxZoom(false);
       LB_DELETE_CTX = null;
       const delBtn = document.getElementById("m3-lb-del-btn");
       if (delBtn) delBtn.classList.add("hidden");
@@ -4113,12 +4527,21 @@
       const body = document.getElementById("m3-fm-body");
       document.getElementById("m3-file-modal").classList.remove("hidden");
 
-      if (!targetLine && /\.(png|jpe?g|webp|gif|svg|bmp|avif)(\?.*)?$/i.test(clean)) {
-        body.innerHTML = `<img src="${esc(u)}" class="max-w-full max-h-[70vh] mx-auto rounded-2xl object-contain" />`;
+      if (!targetLine && /\.(png|jpe?g|webp|gif|svg|bmp|avif|ico)(\?.*)?$/i.test(clean)) {
+        const imgTitle = label || clean.split("/").pop() || "Gambar";
+        body.innerHTML = `
+          <div class="flex flex-col items-center">
+            <img src="${esc(u)}" data-url="${esc(u)}" data-label="${esc(imgTitle)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" class="cursor-zoom-in max-w-full max-h-[72vh] mx-auto rounded-2xl object-contain" title="Zoom" />
+          </div>`;
         return;
       }
-      if (!targetLine && /\.(mp4|webm|mov|m4v|mkv)(\?.*)?$/i.test(clean)) {
-        body.innerHTML = `<video controls autoplay playsinline src="${esc(u)}" class="w-full max-h-[70vh] rounded-2xl bg-black"></video>`;
+      if (!targetLine && /\.(mp4|webm|mov|m4v|mkv|ogv|avi|3gp)(\?.*)?$/i.test(clean)) {
+        const vidTitle = label || clean.split("/").pop() || "Video";
+        body.innerHTML = `
+          <div class="flex flex-col items-center gap-2.5">
+            <video controls autoplay playsinline src="${esc(u)}" class="w-full max-h-[68vh] rounded-2xl bg-black"></video>
+            <button type="button" data-url="${esc(u)}" data-label="${esc(vidTitle)}" onclick="openLightbox(this.dataset.url,this.dataset.label,{type:'video'})" class="m3-btn m3-btn-tonal px-3.5 py-1.5 text-xs">Layar Penuh</button>
+          </div>`;
         return;
       }
       if (!targetLine && /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i.test(clean)) {
@@ -4126,7 +4549,13 @@
         return;
       }
       if (!targetLine && /\.(pdf|html?)(\?.*)?$/i.test(clean)) {
-        body.innerHTML = `<iframe src="${esc(u)}" class="w-full h-[70vh] rounded-2xl bg-white border-0"></iframe>`;
+        body.innerHTML = `
+          <div class="space-y-2">
+            <iframe src="${esc(u)}" class="w-full h-[66vh] rounded-2xl bg-white border-0"></iframe>
+            <div class="flex justify-end">
+              <a href="${esc(u)}" target="_blank" rel="noopener" class="m3-btn m3-btn-tonal px-3.5 py-1.5 text-xs">Tab Baru</a>
+            </div>
+          </div>`;
         return;
       }
 
@@ -4184,22 +4613,22 @@
       const cleanLabel = String(label || "").replace(/^`+|`+$/g, "") || String(label || "");
       const inTable = Boolean(opts && opts.inTable);
       const isStreaming = Boolean(opts && opts.streaming);
-      if (isStreaming && (/\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|m4v|mkv|mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean))) {
+      if (isStreaming && (/\.(png|jpe?g|webp|gif|svg|bmp|avif|ico|mp4|webm|mov|m4v|mkv|ogv|avi|3gp|mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i.test(clean))) {
         return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md mono text-[11px]" style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)">${UI_SVG.file}<span>${esc(cleanLabel)}</span></span>`;
       }
-      if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
+      if (/\.(png|jpe?g|webp|gif|svg|bmp|avif|ico)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
         if (opts && opts.compact) {
           return `<img data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" src="${esc(u)}" alt="${esc(cleanLabel)}" title="${esc(cleanLabel)}" class="cursor-zoom-in w-[72px] h-[72px] sm:w-20 sm:h-20 shrink-0 rounded-xl object-cover shadow-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)" />`;
         }
         return `<div class="my-2"><img data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" src="${esc(u)}" alt="${esc(cleanLabel)}" title="${esc(cleanLabel)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /></div>`;
       }
-      if (/\.(mp4|webm|mov|m4v|mkv)(\?.*)?$/i.test(clean)) {
+      if (/\.(mp4|webm|mov|m4v|mkv|ogv|avi|3gp)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
         const dl = mediaUrl(clean, true);
-        return `<div class="my-2.5"><video controls playsinline preload="metadata" src="${esc(u)}" class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"></video><div class="flex items-center justify-between gap-2 mt-1 text-[11px] mono"><span class="truncate opacity-80">${esc(cleanLabel)}</span><a href="${esc(dl)}" download class="underline shrink-0" style="color:var(--md-primary)">Unduh Video</a></div></div>`;
+        return `<div class="my-2.5"><video controls playsinline preload="metadata" src="${esc(u)}" class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"></video><div class="flex items-center justify-between gap-2 mt-1 text-[11px] mono"><span class="truncate opacity-80">${esc(cleanLabel)}</span><div class="flex items-center gap-2 shrink-0"><button type="button" data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label,{type:'video'})" class="underline cursor-pointer" style="color:var(--md-primary)">Zoom</button><a href="${esc(dl)}" download class="underline" style="color:var(--md-primary)">Unduh Video</a></div></div></div>`;
       }
-      if (/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean)) {
+      if (/\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
         const dl = mediaUrl(clean, true);
         return `
@@ -4229,14 +4658,132 @@
         const dl = mediaUrl(clean, true);
         const szTxt = sizeBytes ? ` · ${Math.max(1, Math.round(sizeBytes / 1024))}KB` : "";
         return `
-          <div class="my-1.5 inline-flex items-center gap-2 px-3 py-2 rounded-2xl text-xs max-w-full" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
-            <span style="color:var(--md-subtext)">${UI_SVG.file}</span>
-            <span class="mono truncate max-w-[180px] sm:max-w-[260px]" title="${esc(clean)}">${esc(cleanLabel)}${esc(szTxt)}</span>
-            <button type="button" data-path="${esc(clean)}" data-label="${esc(cleanLabel)}" onclick="openFilePreviewModal(this.dataset.path,this.dataset.label)" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Buka</button>
-            <a href="${esc(dl)}" download class="m3-btn m3-btn-pri px-2.5 py-1 text-[11px] shrink-0">Unduh</a>
+          <div class="my-1.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl text-xs max-w-full" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+            <button type="button" data-path="${esc(clean)}" data-label="${esc(cleanLabel)}" onclick="openFilePreviewModal(this.dataset.path,this.dataset.label)" class="inline-flex items-center gap-1.5 min-w-0 hover:opacity-75 transition cursor-pointer" title="${esc(clean)}">
+              <span class="shrink-0" style="color:var(--md-subtext)">${UI_SVG.file}</span>
+              <span class="mono truncate max-w-[200px] sm:max-w-[290px]">${esc(cleanLabel)}${esc(szTxt)}</span>
+            </button>
+            <a href="${esc(dl)}" download class="m3-btn m3-btn-tonal w-7 h-7 inline-flex items-center justify-center shrink-0" title="Unduh">${UI_SVG.download}</a>
           </div>`;
       }
       return `<a href="${esc(clean)}" target="_blank" rel="noopener" class="underline font-medium [overflow-wrap:anywhere]" style="color:var(--md-primary)">${esc(cleanLabel)}</a>`;
+    }
+
+    function extractLegacyReasoning(raw, opts = {}) {
+      const src = String(raw || "");
+      if (!/<\/?reasoning>/i.test(src)) return { reasoning: "", text: src, open: false };
+
+      let tokenBase = "__AGY_CODE_MASK_";
+      while (src.includes(tokenBase)) tokenBase += "X";
+      const masked = [];
+      const mask = (m) => {
+        const id = `${tokenBase}${masked.length}__`;
+        masked.push(m);
+        return id;
+      };
+      const unmask = (str) => {
+        let out = str;
+        for (let i = masked.length - 1; i >= 0; i--) {
+          out = out.replace(`${tokenBase}${i}__`, () => masked[i]);
+        }
+        return out;
+      };
+
+      const maskInlineCodeLine = (line) => {
+        if (!line.includes("`")) return line;
+        let out = "";
+        let i = 0;
+        while (i < line.length) {
+          if (line[i] !== "`") {
+            out += line[i++];
+            continue;
+          }
+          let openEnd = i;
+          while (openEnd < line.length && line[openEnd] === "`") openEnd++;
+          const tickLen = openEnd - i;
+          let j = openEnd;
+          let closeEnd = -1;
+          while (j < line.length) {
+            if (line[j] !== "`") { j++; continue; }
+            let runEnd = j;
+            while (runEnd < line.length && line[runEnd] === "`") runEnd++;
+            if (runEnd - j === tickLen) {
+              closeEnd = runEnd;
+              break;
+            }
+            j = runEnd;
+          }
+          if (closeEnd >= 0) {
+            out += mask(line.slice(i, closeEnd));
+            i = closeEnd;
+          } else {
+            out += line.slice(i, openEnd);
+            i = openEnd;
+          }
+        }
+        return out;
+      };
+
+      const segments = src.match(/[^\r\n]*(?:\r?\n|$)/g) || [];
+      let work = "";
+      let fence = null;
+      let fenceBuf = "";
+      for (const seg of segments) {
+        if (seg === "") continue;
+        const eolMatch = seg.match(/\r?\n$/);
+        const eol = eolMatch ? eolMatch[0] : "";
+        const content = eol ? seg.slice(0, -eol.length) : seg;
+        if (fence) {
+          const closeM = content.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/);
+          if (closeM && closeM[1][0] === fence.ch && closeM[1].length >= fence.len) {
+            work += mask(fenceBuf + content) + eol;
+            fence = null;
+            fenceBuf = "";
+          } else {
+            fenceBuf += seg;
+          }
+          continue;
+        }
+        const openM = content.match(/^[ \t]*(`{3,}|~{3,})(.*)$/);
+        if (openM && !(openM[1][0] === "`" && openM[2].includes("`"))) {
+          fence = { ch: openM[1][0], len: openM[1].length };
+          fenceBuf = seg;
+          continue;
+        }
+        work += maskInlineCodeLine(content) + eol;
+      }
+      if (fence && fenceBuf) {
+        work += mask(fenceBuf);
+      }
+
+      const parts = [];
+      let open = false;
+      let changed = false;
+      work = work.replace(/(^|\r?\n)[ \t]*<reasoning>([\s\S]*?)<\/reasoning>[ \t]*(?=\r?\n|$)/gi, (full, lead, inner) => {
+        changed = true;
+        const cleaned = unmask(String(inner || "")).trim();
+        if (cleaned) parts.push(cleaned);
+        return lead;
+      });
+
+      if (opts && opts.streaming) {
+        const om = work.match(/(^|\r?\n)[ \t]*<reasoning>([\s\S]*)$/i);
+        if (om) {
+          changed = true;
+          const cleaned = unmask(String(om[2] || "")).trim();
+          if (cleaned) parts.push(cleaned);
+          work = work.slice(0, om.index) + (om[1] || "");
+          open = true;
+        }
+      }
+
+      if (!changed) return { reasoning: "", text: src, open: false };
+      work = work.replace(/(?:\r?\n){3,}/g, "\n\n").trim();
+      return {
+        reasoning: parts.join("\n\n").trim(),
+        text: unmask(work),
+        open
+      };
     }
 
     function renderMd(raw, opts = {}) {
@@ -4394,10 +4941,12 @@
           return `
             <div class="flex flex-col items-end">
               ${attHtml}
-              ${displayUserText ? `<div class="max-w-[85%] sm:max-w-[78%] rounded-[22px] rounded-br-[6px] px-4 py-2.5 whitespace-pre-wrap break-words leading-relaxed select-text"
-                style="background:var(--user-bubble);color:var(--user-text)">${esc(displayUserText)}</div>` : ""}
-              ${displayUserText ? `<div class="flex items-center justify-end gap-1 mt-1 text-[11px]" style="color:var(--md-subtext)">
-                <button type="button" onclick="copyMsgText(${realIdx})" class="px-2 py-0.5 rounded-lg m3-hover transition" title="Salin pesan">Salin</button>
+              ${displayUserText ? `<div class="agy-msg-card agy-msg-card-user max-w-[90%] sm:max-w-[80%]">
+                <div class="agy-msg-chrome flex items-center justify-between gap-3 mb-1 text-[10.5px] opacity-70">
+                  <span class="font-medium tracking-wide">Anda</span>
+                  <button type="button" onclick="copyMsgText(${realIdx})" class="px-1.5 py-0.5 rounded-md hover:bg-black/10 transition" title="Salin pesan">Salin</button>
+                </div>
+                <div class="agy-msg-selectable whitespace-pre-wrap break-words leading-relaxed">${esc(displayUserText)}</div>
               </div>` : ""}
             </div>`;
         }
@@ -4417,65 +4966,57 @@
               </details>`).join("")}</div>`
           : "";
 
+        const legacy = extractLegacyReasoning(m.text, { streaming: Boolean(m.streaming) });
+        const displayText = legacy.text;
+        const nativeThinking = String(m.thinking || "").trim();
         const reasoningParts = [];
-        let reasoningOpen = false;
-        let displayText = String(m.text || "");
-        displayText = displayText.replace(/<reasoning>([\s\S]*?)<\/reasoning>/gi, (_, inner) => {
-          const t = String(inner || "").trim();
-          if (t) reasoningParts.push(t);
-          return "";
-        }).trim();
-        if (m.streaming) {
-          const openMatch = displayText.match(/<reasoning>([\s\S]*)$/i);
-          if (openMatch) {
-            const t = openMatch[1].trim();
-            if (t) reasoningParts.push(t);
-            displayText = displayText.slice(0, openMatch.index).trim();
-            reasoningOpen = true;
-          } else {
-            // Avoid flashing partial "<rea..." or "</rea..." tags mid-stream
-            displayText = displayText.replace(/<\/?(?:r(?:e(?:a(?:s(?:o(?:n(?:i(?:n(?:g)?)?)?)?)?)?)?)?)?$/i, "").trim();
-          }
-        }
+        if (nativeThinking) reasoningParts.push(nativeThinking);
+        if (legacy.reasoning && legacy.reasoning !== nativeThinking) reasoningParts.push(legacy.reasoning);
         const reasoningText = reasoningParts.join("\n\n").trim();
+        const reasoningOpen = Boolean(m.streaming && (legacy.open || (nativeThinking && !displayText.trim())));
 
         const reasoningHtml = (SHOW_REASONING && (reasoningText || m.thinkingTokens))
-          ? `<details ${reasoningOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-              <summary class="cursor-pointer font-medium flex items-center gap-1.5" style="color:var(--md-primary)">
-                <span class="inline-flex items-center gap-1.5">${reasoningOpen ? `${UI_SVG.loader} Sedang Menalar...` : `${UI_SVG.brain} Proses Reasoning`}</span>
-                ${m.thinkingTokens ? `<span class="mono text-[10.5px] opacity-75">(${fmtNum(m.thinkingTokens)} think tok)</span>` : ""}
-              </summary>
-              ${reasoningText ? `<div class="mt-2 text-[12px] leading-relaxed opacity-90" style="color:var(--md-subtext)">${renderMd(reasoningText, { streaming: Boolean(m.streaming) })}</div>` : `<div class="mt-1.5 text-[11px]" style="color:var(--md-subtext)">Model memakai ${fmtNum(m.thinkingTokens || 0)} thinking tokens.</div>`}
-            </details>`
+          ? (reasoningText
+            ? `<details ${reasoningOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+                <summary class="cursor-pointer font-medium flex items-center gap-1.5" style="color:var(--md-primary)">
+                  <span class="inline-flex items-center gap-1.5">${reasoningOpen ? `${UI_SVG.loader} Menalar...` : `${UI_SVG.brain} Reasoning`}</span>
+                  ${m.thinkingTokens ? `<span class="mono text-[10.5px] opacity-70">${fmtNum(m.thinkingTokens)} tok</span>` : ""}
+                </summary>
+                <div class="mt-2 text-[12px] leading-relaxed opacity-90" style="color:var(--md-subtext)">${renderMd(reasoningText, { streaming: Boolean(m.streaming) })}</div>
+              </details>`
+            : `<div class="mb-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] mono" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-subtext)">${UI_SVG.brain}<span>${fmtNum(m.thinkingTokens)} tok</span></div>`)
           : "";
 
         const typingHtml = m.streaming
           ? (!displayText.trim()
-            ? `<div class="mt-1.5"><div class="agy-galaxy-wait"><span class="agy-galaxy-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="relative text-[11px] font-medium truncate" style="color:#e9d5ff">${esc(m.statusText || "Meramu jawaban...")}</span></div></div>`
+            ? `<div class="mt-1.5"><div class="agy-galaxy-wait"><span class="agy-galaxy-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="relative text-[11px] font-medium truncate" style="color:#e9d5ff">${esc(m.statusText || "Memproses...")}</span></div></div>`
             : `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`)
           : "";
 
         const actionsHtml = !m.streaming
-          ? `<div class="flex items-center justify-between flex-wrap gap-2 mt-2.5 pt-1 text-[11px]" style="color:var(--md-subtext)">
+          ? `<div class="agy-msg-chrome flex items-center justify-between flex-wrap gap-2 mt-3 pt-2 text-[11px]" style="color:var(--md-subtext);border-top:1px solid color-mix(in srgb, var(--md-outline) 65%, transparent)">
               <div class="flex items-center gap-1">
-                <button onclick="copyMsgText(${realIdx})" class="px-2 py-1 rounded-lg m3-hover flex items-center gap-1 transition" title="Salin teks">
+                <button type="button" onclick="copyMsgText(${realIdx})" class="px-2 py-1 rounded-lg m3-hover flex items-center gap-1 transition" title="Salin teks">
                   <span>Salin</span>
                 </button>
-                ${CHAT_STATE.convId ? `<button onclick="quickPrompt('/fork')" class="px-2 py-1 rounded-lg m3-hover transition" title="Cabangkan sesi dari sini">Fork</button>` : ""}
+                ${CHAT_STATE.convId ? `<button type="button" onclick="quickPrompt('/fork')" class="px-2 py-1 rounded-lg m3-hover transition" title="Cabangkan sesi">Fork</button>` : ""}
               </div>
               ${m.meta ? `<span class="mono text-[10.5px] opacity-80">${esc(m.meta)}</span>` : ""}
             </div>`
           : "";
 
-        const bodyHtml = `<div class="space-y-0.5 min-w-0">${renderMd(displayText, { streaming: Boolean(m.streaming) })}</div>`;
+        const bodyHtml = `<div class="agy-msg-selectable space-y-0.5 min-w-0">${renderMd(displayText, { streaming: Boolean(m.streaming) })}</div>`;
 
         return `
-          <div class="flex items-start gap-3 min-w-0">
-            <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${m.streaming ? "animate-pulse" : ""}"
-              style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
-              <span class="text-xs font-bold">✦</span>
+          <div class="agy-msg-card agy-msg-card-assistant min-w-0">
+            <div class="agy-msg-chrome flex items-center gap-2 mb-2.5">
+              <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${m.streaming ? "animate-pulse" : ""}"
+                style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+                <span class="text-[11px] font-bold">✦</span>
+              </div>
+              <span class="text-[11.5px] font-semibold tracking-tight truncate" style="color:var(--md-subtext)">AGY</span>
             </div>
-            <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <div class="min-w-0 [overflow-wrap:anywhere]">
               ${reasoningHtml}${toolsHtml}${bodyHtml}${typingHtml}${actionsHtml}
             </div>
           </div>`;
@@ -4484,7 +5025,7 @@
       const lastIdx = CHAT_STATE.messages.length - 1;
       const last = CHAT_STATE.messages[lastIdx];
       if (last && last.streaming && box.lastElementChild && box.lastElementChild.dataset && box.lastElementChild.dataset.streaming === "1") {
-        box.lastElementChild.outerHTML = renderOneMsg(last, lastIdx).replace('<div class="flex items-start gap-3 min-w-0">', '<div data-streaming="1" class="flex items-start gap-3 min-w-0">');
+        box.lastElementChild.outerHTML = renderOneMsg(last, lastIdx).replace('<div class="agy-msg-card agy-msg-card-assistant min-w-0">', '<div data-streaming="1" class="agy-msg-card agy-msg-card-assistant min-w-0">');
       } else {
         const limit = CHAT_STATE.showAllMsgs ? CHAT_STATE.messages.length : 30;
         const hiddenCount = Math.max(0, CHAT_STATE.messages.length - limit);
@@ -4496,7 +5037,7 @@
         box.innerHTML = moreBtn + visibleMsgs.map((m, idx) => {
           const html = renderOneMsg(m, startOffset + idx);
           return (idx === visibleMsgs.length - 1 && m.streaming)
-            ? html.replace('<div class="flex items-start gap-3 min-w-0">', '<div data-streaming="1" class="flex items-start gap-3 min-w-0">')
+            ? html.replace('<div class="agy-msg-card agy-msg-card-assistant min-w-0">', '<div data-streaming="1" class="agy-msg-card agy-msg-card-assistant min-w-0">')
             : html;
         }).join("");
       }
@@ -4820,8 +5361,8 @@
             return;
           }
           if (cmd === "help") {
-            const rows = SLASH_COMMANDS.map(c => `| \`${c.cmd}${c.hint ? " " + c.hint : ""}\` | ${c.cat} | ${c.desc} |`).join("\n");
-            return pushChatSysMsg(`### Daftar Slash Commands (\`/\`)\n\n| Command | Kategori | Fungsi |\n| --- | --- | --- |\n${rows}`, "/help");
+            const rows = SLASH_COMMANDS.filter(c => !c.alias).map(c => `| \`${c.cmd}${c.hint ? " " + c.hint : ""}\` | ${c.cat} | ${c.desc} |`).join("\n");
+            return pushChatSysMsg(`### Daftar Perintah\n\n| Command | Kategori | Fungsi |\n| --- | --- | --- |\n${rows}`, "/help");
           }
           if (cmd === "cd") {
             if (!arg) return pushChatSysMsg(`Workspace aktif sekarang: \`${OVERVIEW?.host?.workspaceDir || "-"}\`\n\nGunakan \`/cd /path/folder\` untuk mengganti.`, "/cd");
@@ -4929,7 +5470,7 @@
           if (cmd === "reasoning" || cmd === "thinking") {
             const next = arg.toLowerCase() === "on" ? true : arg.toLowerCase() === "off" ? false : !SHOW_REASONING;
             toggleReasoning(next, true);
-            return pushChatSysMsg(`**Show Reasoning** sekarang **${next ? "ON" : "OFF"}** (akan menampilkan blok proses penalaran \`<reasoning>\` sebelum jawaban).`, "/reasoning");
+            return pushChatSysMsg(`**Show Reasoning** sekarang **${next ? "ON" : "OFF"}** (murni show/hide proses thinking bawaan model — tidak menambah prompt/token).`, "/reasoning");
           }
           if (cmd === "effort") {
             const lv = arg.toLowerCase();
@@ -5053,7 +5594,6 @@
             conversationId: CHAT_STATE.convId,
             attachments: uploaded,
             agentMode: overrideMode,
-            showReasoning: SHOW_REASONING,
             addDirs: CHAT_STATE.addDirs,
             isBtw
           })
@@ -5098,7 +5638,7 @@
               } else if (ev.type === "compacted" && ev.session) {
                 const userTurns = CHAT_STATE.messages.slice(-2);
                 CHAT_STATE.messages = [...(ev.session.messages || []), ...userTurns];
-                showToast("Konteks sesi otomatis diringkas (Auto-Compact)");
+                showToast("Konteks diringkas");
               } else if (ev.type === "status") {
                 aiMsg.statusText = ev.text;
                 st.textContent = ev.text;
@@ -5112,7 +5652,7 @@
                 else aiMsg.toolCalls.push(ev.tool);
                 aiMsg.statusText = "Menyusun jawaban...";
               } else if (ev.type === "thinking") {
-                aiMsg.thinking = (aiMsg.thinking || "") + ev.text;
+                aiMsg.thinking = ev.replace ? ev.text : ((aiMsg.thinking || "") + ev.text);
                 aiMsg.statusText = "Sedang berpikir...";
                 st.textContent = "Berpikir...";
               } else if (ev.type === "delta") {
@@ -5127,6 +5667,7 @@
               } else if (ev.type === "done") {
                 receivedDone = true;
                 if (ev.response) aiMsg.text = ev.response;
+                if (ev.thinking) aiMsg.thinking = ev.thinking;
                 if (ev.meta) aiMsg.meta = ev.meta;
                 if (ev.usage?.thinking_tokens) aiMsg.thinkingTokens = ev.usage.thinking_tokens;
                 aiMsg.streaming = false;
@@ -5561,37 +6102,6 @@
         return;
       }
 
-      const memOv = document.getElementById("brain-mem-overview");
-      if (memOv) {
-        const showOv = BRAIN_TAB === "memory" || BRAIN_TAB === "user";
-        memOv.classList.toggle("hidden", !showOv);
-        if (showOv) {
-          const mLen = (BRAIN_STATE.files?.memory || "").length;
-          const mMax = BRAIN_STATE.config?.maxMemoryChars || 4000;
-          const mPct = Math.min(100, Math.round((mLen / Math.max(1, mMax)) * 100));
-          const uLen = (BRAIN_STATE.files?.user || "").length;
-          const uMax = BRAIN_STATE.config?.maxUserChars || 2500;
-          const uPct = Math.min(100, Math.round((uLen / Math.max(1, uMax)) * 100));
-          memOv.innerHTML = `
-            <button type="button" onclick="setBrainTab('memory')" class="p-3 rounded-2xl text-left transition m3-hover space-y-1.5" style="background:var(--md-surf-low);border:1px solid ${BRAIN_TAB === "memory" ? "var(--md-primary)" : "var(--md-outline)"}">
-              <div class="flex items-center justify-between text-xs font-semibold">
-                <span>Statistik MEMORY.md</span>
-                <span class="mono">${mPct}%</span>
-              </div>
-              <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--md-surf-highest)"><div class="h-full rounded-full" style="width:${mPct}%;background:var(--md-primary)"></div></div>
-              <div class="text-[10.5px] mono" style="color:var(--md-subtext)">${fmtNum(mLen)} / ${fmtNum(mMax)} chars · ${BRAIN_STATE.config?.memoryEnabled !== false ? "Aktif" : "OFF"}</div>
-            </button>
-            <button type="button" onclick="setBrainTab('user')" class="p-3 rounded-2xl text-left transition m3-hover space-y-1.5" style="background:var(--md-surf-low);border:1px solid ${BRAIN_TAB === "user" ? "var(--md-primary)" : "var(--md-outline)"}">
-              <div class="flex items-center justify-between text-xs font-semibold">
-                <span>Statistik USER.md</span>
-                <span class="mono">${uPct}%</span>
-              </div>
-              <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--md-surf-highest)"><div class="h-full rounded-full" style="width:${uPct}%;background:var(--md-primary)"></div></div>
-              <div class="text-[10.5px] mono" style="color:var(--md-subtext)">${fmtNum(uLen)} / ${fmtNum(uMax)} chars · ${BRAIN_STATE.config?.userEnabled !== false ? "Aktif" : "OFF"}</div>
-            </button>`;
-        }
-      }
-
       const pathMap = { soul: BRAIN_STATE.paths?.soulPath, memory: BRAIN_STATE.paths?.memoryPath, user: BRAIN_STATE.paths?.userPath };
       const enabledMap = { soul: "soulEnabled", memory: "memoryEnabled", user: "userEnabled" };
       const limitMap = { soul: "maxSoulChars", memory: "maxMemoryChars", user: "maxUserChars" };
@@ -5870,32 +6380,6 @@
         const d = await r.json();
         if (!d.ok) { if (pre) pre.textContent = d.error || "Gagal memuat log"; return; }
         document.getElementById("diag-meta").textContent = `Sumber: ${d.source} · Uptime: ${Math.floor((d.uptimeSec || 0) / 60)}m · Stream aktif: ${d.activeStreams || 0}`;
-        const cards = document.getElementById("diag-disk-cards");
-        if (cards) {
-          const ds = d.diskStats || {};
-          const ram = d.ram || {};
-          const stg = d.storage || {};
-          const dPct = ds.usedPct || 0;
-          const rPct = ram.totalMB > 0 ? Math.round((ram.usedMB / ram.totalMB) * 100) : 0;
-          cards.innerHTML = `
-            <div class="p-3 rounded-xl space-y-1.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-              <div class="flex items-center justify-between text-[11px]" style="color:var(--md-subtext)"><span>Sisa Disk (${esc(ds.path || "/")})</span><span class="mono font-semibold">${dPct}%</span></div>
-              <div class="font-bold mono text-sm">${ds.ok ? `${ds.availGB} GB bebas` : "-"}</div>
-              <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--md-surf-high)"><div class="h-full rounded-full" style="width:${dPct}%;background:${dPct >= 90 ? "var(--md-err-text)" : "var(--md-primary)"}"></div></div>
-              <div class="text-[10.5px] mono" style="color:var(--md-subtext)">Terpakai ${ds.usedGB || 0} / ${ds.totalGB || 0} GB</div>
-            </div>
-            <div class="p-3 rounded-xl space-y-1.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-              <div class="flex items-center justify-between text-[11px]" style="color:var(--md-subtext)"><span>RAM Host</span><span class="mono font-semibold">${rPct}%</span></div>
-              <div class="font-bold mono text-sm">${ram.freeMB || 0} MB bebas</div>
-              <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--md-surf-high)"><div class="h-full rounded-full" style="width:${rPct}%;background:${rPct >= 90 ? "var(--md-err-text)" : "var(--md-primary)"}"></div></div>
-              <div class="text-[10.5px] mono" style="color:var(--md-subtext)">Terpakai ${ram.usedMB || 0} / ${ram.totalMB || 0} MB</div>
-            </div>
-            <div class="p-3 rounded-xl space-y-1.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-              <div class="flex items-center justify-between text-[11px]" style="color:var(--md-subtext)"><span>Data &amp; Lampiran Web</span><span class="mono font-semibold">${stg.uploadsCount || 0} file</span></div>
-              <div class="font-bold mono text-sm">${((stg.uploadsBytes || 0) / (1024 * 1024)).toFixed(2)} MB</div>
-              <div class="text-[10.5px] mono" style="color:var(--md-subtext)">Riwayat chat: ${((stg.sessionsBytes || 0) / 1024).toFixed(0)} KB</div>
-            </div>`;
-        }
         const diskEl = document.getElementById("diag-disk-pre");
         if (d.disk) {
           diskEl.textContent = d.disk;
@@ -5962,12 +6446,19 @@
       loading: false
     };
     document.addEventListener("keydown", (ev) => {
+      const lbOpen = !document.getElementById("m3-lightbox")?.classList.contains("hidden");
+      if (lbOpen) {
+        if (ev.key === "Escape") { ev.preventDefault(); closeLightbox(); return; }
+        if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); zoomLightboxBy(0.5); return; }
+        if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); zoomLightboxBy(-0.5); return; }
+        if (ev.key === "0") { ev.preventDefault(); resetLightboxZoom(true); return; }
+        return;
+      }
       if (ev.key !== "Escape") return;
       if (MAIN_VIEW !== "gallery" || !GAL_STATE.selectMode) return;
-      const lbOpen = !document.getElementById("m3-lightbox")?.classList.contains("hidden");
       const fmOpen = !document.getElementById("m3-file-modal")?.classList.contains("hidden");
       const modalOpen = !document.getElementById("m3-modal")?.classList.contains("hidden");
-      if (lbOpen || fmOpen || modalOpen) return;
+      if (fmOpen || modalOpen) return;
       toggleGallerySelectMode(false);
     });
     function openGalleryView() {
@@ -6034,7 +6525,7 @@
         syncGallerySelectionDOM();
       } catch (e) {
         if (grid) {
-          grid.innerHTML = `<div class="col-span-full p-5 rounded-2xl text-center text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal memuat galeri: ${esc(e.message || "error")}. Jika baru diperbarui, klik tombol <b>Restart</b> di Web UI lalu Refresh.</div>`;
+          grid.innerHTML = `<div class="col-span-full p-5 rounded-2xl text-center text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal memuat galeri: ${esc(e.message || "error")}.</div>`;
         }
       } finally {
         GAL_STATE.loading = false;
@@ -6101,8 +6592,8 @@
 
       if (!list.length) {
         const hint = GAL_STATE.onlyCurrentSession && !activeConv
-          ? "Belum ada sesi obrolan aktif."
-          : (q ? "Tidak ada file yang cocok dengan pencarian." : "Belum ada file pada filter ini. File yang dibuat atau ditautkan AGY akan otomatis muncul di sini.");
+          ? "Belum ada sesi aktif."
+          : (q ? "Tidak ada hasil." : "Belum ada file.");
         grid.innerHTML = `<div class="col-span-full py-14 px-4 text-center space-y-2">
           <div class="text-sm font-semibold">Galeri Kosong</div>
           <div class="text-xs max-w-sm mx-auto" style="color:var(--md-subtext)">${esc(hint)}</div>

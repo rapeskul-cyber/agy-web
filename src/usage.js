@@ -39,11 +39,59 @@ function getModelRates(model) {
 
 function estimateCost(model, t) {
   const r = getModelRates(model);
-  const uncachedIn = Math.max(0, (t.input || 0) - (t.cache || 0));
-  const outTotal = (t.output || 0) + (t.thinking || 0);
-  const cost = (uncachedIn * r.input + (t.cache || 0) * r.cache + outTotal * r.output) / 1e6;
-  const savings = ((t.cache || 0) * Math.max(0, r.input - r.cache)) / 1e6;
+  // In agy CLI stream-json, input_tokens excludes cache_read_tokens (total = input + output).
+  const uncachedIn = Math.max(0, Number(t.input || 0));
+  const cachedIn = Math.max(0, Number(t.cache || 0));
+  const outTotal = Math.max(0, Number(t.output || 0)) + Math.max(0, Number(t.thinking || 0));
+  const cost = (uncachedIn * r.input + cachedIn * r.cache + outTotal * r.output) / 1e6;
+  const savings = (cachedIn * Math.max(0, r.input - r.cache)) / 1e6;
   return { cost, savings };
+}
+
+function normalizeLegacyEvents(allEvents) {
+  const asc = [...(Array.isArray(allEvents) ? allEvents : [])].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const lastCumBySess = new Map();
+  const normalized = new Map();
+  for (const ev of asc) {
+    if (!ev) continue;
+    if (ev.isDelta === true) {
+      normalized.set(ev, ev);
+      continue;
+    }
+    if (ev.ok === false || !ev.sessionId) {
+      normalized.set(ev, { ...ev, legacyCumDur: (ev.durationMs || 0) > 0 });
+      continue;
+    }
+    const cur = {
+      input: Number(ev.input || 0),
+      output: Number(ev.output || 0),
+      thinking: Number(ev.thinking || 0),
+      cache: Number(ev.cache || 0),
+      total: Number(ev.total || 0)
+    };
+    const prev = lastCumBySess.get(ev.sessionId);
+    const isMono = prev && cur.total >= prev.total && cur.input >= prev.input && cur.output >= prev.output && cur.cache >= prev.cache;
+    lastCumBySess.set(ev.sessionId, cur);
+    if (isMono) {
+      const dIn = cur.input - prev.input;
+      const dOut = cur.output - prev.output;
+      const dThink = Math.max(0, cur.thinking - prev.thinking);
+      const dCache = cur.cache - prev.cache;
+      const dTot = Math.max(dIn + dOut, cur.total - prev.total);
+      normalized.set(ev, {
+        ...ev,
+        input: dIn,
+        output: dOut,
+        thinking: dThink,
+        cache: dCache,
+        total: dTot,
+        legacyCumDur: true
+      });
+    } else {
+      normalized.set(ev, { ...ev, legacyCumDur: true });
+    }
+  }
+  return allEvents.map(ev => normalized.get(ev) || ev);
 }
 
 function recordUsageEvent(cfg, ev) {
@@ -63,6 +111,7 @@ function recordUsageEvent(cfg, ev) {
     cache: Number(ev.cache || 0),
     total: Number(ev.total || 0),
     durationMs: Math.max(0, Math.round(Number(ev.durationMs || 0))),
+    isDelta: ev.isDelta === true,
     ok: ev.ok !== false,
     error: ev.ok === false ? String(ev.error || "Error").slice(0, 400) : ""
   };
@@ -109,7 +158,7 @@ function buildSessionTurns(msgs) {
 function getAnalytics(cfg, range = "today", sessionsList = []) {
   const now = Date.now();
   const sinceMs = getRangeStartMs(range, now);
-  const allEvents = loadUsageEvents(cfg);
+  const allEvents = normalizeLegacyEvents(loadUsageEvents(cfg));
   const recordedSessIds = new Set(allEvents.map(e => e.sessionId).filter(Boolean));
   const sessLookup = new Map();
   const sessTurnsCache = new Map();
@@ -241,7 +290,7 @@ function getAnalytics(cfg, range = "today", sessionsList = []) {
     estCostUsd += cost;
     cacheSavingsUsd += savings;
 
-    if (ev.durationMs > 0) {
+    if (ev.durationMs > 0 && !ev.legacyCumDur) {
       durSum += ev.durationMs;
       durCnt += 1;
     }
@@ -291,7 +340,7 @@ function getAnalytics(cfg, range = "today", sessionsList = []) {
   const byModel = [...modelMap.values()]
     .map(m => ({
       ...m,
-      cacheHitPct: m.input > 0 ? Math.min(100, Math.round((m.cache / m.input) * 100)) : 0
+      cacheHitPct: (m.input + m.cache) > 0 ? Math.min(100, Math.round((m.cache / (m.input + m.cache)) * 100)) : 0
     }))
     .sort((a, b) => b.total - a.total || b.requests - a.requests);
 
@@ -299,7 +348,7 @@ function getAnalytics(cfg, range = "today", sessionsList = []) {
     .sort((a, b) => b.total - a.total || b.requests - a.requests)
     .slice(0, 15);
 
-  const cacheHitPct = inputTokens > 0 ? Math.min(100, Math.round((cachedTokens / inputTokens) * 100)) : 0;
+  const cacheHitPct = (inputTokens + cachedTokens) > 0 ? Math.min(100, Math.round((cachedTokens / (inputTokens + cachedTokens)) * 100)) : 0;
 
   return {
     ok: true,

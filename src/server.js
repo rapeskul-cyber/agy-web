@@ -16,6 +16,7 @@ const filesMgr = require("./files");
 const gallery = require("./gallery");
 const cron = require("./cron");
 const vncMod = require("./vnc");
+const terminalMod = require("./terminal");
 const usageLog = require("./usage");
 
 const MIME_MEDIA = {
@@ -206,6 +207,7 @@ function startServer(cfg) {
   const idAliases = new Map();
   const cronMgr = cron.createCronManager(cfg);
   const vncMgr = vncMod.createVncManager(cfg);
+  const terminalMgr = terminalMod.createTerminalManager(cfg);
   const pruneRuns = () => {
     if (runRegistry.size <= 80) return;
     const cutoff = Date.now() - 30 * 60 * 1000;
@@ -374,6 +376,10 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/vnc/stop" && req.method === "POST") {
       return sendJson(res, 200, vncMgr.stopManaged());
+    }
+
+    if (url.pathname === "/api/terminal/status" && req.method === "GET") {
+      return sendJson(res, 200, terminalMgr.getStatus());
     }
 
     if (url.pathname === "/api/gallery" && req.method === "GET") {
@@ -1258,7 +1264,7 @@ function startServer(cfg) {
     }
 
     if (url.pathname === "/api/agy/chat/stream" && req.method === "POST") {
-      const { message, model, conversationId, attachments, agentMode, showReasoning, addDirs, isBtw } = await readJsonBody(req);
+      const { message, model, conversationId, attachments, agentMode, addDirs, isBtw } = await readJsonBody(req);
       const attList = Array.isArray(attachments) ? attachments.filter(a => a && a.path) : [];
       if ((!message || !String(message).trim()) && attList.length === 0) {
         return sendJson(res, 400, { ok: false, error: "Pesan atau file tidak boleh kosong." });
@@ -1381,9 +1387,6 @@ function startServer(cfg) {
       const planHint = chosenAgentMode === "plan"
         ? "\n\n[MODE PLAN AKTIF: DILARANG membuat, mengedit, menghapus file, atau memanggil run_command/terminal (akses command dinonaktifkan dan akan auto-denied). Gunakan tool read-only saja untuk riset, lalu sajikan rencana langkah demi langkah dan tunggu persetujuan user sebelum mengeksekusi apa pun.]"
         : "";
-      const reasoningHint = showReasoning
-        ? "\n\n[Instruksi Show Reasoning: Sebelum menulis jawaban akhir, jabarkan langkah penalaran / analisis singkatmu secara terstruktur di dalam tag <reasoning>...</reasoning>, lalu tulis jawaban akhirmu setelah tag </reasoning>.]"
-        : (cliConvId ? "\n\n[Instruksi Show Reasoning: OFF — Jangan tulis tag <reasoning>...</reasoning>; langsung tulis jawaban akhir.]" : "");
 
       const agyArgs = [
         ...(chosenAgentMode === "auto" ? ["--dangerously-skip-permissions"] : []),
@@ -1449,8 +1452,14 @@ function startServer(cfg) {
         })(),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? `${fullPrompt}${modeHint}${planHint}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${modeHint}${planHint}${reasoningHint}`
+        "-p", cliConvId ? `${fullPrompt}${modeHint}${planHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${modeHint}${planHint}`
       ];
+
+      let transcriptConvId = cliConvId || "";
+      let transcriptOffsets = transcriptConvId
+        ? agy.getTranscriptOffsets(cfg.agyHome, transcriptConvId)
+        : { size: 0, fullSize: 0 };
+      let transcriptReadCache = { logsDir: "", startOffset: -1, fullStartOffset: -1, size: -1, mtimeMs: -1, fullSize: -1, fullMtimeMs: -1, text: "" };
 
       const child = spawn(cfg.agyBin, agyArgs, {
         cwd: cfg.workspaceDir,
@@ -1499,9 +1508,59 @@ function startServer(cfg) {
       let errBuf = "";
       let detectedConvId = rawConvId || cliConvId;
       let streamText = "";
+      let streamThinking = "";
+      let emittedThinking = "";
       let finalRes = null;
       const toolCalls = [];
       const activeTools = new Map();
+
+      const updateTranscriptConvId = (nextId) => {
+        const safe = String(nextId || "").trim();
+        if (!safe || !/^[a-zA-Z0-9-]+$/.test(safe)) return;
+        if (safe === transcriptConvId) return;
+        if (transcriptConvId) {
+          transcriptOffsets = { size: 0, fullSize: 0 };
+          transcriptReadCache = { logsDir: "", startOffset: -1, fullStartOffset: -1, size: -1, mtimeMs: -1, fullSize: -1, fullMtimeMs: -1, text: "" };
+        }
+        transcriptConvId = safe;
+      };
+
+      const syncThinking = (force = false, allowEmit = true) => {
+        if (streamThinking) {
+          runRecord.thinking = streamThinking;
+          if (allowEmit && streamThinking !== emittedThinking) {
+            if (streamThinking.startsWith(emittedThinking)) {
+              emit({ type: "thinking", text: streamThinking.slice(emittedThinking.length) });
+            } else {
+              emit({ type: "thinking", text: streamThinking, replace: true });
+            }
+            emittedThinking = streamThinking;
+          }
+          return streamThinking;
+        }
+        if (!transcriptConvId) return emittedThinking;
+        const txText = agy.readTranscriptThinking(cfg.agyHome, transcriptConvId, {
+          startOffset: transcriptOffsets.size,
+          fullStartOffset: transcriptOffsets.fullSize,
+          cache: force ? null : transcriptReadCache
+        });
+        if (!txText) return emittedThinking;
+        runRecord.thinking = txText;
+        if (txText !== emittedThinking) {
+          if (allowEmit) {
+            runRecord.statusText = "Sedang berpikir...";
+            if (!emittedThinking) {
+              emit({ type: "thinking", text: txText });
+            } else if (txText.startsWith(emittedThinking)) {
+              emit({ type: "thinking", text: txText.slice(emittedThinking.length) });
+            } else {
+              emit({ type: "thinking", text: txText, replace: true });
+            }
+          }
+          emittedThinking = txText;
+        }
+        return txText;
+      };
 
       const syncConvIdInDb = (nextConvId) => {
         if (isBtw || !nextConvId) return;
@@ -1519,7 +1578,7 @@ function startServer(cfg) {
         }
       };
 
-      const finalizeTurnInDb = ({ text, tools = [], meta = "", usage = null, finalConvId = "" }) => {
+      const finalizeTurnInDb = ({ text, thinking = "", tools = [], meta = "", usage = null, cliUsage = null, finalConvId = "" }) => {
         if (isBtw) return;
         const lookupId = finalConvId || currentSessId;
         if (!lookupId) return;
@@ -1548,6 +1607,9 @@ function startServer(cfg) {
         if (sess.activeRunId === runId) delete sess.activeRunId;
         sess.model = chosenModel;
         sess.updatedAt = nowFin;
+        if (cliUsage) {
+          sess.lastCliUsage = cliUsage;
+        }
         if (usage) {
           sess.usageTotals = sess.usageTotals || { input: 0, output: 0, thinking: 0, cache: 0, total: 0 };
           sess.usageTotals.input += usage.input_tokens || 0;
@@ -1560,6 +1622,7 @@ function startServer(cfg) {
         const finalMsg = {
           role: "assistant",
           text,
+          ...(thinking ? { thinking } : {}),
           toolCalls: tools,
           ...(meta ? { meta } : {}),
           ...(usage?.thinking_tokens ? { thinkingTokens: usage.thinking_tokens } : {})
@@ -1577,19 +1640,25 @@ function startServer(cfg) {
         if (!line) return;
         try {
           const ev = JSON.parse(line);
-          if (ev.conversation_id && ev.conversation_id !== detectedConvId) {
-            detectedConvId = ev.conversation_id;
-            runRecord.conversationId = detectedConvId;
-            syncConvIdInDb(detectedConvId);
-            emit({ type: "conv_id", conversationId: detectedConvId });
-          }
-          if (ev.event === "step_update" && ev.step_update) {
-            const su = ev.step_update;
-            if (su.conversation_id && su.conversation_id !== detectedConvId) {
-              detectedConvId = su.conversation_id;
+          if (ev.conversation_id) {
+            updateTranscriptConvId(ev.conversation_id);
+            if (ev.conversation_id !== detectedConvId) {
+              detectedConvId = ev.conversation_id;
               runRecord.conversationId = detectedConvId;
               syncConvIdInDb(detectedConvId);
               emit({ type: "conv_id", conversationId: detectedConvId });
+            }
+          }
+          if (ev.event === "step_update" && ev.step_update) {
+            const su = ev.step_update;
+            if (su.conversation_id) {
+              updateTranscriptConvId(su.conversation_id);
+              if (su.conversation_id !== detectedConvId) {
+                detectedConvId = su.conversation_id;
+                runRecord.conversationId = detectedConvId;
+                syncConvIdInDb(detectedConvId);
+                emit({ type: "conv_id", conversationId: detectedConvId });
+              }
             }
             if (su.step_type === "tool") {
               const ti = su.tool_info || {};
@@ -1620,9 +1689,16 @@ function startServer(cfg) {
             } else if (su.step_type === "thinking" || typeof su.thinking_delta === "string" || typeof su.thought_delta === "string") {
               const td = su.thinking_delta || su.thought_delta || su.text_delta || "";
               if (td) {
-                runRecord.thinking += td;
+                const prevStreamThinking = streamThinking;
+                streamThinking += td;
+                runRecord.thinking = streamThinking;
                 runRecord.statusText = "Sedang berpikir...";
-                emit({ type: "thinking", text: td });
+                if (emittedThinking && !prevStreamThinking) {
+                  emit({ type: "thinking", text: streamThinking, replace: true });
+                } else {
+                  emit({ type: "thinking", text: td });
+                }
+                emittedThinking = streamThinking;
               }
             } else if (su.step_type === "agent_response" && typeof su.text_delta === "string") {
               streamText += su.text_delta;
@@ -1630,8 +1706,13 @@ function startServer(cfg) {
               runRecord.statusText = "Mengetik...";
               emit({ type: "delta", text: su.text_delta });
             }
+            if (su.state === "DONE") {
+              syncThinking(false);
+            }
           } else if (ev.event === "result" && ev.result) {
             finalRes = ev.result;
+            if (finalRes.conversation_id) updateTranscriptConvId(finalRes.conversation_id);
+            syncThinking(true);
           }
         } catch (e) {}
       };
@@ -1662,6 +1743,8 @@ function startServer(cfg) {
           lineBuf = "";
         }
         if (activeStreams.get(streamKey) === child) activeStreams.delete(streamKey);
+        if (finalRes && finalRes.conversation_id) updateTranscriptConvId(finalRes.conversation_id);
+        const finalThinking = syncThinking(true, !child._abortedByUser);
         if (child._abortedByUser) {
           runRecord.running = false;
           runRecord.status = "aborted";
@@ -1669,6 +1752,7 @@ function startServer(cfg) {
           runRecord.updatedAt = Date.now();
           finalizeTurnInDb({
             text: streamText ? `${streamText}\n\n*(Dihentikan oleh user)*` : "*(Dihentikan oleh user)*",
+            thinking: finalThinking,
             tools: toolCalls,
             finalConvId: detectedConvId || currentSessId
           });
@@ -1684,6 +1768,7 @@ function startServer(cfg) {
           runRecord.updatedAt = Date.now();
           finalizeTurnInDb({
             text: `Error: ${errMsg}`,
+            thinking: finalThinking,
             tools: toolCalls,
             finalConvId: detectedConvId || currentSessId
           });
@@ -1695,7 +1780,8 @@ function startServer(cfg) {
               userMessage: baseText.slice(0, 500),
               ok: false,
               error: errMsg,
-              durationMs: Date.now() - runRecord.createdAt
+              isDelta: true,
+              durationMs: Math.max(0, Date.now() - runRecord.createdAt)
             });
           } catch (e) {}
           emit({ type: "error", error: errMsg });
@@ -1717,6 +1803,7 @@ function startServer(cfg) {
           runRecord.updatedAt = Date.now();
           finalizeTurnInDb({
             text: `Error: ${errMsg}`,
+            thinking: finalThinking,
             tools: toolCalls,
             finalConvId: detectedConvId || currentSessId
           });
@@ -1728,7 +1815,8 @@ function startServer(cfg) {
               userMessage: baseText.slice(0, 500),
               ok: false,
               error: errMsg,
-              durationMs: Date.now() - runRecord.createdAt
+              isDelta: true,
+              durationMs: Math.max(0, Date.now() - runRecord.createdAt)
             });
           } catch (e) {}
           emit({ type: "error", error: errMsg });
@@ -1739,8 +1827,38 @@ function startServer(cfg) {
         const replyText = effectiveReply || (toolCalls.length > 0 ? "*(Tool selesai dijalankan tanpa teks ringkasan akhir)*" : "(Tidak ada teks jawaban dari model)");
         const realConvId = (finalRes && finalRes.conversation_id) || detectedConvId;
         const finalConvId = isBtw ? rawConvId : realConvId;
-        const dur = finalRes ? finalRes.duration_seconds : 0;
-        const usage = finalRes ? finalRes.usage : null;
+        const turnDurationMs = Math.max(0, Date.now() - runRecord.createdAt);
+        const dur = turnDurationMs / 1000;
+        const rawUsage = finalRes ? finalRes.usage : null;
+        const curCliUsage = rawUsage ? {
+          input: Number(rawUsage.input_tokens || 0),
+          output: Number(rawUsage.output_tokens || 0),
+          thinking: Number(rawUsage.thinking_tokens || 0),
+          cache: Number(rawUsage.cache_read_tokens || 0),
+          total: Number(rawUsage.total_tokens || 0)
+        } : null;
+        const prevCliUsage = (cliConvId && !isSyntheticId && !isBtw && activeSess && activeSess.lastCliUsage) ? activeSess.lastCliUsage : null;
+        const isMonoUsage = curCliUsage && prevCliUsage
+          && curCliUsage.total >= Number(prevCliUsage.total || 0)
+          && curCliUsage.input >= Number(prevCliUsage.input || 0)
+          && curCliUsage.output >= Number(prevCliUsage.output || 0)
+          && curCliUsage.cache >= Number(prevCliUsage.cache || 0);
+        const usage = curCliUsage ? (isMonoUsage ? {
+          input_tokens: curCliUsage.input - Number(prevCliUsage.input || 0),
+          output_tokens: curCliUsage.output - Number(prevCliUsage.output || 0),
+          thinking_tokens: Math.max(0, curCliUsage.thinking - Number(prevCliUsage.thinking || 0)),
+          cache_read_tokens: curCliUsage.cache - Number(prevCliUsage.cache || 0),
+          total_tokens: Math.max(
+            (curCliUsage.input - Number(prevCliUsage.input || 0)) + (curCliUsage.output - Number(prevCliUsage.output || 0)),
+            curCliUsage.total - Number(prevCliUsage.total || 0)
+          )
+        } : {
+          input_tokens: curCliUsage.input,
+          output_tokens: curCliUsage.output,
+          thinking_tokens: curCliUsage.thinking,
+          cache_read_tokens: curCliUsage.cache,
+          total_tokens: curCliUsage.total
+        }) : null;
         const thinkTxt = usage && usage.thinking_tokens ? ` (${Number(usage.thinking_tokens).toLocaleString("id-ID")} think)` : "";
         const tokTxt = usage ? ` · ${Number(usage.total_tokens || 0).toLocaleString("id-ID")} tok${thinkTxt}` : "";
         const meta = `${chosenModel}${chosenAgentMode ? " · " + chosenAgentMode : ""} · ${Number(dur || 0).toFixed(1)}s${tokTxt}`;
@@ -1748,9 +1866,11 @@ function startServer(cfg) {
         if (!isBtw && (finalConvId || currentSessId)) {
           finalizeTurnInDb({
             text: replyText,
+            thinking: finalThinking,
             tools: toolCalls,
             meta,
             usage,
+            cliUsage: curCliUsage,
             finalConvId: finalConvId || currentSessId
           });
         }
@@ -1760,13 +1880,14 @@ function startServer(cfg) {
             sessionId: finalConvId || currentSessId || "",
             sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
             userMessage: baseText.slice(0, 500),
-            assistantPreview: String(replyText || "").replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "").trim().slice(0, 500),
+            assistantPreview: agy.extractLegacyReasoning(replyText).text.trim().slice(0, 500),
             input: usage?.input_tokens || 0,
             output: usage?.output_tokens || 0,
             thinking: usage?.thinking_tokens || 0,
             cache: usage?.cache_read_tokens || 0,
             total: usage?.total_tokens || 0,
-            durationMs: Math.round(Number(dur || 0) * 1000) || (Date.now() - runRecord.createdAt),
+            durationMs: turnDurationMs,
+            isDelta: true,
             ok: true
           });
         } catch (e) {}
@@ -1777,6 +1898,7 @@ function startServer(cfg) {
         runRecord.sessionId = outConvId || "";
         runRecord.conversationId = outConvId || "";
         runRecord.text = replyText;
+        runRecord.thinking = finalThinking;
         runRecord.meta = meta;
         runRecord.usage = usage;
         runRecord.statusText = "Siap";
@@ -1787,6 +1909,7 @@ function startServer(cfg) {
           type: "done",
           conversationId: outConvId,
           response: replyText,
+          ...(finalThinking ? { thinking: finalThinking } : {}),
           toolCalls,
           meta,
           usage
@@ -1798,6 +1921,10 @@ function startServer(cfg) {
 
     if (url.pathname === "/vnc" || url.pathname.startsWith("/vnc/")) {
       return vncMgr.handleHttp(req, res, url, isAuthed);
+    }
+
+    if (url.pathname === "/terminal" || url.pathname.startsWith("/terminal/")) {
+      return terminalMgr.handleHttp(req, res, url, isAuthed);
     }
 
     const PWA_STATIC = {
@@ -1850,20 +1977,33 @@ function startServer(cfg) {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    vncMgr.handleUpgrade(req, socket, head, isAuthed);
+    let pathname = "";
+    try { pathname = new URL(req.url, "http://localhost").pathname; } catch (e) { return socket.destroy(); }
+    if (pathname === "/terminal/ws") {
+      return terminalMgr.handleUpgrade(req, socket, head, isAuthed);
+    }
+    if (pathname.startsWith("/vnc") || pathname === "/websockify") {
+      return vncMgr.handleUpgrade(req, socket, head, isAuthed);
+    }
+    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+    return socket.destroy();
   });
 
   server.requestTimeout = 0;
   server.headersTimeout = 0;
   server.stopAllStreams = () => {
     try { cronMgr.stop(); } catch (e) {}
+    try { terminalMgr.stopAll(); } catch (e) {}
     for (const ch of activeStreams.values()) {
       ch._abortedByUser = true;
       try { ch.kill("SIGKILL"); } catch (e) {}
     }
     activeStreams.clear();
   };
-  server.on("close", () => { try { cronMgr.stop(); } catch (e) {} });
+  server.on("close", () => {
+    try { cronMgr.stop(); } catch (e) {}
+    try { terminalMgr.stopAll(); } catch (e) {}
+  });
 
   server.listen(cfg.port, cfg.host, () => {
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;
