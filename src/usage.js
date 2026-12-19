@@ -1,0 +1,241 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const MAX_EVENTS = 2000;
+
+function getUsagePath(cfg) {
+  return path.join(cfg.dataDir, "agy_usage_events.json");
+}
+
+function loadUsageEvents(cfg) {
+  try {
+    const p = getUsagePath(cfg);
+    if (!fs.existsSync(p)) return [];
+    const d = JSON.parse(fs.readFileSync(p, "utf8"));
+    return Array.isArray(d.events) ? d.events : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveUsageEvents(cfg, events) {
+  const p = getUsagePath(cfg);
+  const trimmed = (Array.isArray(events) ? events : []).slice(0, MAX_EVENTS);
+  const tmp = p + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify({ events: trimmed }, null, 2));
+  fs.renameSync(tmp, p);
+}
+
+function getModelRates(model) {
+  const m = String(model || "").toLowerCase();
+  if (m.includes("helium") || m.includes("flash") || m.includes("lite")) {
+    return { input: 0.30, cache: 0.075, output: 1.50 };
+  }
+  return { input: 1.25, cache: 0.31, output: 5.00 };
+}
+
+function estimateCost(model, t) {
+  const r = getModelRates(model);
+  const uncachedIn = Math.max(0, (t.input || 0) - (t.cache || 0));
+  const outTotal = (t.output || 0) + (t.thinking || 0);
+  const cost = (uncachedIn * r.input + (t.cache || 0) * r.cache + outTotal * r.output) / 1e6;
+  const savings = ((t.cache || 0) * Math.max(0, r.input - r.cache)) / 1e6;
+  return { cost, savings };
+}
+
+function recordUsageEvent(cfg, ev) {
+  const events = loadUsageEvents(cfg);
+  const item = {
+    id: crypto.randomBytes(6).toString("hex"),
+    ts: ev.ts || Date.now(),
+    model: String(ev.model || "unknown"),
+    sessionId: String(ev.sessionId || ""),
+    sessionTitle: String(ev.sessionTitle || "Sesi Chat").slice(0, 80),
+    accountEmail: String(ev.accountEmail || ""),
+    input: Number(ev.input || 0),
+    output: Number(ev.output || 0),
+    thinking: Number(ev.thinking || 0),
+    cache: Number(ev.cache || 0),
+    total: Number(ev.total || 0),
+    durationMs: Math.max(0, Math.round(Number(ev.durationMs || 0))),
+    ok: ev.ok !== false,
+    error: ev.ok === false ? String(ev.error || "Error").slice(0, 400) : ""
+  };
+  events.unshift(item);
+  saveUsageEvents(cfg, events);
+  return item;
+}
+
+function getRangeStartMs(range, now = Date.now()) {
+  const r = String(range || "today").toLowerCase();
+  if (r === "today") {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  if (r === "24h") return now - 24 * 3600 * 1000;
+  if (r === "7d") return now - 7 * 86400 * 1000;
+  if (r === "30d") return now - 30 * 86400 * 1000;
+  if (r === "60d") return now - 60 * 86400 * 1000;
+  return 0;
+}
+
+function getAnalytics(cfg, range = "today", sessionsList = []) {
+  const now = Date.now();
+  const sinceMs = getRangeStartMs(range, now);
+  const allEvents = loadUsageEvents(cfg);
+  const recordedSessIds = new Set(allEvents.map(e => e.sessionId).filter(Boolean));
+  const filtered = allEvents.filter(e => (e.ts || 0) >= sinceMs);
+
+  // Include historical session totals not yet captured by per-turn event log
+  const backfillEvents = [];
+  for (const s of Array.isArray(sessionsList) ? sessionsList : []) {
+    if (!s || !s.id || recordedSessIds.has(s.id)) continue;
+    const ut = s.usageTotals || {};
+    if (!ut.total && !ut.input && !ut.output) continue;
+    const ts = new Date(s.updatedAt || s.createdAt || 0).getTime();
+    if (!ts || ts < sinceMs) continue;
+    const turnCount = Math.max(1, (s.messages || []).filter(m => m && m.role === "assistant").length);
+    backfillEvents.push({
+      id: `hist-${s.id.slice(0, 8)}`,
+      ts,
+      model: s.model || "gemini-4-hydrogen-medium",
+      sessionId: s.id,
+      sessionTitle: String(s.title || "Sesi Riwayat").slice(0, 80),
+      accountEmail: "",
+      input: Number(ut.input || 0),
+      output: Number(ut.output || 0),
+      thinking: Number(ut.thinking || 0),
+      cache: Number(ut.cache || 0),
+      total: Number(ut.total || 0),
+      durationMs: 0,
+      ok: true,
+      error: "",
+      reqCount: turnCount,
+      isBackfill: true
+    });
+  }
+
+  const combined = [...filtered, ...backfillEvents].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  let totalRequests = 0;
+  let successRequests = 0;
+  let errorRequests = 0;
+  let inputTokens = 0;
+  let cachedTokens = 0;
+  let outputTokens = 0;
+  let thinkingTokens = 0;
+  let totalTokens = 0;
+  let estCostUsd = 0;
+  let cacheSavingsUsd = 0;
+  let durSum = 0;
+  let durCnt = 0;
+
+  const modelMap = new Map();
+  const sessMap = new Map();
+  const errors = [];
+
+  for (const ev of combined) {
+    const cnt = ev.reqCount || 1;
+    totalRequests += cnt;
+    if (ev.ok === false) {
+      errorRequests += cnt;
+      errors.push(ev);
+    } else {
+      successRequests += cnt;
+    }
+
+    inputTokens += ev.input || 0;
+    cachedTokens += ev.cache || 0;
+    outputTokens += ev.output || 0;
+    thinkingTokens += ev.thinking || 0;
+    totalTokens += ev.total || 0;
+
+    const { cost, savings } = estimateCost(ev.model, ev);
+    estCostUsd += cost;
+    cacheSavingsUsd += savings;
+
+    if (ev.durationMs > 0) {
+      durSum += ev.durationMs;
+      durCnt += 1;
+    }
+
+    const mKey = ev.model || "unknown";
+    if (!modelMap.has(mKey)) {
+      modelMap.set(mKey, {
+        model: mKey, requests: 0, errors: 0, input: 0, cache: 0, output: 0, thinking: 0, total: 0, estCostUsd: 0, cacheSavingsUsd: 0
+      });
+    }
+    const mm = modelMap.get(mKey);
+    mm.requests += cnt;
+    if (ev.ok === false) mm.errors += cnt;
+    mm.input += ev.input || 0;
+    mm.cache += ev.cache || 0;
+    mm.output += ev.output || 0;
+    mm.thinking += ev.thinking || 0;
+    mm.total += ev.total || 0;
+    mm.estCostUsd += cost;
+    mm.cacheSavingsUsd += savings;
+
+    if (ev.sessionId) {
+      if (!sessMap.has(ev.sessionId)) {
+        sessMap.set(ev.sessionId, {
+          sessionId: ev.sessionId, title: ev.sessionTitle || "Sesi Chat", model: mKey, requests: 0, total: 0, input: 0, cache: 0, output: 0, lastTs: ev.ts || 0
+        });
+      }
+      const sm = sessMap.get(ev.sessionId);
+      sm.requests += cnt;
+      sm.total += ev.total || 0;
+      sm.input += ev.input || 0;
+      sm.cache += ev.cache || 0;
+      sm.output += ev.output || 0;
+      if ((ev.ts || 0) > sm.lastTs) sm.lastTs = ev.ts || 0;
+    }
+  }
+
+  const byModel = [...modelMap.values()]
+    .map(m => ({
+      ...m,
+      cacheHitPct: m.input > 0 ? Math.min(100, Math.round((m.cache / m.input) * 100)) : 0
+    }))
+    .sort((a, b) => b.total - a.total || b.requests - a.requests);
+
+  const topSessions = [...sessMap.values()]
+    .sort((a, b) => b.total - a.total || b.requests - a.requests)
+    .slice(0, 15);
+
+  const cacheHitPct = inputTokens > 0 ? Math.min(100, Math.round((cachedTokens / inputTokens) * 100)) : 0;
+
+  return {
+    ok: true,
+    range: String(range || "today").toLowerCase(),
+    overview: {
+      totalRequests,
+      successRequests,
+      errorRequests,
+      inputTokens,
+      cachedTokens,
+      outputTokens,
+      thinkingTokens,
+      totalTokens,
+      estCostUsd,
+      cacheSavingsUsd,
+      cacheHitPct,
+      avgDurationMs: durCnt > 0 ? Math.round(durSum / durCnt) : 0
+    },
+    byModel,
+    topSessions,
+    recent: combined.slice(0, 50),
+    errors: errors.slice(0, 50)
+  };
+}
+
+function clearUsageEvents(cfg) {
+  saveUsageEvents(cfg, []);
+  return { ok: true };
+}
+
+module.exports = { recordUsageEvent, getAnalytics, clearUsageEvents };

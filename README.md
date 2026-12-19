@@ -87,17 +87,25 @@ Untuk memasang sebagai **systemd service** di VPS Linux (sebagai `root`):
 
 ## Features
 
-- **Gemini Web / ChatGPT Layout**: Collapsible sidebar history (dikelompokkan per hari), pencarian sesi, welcome prompt starters, editor-style response prose, dan tombol **Stop / Abort** saat streaming.
-- **Zero-Dependency Node.js Backend**: Hanya memakai modul bawaan Node.js (`http`, `fs`, `path`, `os`, `crypto`, `child_process`). Sangat ringan (~35 MB RAM saat standby).
+- **Clean White & Emoji-Free Minimalist UI**:
+  - Single adaptive top bar (switches cleanly between Model Picker in Chat mode and `← Obrolan` + page title on sub-pages).
+  - Unified sidebar with zero duplicate menus, crisp vector icons (`Lucide` + inline SVG, zero emojis), **Inter** + **JetBrains Mono** (`tabular-nums`) typography, and **Clean White** default theme plus **Charcoal**, **Sage**, **Ocean**, **Peach**, and **Violet** dark themes in Settings.
+  - Persistent model selection (`localStorage`) with automatic model reload when switching accounts in the Vault.
+  - **Show Reasoning ON by default** (renders `<reasoning>` blocks cleanly before answers) and mobile-friendly chat layout.
+- **Zero-Dependency Node.js Backend**: Uses only built-in Node.js modules (`http`, `fs`, `path`, `os`, `crypto`, `child_process`).
 - **Real CLI Capabilities (No Gimmick)**:
-  - Selector model **Low / Medium / High / XHigh** (`agy models`) untuk mengatur kedalaman berpikir model.
-  - Mode **Eksekusi** vs **Plan** (`--mode plan`), plus statistik real `thinking_tokens` & total token per respon.
-  - Live tool-calling progress cards (`ACTIVE` / `DONE` + input/output).
-- **Slash Commands (`/`)**: `/help`, `/usage`, `/quota`, `/credits`, `/context`, `/clear`, `/rename`, `/resume`, `/import`, `/fork`, `/rewind`, `/compact`, `/copy`, `/diff`, `/tasks`, `/add-dir`, `/cd`, `/model`, `/effort`, `/mode`, `/config`, `/skills`, `/agents`, `/hooks`, `/permissions`, `/plugin`, `/changelog`, `/plan`, `/btw`, `/logout`.
-- **Multi-Harness Session Import (`/import`)**: Import and continue sessions from **Antigravity CLI** (native `--conversation` resume), **Antigravity App/IDE**, **Hermes Agent**, **Claude Code**, **Codex CLI**, **Gemini CLI**, or paste/upload exported `.json`/`.jsonl`/`.md` transcripts.
-- **Multi-Account Vault & Quota Monitor**: Simpan beberapa akun AGY, switch ON/OFF, login OAuth baru langsung lewat CLI, dan pantau sisa limit 5 jam & mingguan.
-- **Media & File Preview**: Upload multi-file (hingga 25 MB), Lightbox zoom gambar, Video player dengan HTTP Range seek, Audio player Material You, tombol Copy kode, dan Live Preview HTML/SVG.
-- **Material You Themes**: Charcoal (default), Sage, Ocean, Peach, dan Violet.
+  - Dynamic model & effort detection via `agy models` (**Low / Medium / High / XHigh** — automatically picks up models available to your active account).
+  - Live tool-calling progress cards (`ACTIVE` / `DONE` + input/output) and real `thinking_tokens` / total token stats per response.
+  - `run_id` stream recovery across refreshes and background disconnects, plus HMAC-persistent login cookies across restarts.
+- **Usage & Analytics Dashboard**: Dedicated tab under **Brankas & Pengaturan** with `Overview`, `Details`, `Errors`, `Leaderboard`, and `Savings` views across `Today`, `24h`, `7D`, `30D`, `60D`, and `All` time ranges — tracks requests, input/cache/output/thinking tokens, estimated public API cost/cache savings, and historical session backfill.
+- **Brain & Skills**: Persistent `SOUL.md`, `MEMORY.md`, `USER.md`, and `SKILL.md` management with auto-inject, `GEMINI.md` sync, and custom/built-in skill filtering.
+- **File Manager & Host Telemetry (`Komputasi Awan`)**: Browse, preview, download, upload (with XHR streaming progress), rename, and delete server files; monitor real-time free disk, RAM, CPU cores/load, and upload cache cleanup.
+- **Built-In Same-Origin Desktop VNC (`/vnc/`)**: Zero-external-domain WebSocket/RFB bridge & reverse proxy with 1-click start/stop for `Xtigervnc` / `noVNC`.
+- **Scheduled Tasks (Cron)**: Persistent scheduler for AGY prompts or bash commands with quick templates, search, formatted Markdown output rendering, and execution history management (view/copy/delete single/clear all).
+- **Multi-Account Vault & Quota Monitor**: Store multiple AGY accounts in local `data/agy_vault.json`, switch ON/OFF, OAuth login via CLI, and monitor 5-hour & weekly quota limits (`/usage`).
+- **Multi-Harness Session Import (`/import`)**: Import and continue sessions from **Antigravity CLI** (native `--conversation` resume), **Antigravity App/IDE**, **Hermes Agent**, **Claude Code**, **Codex CLI**, **Gemini CLI**, or `.json`/`.jsonl`/`.md` transcripts.
+- **Slash Commands (`/`)**: `/help`, `/usage`, `/quota`, `/credits`, `/context`, `/clear`, `/rename`, `/resume`, `/import`, `/fork`, `/rewind`, `/compact`, `/copy`, `/diff`, `/tasks`, `/add-dir`, `/cd`, `/model`, `/effort`, `/mode`, `/reasoning`, `/config`, `/skills`, `/agents`, `/hooks`, `/permissions`, `/plugin`, `/changelog`, `/plan`, `/btw`, `/logout`.
+- **Media & File Preview**: Multi-file upload (up to 95 MB), image Lightbox, Video player with HTTP Range seek, Audio player with vector controls, code copy, and live HTML/SVG preview.
 
 ---
 

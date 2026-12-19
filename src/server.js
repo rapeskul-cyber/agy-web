@@ -11,6 +11,11 @@ const { spawn } = require("child_process");
 const agy = require("./agy");
 const importer = require("./importer");
 const brain = require("./brain");
+const settings = require("./settings");
+const filesMgr = require("./files");
+const cron = require("./cron");
+const vncMod = require("./vnc");
+const usageLog = require("./usage");
 
 const MIME_MEDIA = {
   ".png": "image/png",
@@ -79,6 +84,74 @@ function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
   });
 }
 
+function getHostRamMB() {
+  const fallbackTotal = Math.round(os.totalmem() / (1024 * 1024));
+  const fallbackFree = Math.round(os.freemem() / (1024 * 1024));
+  try {
+    if (process.platform === "linux" && fs.existsSync("/proc/meminfo")) {
+      const txt = fs.readFileSync("/proc/meminfo", "utf8");
+      const totalKb = Number((txt.match(/^MemTotal:\s+(\d+)/m) || [])[1] || 0);
+      const availKb = Number((txt.match(/^MemAvailable:\s+(\d+)/m) || [])[1] || 0);
+      if (totalKb > 0 && availKb > 0) {
+        const totalMB = Math.round(totalKb / 1024);
+        const freeMB = Math.round(availKb / 1024);
+        return { totalMB, usedMB: Math.max(0, totalMB - freeMB), freeMB };
+      }
+    }
+  } catch (e) {}
+  return { totalMB: fallbackTotal, usedMB: Math.max(0, fallbackTotal - fallbackFree), freeMB: fallbackFree };
+}
+
+function getHostDiskStats(targetPath) {
+  const dir = (targetPath && fs.existsSync(targetPath)) ? targetPath : "/";
+  try {
+    if (typeof fs.statfsSync === "function") {
+      const st = fs.statfsSync(dir);
+      const bsize = Number(st.bsize || 4096);
+      const blocks = Number(st.blocks || 0);
+      const bfree = Number(st.bfree || 0);
+      const bavail = Number(st.bavail ?? bfree);
+      const totalBytes = blocks * bsize;
+      const availBytes = bavail * bsize;
+      const usedBytes = Math.max(0, (blocks - bfree) * bsize);
+      const usedPct = totalBytes > 0 ? Math.min(100, Math.round(((totalBytes - availBytes) / totalBytes) * 100)) : 0;
+      const toGB = (b) => Number((b / (1024 * 1024 * 1024)).toFixed(2));
+      return {
+        ok: totalBytes > 0,
+        path: dir,
+        totalBytes,
+        usedBytes,
+        availBytes,
+        totalGB: toGB(totalBytes),
+        usedGB: toGB(usedBytes),
+        availGB: toGB(availBytes),
+        usedPct
+      };
+    }
+  } catch (e) {}
+  return { ok: false, path: dir, totalBytes: 0, usedBytes: 0, availBytes: 0, totalGB: 0, usedGB: 0, availGB: 0, usedPct: 0 };
+}
+
+function getStorageSummary(cfg) {
+  let uploadsCount = 0;
+  let uploadsBytes = 0;
+  try {
+    if (cfg.uploadDir && fs.existsSync(cfg.uploadDir)) {
+      for (const name of fs.readdirSync(cfg.uploadDir)) {
+        try {
+          const st = fs.statSync(path.join(cfg.uploadDir, name));
+          if (st.isFile()) { uploadsCount++; uploadsBytes += st.size; }
+        } catch (e) {}
+      }
+    }
+  } catch (e) {}
+  let sessionsBytes = 0;
+  try {
+    if (cfg.sessionsPath && fs.existsSync(cfg.sessionsPath)) sessionsBytes = fs.statSync(cfg.sessionsPath).size;
+  } catch (e) {}
+  return { uploadsCount, uploadsBytes, sessionsBytes };
+}
+
 function sendJson(res, code, data, extraHeaders = {}) {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", ...extraHeaders });
   res.end(JSON.stringify(data));
@@ -114,6 +187,8 @@ function startServer(cfg) {
   const activeStreams = new Map();
   const runRegistry = new Map();
   const idAliases = new Map();
+  const cronMgr = cron.createCronManager(cfg);
+  const vncMgr = vncMod.createVncManager(cfg);
   const pruneRuns = () => {
     if (runRegistry.size <= 80) return;
     const cutoff = Date.now() - 30 * 60 * 1000;
@@ -206,8 +281,9 @@ function startServer(cfg) {
         totals.thinking += ut.thinking || 0;
         totals.total += ut.total || 0;
       }
-      const totalMemMB = Math.round(os.totalmem() / (1024 * 1024));
-      const freeMemMB = Math.round(os.freemem() / (1024 * 1024));
+      const ram = getHostRamMB();
+      const disk = getHostDiskStats(cfg.workspaceDir || cfg.homeDir);
+      const storage = getStorageSummary(cfg);
       return sendJson(res, 200, {
         ok: true,
         bootId,
@@ -218,12 +294,333 @@ function startServer(cfg) {
           nodeVersion: process.version,
           agyVersion: cachedAgyVersion || "1.x",
           workspaceDir: cfg.workspaceDir,
-          ram: { totalMB: totalMemMB, usedMB: totalMemMB - freeMemMB, freeMB: freeMemMB }
+          cpuCount: os.cpus().length,
+          loadAvg: os.loadavg().map(n => Number(n.toFixed(2))),
+          uptimeSec: Math.round(os.uptime()),
+          ram,
+          disk,
+          storage
         },
         agyLoggedIn: vaultInfo.loggedIn,
         agyEmail: vaultInfo.email,
         agyAccounts: vaultInfo.accounts,
-        sessionStats: { count: db.sessions.length, ...totals }
+        sessionStats: { count: db.sessions.length, ...totals },
+        settings: settings.loadSettings(cfg)
+      });
+    }
+
+    if (url.pathname === "/api/settings" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, settings: settings.loadSettings(cfg) });
+    }
+
+    if (url.pathname === "/api/settings" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, { ok: true, settings: settings.saveSettings(cfg, body) });
+    }
+
+    if (url.pathname === "/api/storage/prune-uploads" && req.method === "POST") {
+      let deleted = 0;
+      let freedBytes = 0;
+      try {
+        if (cfg.uploadDir && fs.existsSync(cfg.uploadDir)) {
+          for (const name of fs.readdirSync(cfg.uploadDir)) {
+            const p = path.join(cfg.uploadDir, name);
+            try {
+              const st = fs.statSync(p);
+              if (st.isFile()) {
+                fs.unlinkSync(p);
+                deleted++;
+                freedBytes += st.size;
+              }
+            } catch (e) {}
+          }
+        }
+        return sendJson(res, 200, { ok: true, deleted, freedBytes, disk: getHostDiskStats(cfg.workspaceDir || cfg.homeDir), storage: getStorageSummary(cfg) });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e.message || "Gagal membersihkan cache upload." });
+      }
+    }
+
+    if (url.pathname === "/api/settings/reset" && req.method === "POST") {
+      const defaults = settings.getDefaultSettings(cfg);
+      return sendJson(res, 200, { ok: true, settings: settings.saveSettings(cfg, defaults) });
+    }
+
+    if (url.pathname === "/api/vnc/status" && req.method === "GET") {
+      return sendJson(res, 200, await vncMgr.getStatus());
+    }
+
+    if (url.pathname === "/api/vnc/start" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, await vncMgr.startManaged(body));
+    }
+
+    if (url.pathname === "/api/vnc/stop" && req.method === "POST") {
+      return sendJson(res, 200, vncMgr.stopManaged());
+    }
+
+    if (url.pathname === "/api/files/list" && req.method === "GET") {
+      try {
+        const dir = url.searchParams.get("dir") || cfg.workspaceDir || cfg.homeDir;
+        const showHidden = url.searchParams.get("hidden") === "1";
+        return sendJson(res, 200, filesMgr.listDirectory(cfg, dir, showHidden));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal membaca folder." });
+      }
+    }
+
+    if (url.pathname === "/api/files/read" && req.method === "POST") {
+      try {
+        const { path: targetPath } = await readJsonBody(req);
+        return sendJson(res, 200, filesMgr.readTextFile(targetPath));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal membaca file." });
+      }
+    }
+
+    if (url.pathname === "/api/files/save" && req.method === "POST") {
+      try {
+        const { path: targetPath, content } = await readJsonBody(req, 2 * 1024 * 1024);
+        return sendJson(res, 200, filesMgr.writeTextFile(targetPath, content));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal menyimpan file." });
+      }
+    }
+
+    if (url.pathname === "/api/files/mkdir" && req.method === "POST") {
+      try {
+        const { dir, name } = await readJsonBody(req);
+        return sendJson(res, 200, filesMgr.createFolder(dir, name));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal membuat folder." });
+      }
+    }
+
+    if (url.pathname === "/api/files/rename" && req.method === "POST") {
+      try {
+        const { path: targetPath, newName } = await readJsonBody(req);
+        return sendJson(res, 200, filesMgr.renameEntry(targetPath, newName));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal mengubah nama." });
+      }
+    }
+
+    if (url.pathname === "/api/files/delete" && req.method === "POST") {
+      try {
+        const { path: targetPath } = await readJsonBody(req);
+        return sendJson(res, 200, filesMgr.deleteEntry(cfg, targetPath));
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message || "Gagal menghapus item." });
+      }
+    }
+
+    if (url.pathname === "/api/files/upload" && req.method === "POST") {
+      const targetDir = path.resolve(cfg.workspaceDir || cfg.homeDir, url.searchParams.get("dir") || cfg.workspaceDir || cfg.homeDir);
+      const safeName = path.basename(url.searchParams.get("name") || "file.bin").replace(/[^a-zA-Z0-9._-]/g, "_") || "file.bin";
+      try {
+        if (!fs.statSync(targetDir).isDirectory()) throw new Error("Bukan folder");
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: "Folder tujuan tidak valid." });
+      }
+      const dest = path.join(targetDir, safeName);
+      const ws = fs.createWriteStream(dest);
+      let total = 0;
+      let failed = false;
+      const maxBytes = 95 * 1024 * 1024;
+      await new Promise((resolve) => {
+        req.on("data", (chunk) => {
+          if (failed) return;
+          total += chunk.length;
+          if (total > maxBytes) {
+            failed = true;
+            try { ws.destroy(); fs.unlinkSync(dest); } catch (e) {}
+            sendJson(res, 413, { ok: false, error: "Ukuran file melebihi batas 95 MB." });
+            req.destroy();
+            return resolve();
+          }
+          if (!ws.write(chunk)) {
+            req.pause();
+            ws.once("drain", () => { if (!failed) req.resume(); });
+          }
+        });
+        req.on("end", () => {
+          if (failed) return;
+          ws.end(() => {
+            if (!failed) {
+              failed = true;
+              sendJson(res, 200, { ok: true, name: safeName, path: dest, size: total });
+              resolve();
+            }
+          });
+        });
+        const onFail = () => {
+          if (failed) return;
+          failed = true;
+          try { ws.destroy(); fs.unlinkSync(dest); } catch (e) {}
+          sendJson(res, 500, { ok: false, error: "Upload ke folder gagal." });
+          resolve();
+        };
+        req.on("error", onFail);
+        ws.on("error", onFail);
+      });
+      return;
+    }
+
+    if (url.pathname === "/api/cron/list" && req.method === "GET") {
+      return sendJson(res, 200, cronMgr.list());
+    }
+
+    if (url.pathname === "/api/cron/save" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = cronMgr.save(body);
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/cron/toggle" && req.method === "POST") {
+      const { id, enabled } = await readJsonBody(req);
+      const d = cronMgr.toggle(id, enabled);
+      return sendJson(res, d.ok ? 200 : 404, d);
+    }
+
+    if (url.pathname === "/api/cron/delete" && req.method === "POST") {
+      const { id } = await readJsonBody(req);
+      const d = cronMgr.remove(id);
+      return sendJson(res, d.ok ? 200 : 404, d);
+    }
+
+    if (url.pathname === "/api/cron/run" && req.method === "POST") {
+      const { id } = await readJsonBody(req);
+      const d = await cronMgr.executeJob(id, "manual");
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/cron/history/delete" && req.method === "POST") {
+      const { id } = await readJsonBody(req);
+      const d = cronMgr.removeHistory(id);
+      return sendJson(res, d.ok ? 200 : 404, d);
+    }
+
+    if (url.pathname === "/api/cron/history/clear" && req.method === "POST") {
+      const { jobId } = await readJsonBody(req);
+      const d = cronMgr.clearHistory(jobId || "");
+      return sendJson(res, 200, d);
+    }
+
+    if (url.pathname === "/api/backup/export" && req.method === "GET") {
+      const bState = brain.getBrainState(cfg);
+      const db = agy.loadChatSessions(cfg);
+      const cronDb = cronMgr.list();
+      const customSkills = [];
+      for (const s of bState.skills || []) {
+        if (s.editable) {
+          try {
+            customSkills.push({
+              slug: s.slug || s.name,
+              name: s.name,
+              content: fs.readFileSync(s.path, "utf8")
+            });
+          } catch (e) {}
+        }
+      }
+      const bundle = {
+        format: "agy-web-backup-v1",
+        exportedAt: new Date().toISOString(),
+        settings: settings.loadSettings(cfg),
+        brain: {
+          config: bState.config,
+          files: bState.files,
+          customSkills
+        },
+        cron: { jobs: cronDb.jobs || [] },
+        sessions: db.sessions || []
+      };
+      const fileName = `agy-web-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Cache-Control": "no-store"
+      });
+      return res.end(JSON.stringify(bundle, null, 2));
+    }
+
+    if (url.pathname === "/api/backup/restore" && req.method === "POST") {
+      const body = await readJsonBody(req, 15 * 1024 * 1024);
+      if (!body || body.format !== "agy-web-backup-v1") {
+        return sendJson(res, 400, { ok: false, error: "Format file cadangan tidak valid (wajib agy-web-backup-v1)." });
+      }
+      const mode = body.restoreMode === "replace" ? "replace" : "merge";
+      let restoredSessions = 0;
+      let restoredSkills = 0;
+      if (body.settings && typeof body.settings === "object") {
+        settings.saveSettings(cfg, body.settings);
+      }
+      if (body.brain && typeof body.brain === "object") {
+        const bFiles = body.brain.files || {};
+        brain.saveBrainState(cfg, {
+          ...(typeof bFiles.soul === "string" ? { soul: bFiles.soul } : {}),
+          ...(typeof bFiles.memory === "string" ? { memory: bFiles.memory } : {}),
+          ...(typeof bFiles.user === "string" ? { user: bFiles.user } : {}),
+          ...(body.brain.config ? { config: body.brain.config } : {})
+        });
+        for (const sk of (body.brain.customSkills || [])) {
+          if (sk && (sk.slug || sk.name) && typeof sk.content === "string") {
+            const rSk = brain.saveCustomSkill(cfg, { name: sk.slug || sk.name, content: sk.content });
+            if (rSk.ok) restoredSkills++;
+          }
+        }
+      }
+      if (Array.isArray(body.sessions)) {
+        const db = agy.loadChatSessions(cfg);
+        if (mode === "replace") {
+          db.sessions = body.sessions;
+          restoredSessions = body.sessions.length;
+        } else {
+          const existingIds = new Set(db.sessions.map(s => s.id));
+          for (const s of body.sessions) {
+            if (s && s.id && !existingIds.has(s.id)) {
+              db.sessions.push(s);
+              existingIds.add(s.id);
+              restoredSessions++;
+            }
+          }
+        }
+        agy.saveChatSessions(cfg, db);
+      }
+      return sendJson(res, 200, { ok: true, restoredSessions, restoredSkills });
+    }
+
+    if (url.pathname === "/api/diagnostics/logs" && req.method === "GET") {
+      const hours = Math.max(1, Math.min(48, parseInt(url.searchParams.get("hours") || "1", 10) || 1));
+      const limit = Math.max(20, Math.min(400, parseInt(url.searchParams.get("lines") || "120", 10) || 120));
+      let logs = "";
+      let source = "journalctl";
+      const isSystemd = Boolean(process.env.INVOCATION_ID);
+      if (isSystemd && process.platform === "linux") {
+        const r = await agy.execAsync("journalctl", ["-u", "agy-web", "--since", `${hours} hours ago`, "-n", String(limit), "--no-pager"], { timeout: 6000, shell: false });
+        if (r.ok) logs = r.stdout.trim();
+      }
+      if (!logs && cfg.logPath && fs.existsSync(cfg.logPath)) {
+        source = cfg.logPath;
+        try {
+          const lines = fs.readFileSync(cfg.logPath, "utf8").split("\n");
+          logs = lines.slice(-limit).join("\n").trim();
+        } catch (e) {}
+      }
+      let diskTxt = "";
+      if (process.platform !== "win32") {
+        const df = await agy.execAsync("df", ["-h", cfg.dataDir], { timeout: 4000, shell: false });
+        if (df.ok) diskTxt = df.stdout.trim();
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        source,
+        uptimeSec: Math.round(process.uptime()),
+        activeStreams: activeStreams.size,
+        disk: diskTxt,
+        diskStats: getHostDiskStats(cfg.workspaceDir || cfg.homeDir),
+        ram: getHostRamMB(),
+        storage: getStorageSummary(cfg),
+        logs: logs || "(belum ada log tercatat)"
       });
     }
 
@@ -287,6 +684,16 @@ function startServer(cfg) {
     if (url.pathname === "/api/agy/usage" && req.method === "GET") {
       const d = await agy.fetchUsage(cfg);
       return sendJson(res, 200, d);
+    }
+
+    if (url.pathname === "/api/agy/analytics" && req.method === "GET") {
+      const range = url.searchParams.get("range") || "today";
+      const db = agy.loadChatSessions(cfg);
+      return sendJson(res, 200, usageLog.getAnalytics(cfg, range, db.sessions || []));
+    }
+
+    if (url.pathname === "/api/agy/analytics/clear" && req.method === "POST") {
+      return sendJson(res, 200, usageLog.clearUsageEvents(cfg));
     }
 
     if (url.pathname === "/api/agy/models" && req.method === "GET") {
@@ -549,49 +956,157 @@ function startServer(cfg) {
       return sendJson(res, d.ok ? 200 : (d.status || 400), d);
     }
 
+    if (url.pathname === "/api/agy/upload/status" && req.method === "GET") {
+      const safeId = (url.searchParams.get("uploadId") || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!safeId) return sendJson(res, 200, { ok: true, offset: 0 });
+      const partPath = path.join(cfg.uploadDir, `.part-${safeId}`);
+      try {
+        const st = fs.statSync(partPath);
+        return sendJson(res, 200, { ok: true, offset: st.size || 0 });
+      } catch (e) {
+        return sendJson(res, 200, { ok: true, offset: 0 });
+      }
+    }
+
     if (url.pathname === "/api/agy/upload" && req.method === "POST") {
       const rawName = url.searchParams.get("name") || "file.bin";
       const safeName = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, "_") || "file.bin";
-      const maxBytes = 25 * 1024 * 1024;
-      const chunks = [];
+      const maxBytes = 95 * 1024 * 1024;
+      fs.mkdirSync(cfg.uploadDir, { recursive: true });
+
+      const rawUploadId = url.searchParams.get("uploadId") || "";
+      const safeUploadId = rawUploadId.replace(/[^a-zA-Z0-9_-]/g, "");
+      if (safeUploadId) {
+        const chunkIndex = parseInt(url.searchParams.get("chunkIndex") || "0", 10);
+        const totalChunks = parseInt(url.searchParams.get("totalChunks") || "1", 10);
+        const offset = parseInt(url.searchParams.get("offset") || "0", 10);
+        const totalSize = parseInt(url.searchParams.get("totalSize") || "0", 10);
+        const maxChunkBytes = 8 * 1024 * 1024;
+
+        if (
+          !Number.isFinite(chunkIndex) || chunkIndex < 0 ||
+          !Number.isFinite(totalChunks) || totalChunks < 1 || chunkIndex >= totalChunks ||
+          !Number.isFinite(offset) || offset < 0 ||
+          totalSize > maxBytes || offset > maxBytes
+        ) {
+          return sendJson(res, 400, { ok: false, error: "Parameter chunk tidak valid atau ukuran melebihi 95 MB." });
+        }
+
+        if (chunkIndex === 0) {
+          console.log(`[upload] start id=${safeUploadId} name=${safeName} size=${totalSize} chunks=${totalChunks}`);
+          try {
+            const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+            for (const fn of fs.readdirSync(cfg.uploadDir)) {
+              if (fn.startsWith(".part-")) {
+                const fp = path.join(cfg.uploadDir, fn);
+                try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch (e) {}
+              }
+            }
+          } catch (e) {}
+        }
+
+        const chunks = [];
+        let cLen = 0;
+        let failed = false;
+        await new Promise((resolve) => {
+          req.on("data", (chunk) => {
+            if (failed) return;
+            cLen += chunk.length;
+            if (cLen > maxChunkBytes || offset + cLen > maxBytes) {
+              failed = true;
+              sendJson(res, 413, { ok: false, error: "Ukuran chunk/file melebihi batas 95 MB." });
+              req.destroy();
+              return resolve();
+            }
+            chunks.push(chunk);
+          });
+          req.on("end", () => { if (!failed) resolve(); });
+          req.on("error", () => {
+            if (!failed) {
+              failed = true;
+              sendJson(res, 500, { ok: false, error: "Chunk upload gagal." });
+              resolve();
+            }
+          });
+        });
+        if (failed) return;
+
+        const buf = Buffer.concat(chunks);
+        const partPath = path.join(cfg.uploadDir, `.part-${safeUploadId}`);
+        let fd;
+        try {
+          fd = fs.openSync(partPath, fs.existsSync(partPath) ? "r+" : "w+");
+          fs.writeSync(fd, buf, 0, buf.length, offset);
+        } finally {
+          if (fd !== undefined) try { fs.closeSync(fd); } catch (e) {}
+        }
+
+        const isLast = url.searchParams.get("isLast") === "1"
+          || (totalSize > 0 && offset + buf.length >= totalSize)
+          || (!url.searchParams.has("isLast") && chunkIndex === totalChunks - 1);
+        if (isLast) {
+          const dest = path.join(cfg.uploadDir, `${Date.now()}-${safeName}`);
+          const finalSize = fs.statSync(partPath).size;
+          fs.renameSync(partPath, dest);
+          console.log(`[upload] ok name=${safeName} size=${finalSize} chunk=${chunkIndex + 1}`);
+          return sendJson(res, 200, { ok: true, name: safeName, path: dest, size: finalSize });
+        }
+        return sendJson(res, 200, { ok: true, partial: true, chunkIndex, received: offset + buf.length });
+      }
+
+      const dest = path.join(cfg.uploadDir, `${Date.now()}-${safeName}`);
+      const ws = fs.createWriteStream(dest);
       let total = 0;
-      let aborted = false;
+      let settled = false;
+      const cleanup = () => {
+        try { ws.destroy(); } catch (e) {}
+        try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (e) {}
+      };
 
       await new Promise((resolve) => {
         req.on("data", (chunk) => {
-          if (aborted) return;
+          if (settled) return;
           total += chunk.length;
           if (total > maxBytes) {
-            aborted = true;
-            sendJson(res, 413, { ok: false, error: "Ukuran file melebihi batas 25 MB." });
+            settled = true;
+            cleanup();
+            sendJson(res, 413, { ok: false, error: "Ukuran file melebihi batas 95 MB." });
             req.destroy();
             return resolve();
           }
-          chunks.push(chunk);
-        });
-        req.on("end", () => { if (!aborted) resolve(); });
-        req.on("error", () => {
-          if (!aborted) {
-            aborted = true;
-            sendJson(res, 500, { ok: false, error: "Upload gagal." });
-            resolve();
+          if (!ws.write(chunk)) {
+            req.pause();
+            ws.once("drain", () => { if (!settled) req.resume(); });
           }
         });
+        req.on("end", () => {
+          if (settled) return;
+          ws.end(() => {
+            if (!settled) {
+              settled = true;
+              console.log(`[upload] ok name=${safeName} size=${total}`);
+              sendJson(res, 200, { ok: true, name: safeName, path: dest, size: total });
+              resolve();
+            }
+          });
+        });
+        const onFail = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          sendJson(res, 500, { ok: false, error: "Upload gagal." });
+          resolve();
+        };
+        req.on("error", onFail);
+        ws.on("error", onFail);
       });
-      if (aborted) return;
-
-      const buf = Buffer.concat(chunks);
-      fs.mkdirSync(cfg.uploadDir, { recursive: true });
-      const dest = path.join(cfg.uploadDir, `${Date.now()}-${safeName}`);
-      fs.writeFileSync(dest, buf);
-      console.log(`[upload] ok name=${safeName} size=${buf.length}`);
-      return sendJson(res, 200, { ok: true, name: safeName, path: dest, size: buf.length });
+      return;
     }
 
     if (url.pathname === "/api/media" && req.method === "GET") {
       const filePath = url.searchParams.get("path") || "";
       const dl = url.searchParams.get("dl") === "1";
-      const cleanPath = filePath.replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\//, "");
+      const cleanPath = filePath.replace(/#.*$/, "").replace(/^file:\/\/\/([a-zA-Z]:)/, "$1").replace(/^file:\/\//, "");
       if (!cleanPath || !path.isAbsolute(cleanPath)) {
         res.writeHead(400);
         return res.end("Invalid file path");
@@ -599,8 +1114,35 @@ function startServer(cfg) {
       let stat;
       try {
         stat = fs.statSync(cleanPath);
-        if (!stat.isFile()) throw new Error("Not file");
       } catch (e) {
+        res.writeHead(404);
+        return res.end("File not found");
+      }
+      if (stat.isDirectory()) {
+        if (dl) {
+          res.writeHead(400);
+          return res.end("Cannot download directory");
+        }
+        try {
+          const raw = fs.readdirSync(cleanPath, { withFileTypes: true });
+          const entries = raw
+            .map(d => {
+              const full = path.join(cleanPath, d.name);
+              let size = 0;
+              if (!d.isDirectory()) {
+                try { size = fs.statSync(full).size; } catch (e) {}
+              }
+              return { name: d.name, isDir: d.isDirectory(), size, path: full };
+            })
+            .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+            .slice(0, 200);
+          return sendJson(res, 200, { ok: true, isDirectory: true, path: cleanPath, entries });
+        } catch (e) {
+          res.writeHead(500);
+          return res.end("Cannot read directory");
+        }
+      }
+      if (!stat.isFile()) {
         res.writeHead(404);
         return res.end("File not found");
       }
@@ -657,29 +1199,115 @@ function startServer(cfg) {
       const chosenModel = /^[a-zA-Z0-9._-]+$/.test(String(model || "")) ? String(model) : "gemini-4-hydrogen-medium";
       const rawConvId = /^[a-zA-Z0-9-]+$/.test(String(conversationId || "")) ? String(conversationId) : "";
 
+      const webSettings = settings.loadSettings(cfg);
       const dbCheck = agy.loadChatSessions(cfg);
-      const activeSess = rawConvId ? dbCheck.sessions.find(x => x.id === rawConvId) : null;
-      const isSyntheticId = rawConvId.startsWith("fork-") || rawConvId.startsWith("cmp-") || rawConvId.startsWith("imp-") || Boolean(activeSess && activeSess.needsReseed);
-      const cliConvId = (rawConvId && !isSyntheticId && !isBtw) ? rawConvId : "";
-      const seedNote = (activeSess && (isSyntheticId || activeSess.seedSummary) && !cliConvId)
-        ? `[Konteks Riwayat Sebelumnya (Lanjutkan percakapan ini secara konsisten):\n${activeSess.seedSummary || ""}]\n\n`
-        : "";
+      let activeSess = rawConvId ? dbCheck.sessions.find(x => x.id === rawConvId) : null;
+      let isSyntheticId = rawConvId.startsWith("fork-") || rawConvId.startsWith("cmp-") || rawConvId.startsWith("imp-") || Boolean(activeSess && activeSess.needsReseed);
+      let cliConvId = (rawConvId && !isSyntheticId && !isBtw) ? rawConvId : "";
 
-      const chosenAgentMode = agentMode === "plan" ? "plan" : (agentMode === "accept-edits" ? "accept-edits" : "auto");
+      const effMode = agentMode || webSettings.defaultApprovalMode || "auto";
+      const chosenAgentMode = effMode === "plan" ? "plan" : (effMode === "accept-edits" ? "accept-edits" : "auto");
       const validDirs = Array.isArray(addDirs)
         ? addDirs.filter(d => typeof d === "string" && path.isAbsolute(d) && !d.includes("..")).slice(0, 5)
         : [];
       const dirFlags = [];
       for (const d of validDirs) { dirFlags.push("--add-dir", d); }
 
+      const runId = crypto.randomBytes(8).toString("hex");
+      const streamKey = rawConvId || `run-${runId}`;
+      const prevChild = activeStreams.get(streamKey);
+      if (prevChild) {
+        prevChild._abortedByUser = true;
+        try { prevChild.kill("SIGKILL"); } catch (e) {}
+      }
+
+      let currentSessId = isBtw ? "" : (rawConvId || `draft-${runId}`);
+      const runRecord = {
+        id: runId,
+        sessionId: currentSessId,
+        conversationId: rawConvId || cliConvId || "",
+        running: true,
+        status: "running",
+        statusText: `Memulai ${chosenModel}...`,
+        text: "",
+        thinking: "",
+        toolCalls: [],
+        meta: "",
+        usage: null,
+        error: "",
+        updatedAt: Date.now()
+      };
+      pruneRuns();
+      runRegistry.set(runId, runRecord);
+
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no"
+      });
+
+      let clientDisconnected = false;
+      const emit = (obj) => {
+        runRecord.updatedAt = Date.now();
+        try { if (!clientDisconnected && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch (e) {}
+      };
+      const pingTimer = setInterval(() => {
+        try { if (!clientDisconnected && !res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
+      }, 8000);
+      res.on("close", () => {
+        clearInterval(pingTimer);
+        clientDisconnected = true;
+      });
+
+      emit({ type: "run_id", runId, sessionId: currentSessId });
+
+      if (webSettings.autoCompactEnabled && !isBtw && activeSess && !rawConvId.startsWith("draft-")) {
+        const msgCount = (activeSess.messages || []).length;
+        const tokDelta = (activeSess.usageTotals?.total || 0) - (activeSess.lastCompactedAtTokens || 0);
+        const needCompact = (msgCount >= webSettings.autoCompactThresholdMsgs || tokDelta >= webSettings.autoCompactMaxTokens)
+          && msgCount > (webSettings.autoCompactKeepRecent + 2);
+        if (needCompact) {
+          emit({ type: "status", text: "Auto-compact konteks panjang..." });
+          try {
+            const cmp = await agy.compactSession(cfg, {
+              id: activeSess.id,
+              model: chosenModel,
+              keepRecent: webSettings.autoCompactKeepRecent,
+              replaceInPlace: true
+            });
+            if (cmp.ok && cmp.session) {
+              const dbPostCmp = agy.loadChatSessions(cfg);
+              const sCmp = dbPostCmp.sessions.find(x => x.id === activeSess.id);
+              if (sCmp) {
+                sCmp.lastCompactedAtTokens = activeSess.usageTotals?.total || 0;
+                agy.saveChatSessions(cfg, dbPostCmp);
+                activeSess = sCmp;
+              } else {
+                activeSess = cmp.session;
+              }
+              isSyntheticId = true;
+              cliConvId = "";
+              emit({ type: "compacted", session: activeSess });
+            }
+          } catch (e) {}
+        }
+      }
+
+      const seedNote = (activeSess && (isSyntheticId || activeSess.seedSummary) && !cliConvId)
+        ? `[Konteks Riwayat Sebelumnya (Lanjutkan percakapan ini secara konsisten):\n${activeSess.seedSummary || ""}]\n\n`
+        : "";
       const webSysHint = "[Konteks Web UI: User membaca balasanmu di AGY Web UI yang SUDAH mendukung preview langsung gambar (.png/.jpg/.webp/.gif/.svg), video (.mp4/.webm/.mov), audio (.mp3/.wav/.ogg/.m4a), dan HTML/SVG. JANGAN bilang tidak bisa mengirim/memutar media di terminal. Jika ada file media lokal atau hasil unduhan, tampilkan dengan format markdown ![nama](file:///path/lengkap) untuk gambar atau [nama](file:///path/lengkap) untuk video/audio agar langsung ter-render/terputar di web.]";
       const brainBlock = !cliConvId ? brain.buildBrainPromptBlock(cfg) : "";
+      const modeHint = chosenAgentMode === "accept-edits"
+        ? "\n\n[Mode Persetujuan: Accept Edits — utamakan hanya membaca/mengedit file yang relevan tanpa perintah destruktif/restart tanpa persetujuan user.]"
+        : "";
       const planHint = chosenAgentMode === "plan"
         ? "\n\n[MODE PLAN AKTIF: DILARANG membuat, mengedit, menghapus file, atau menjalankan perintah yang mengubah sistem. Gunakan tool read-only saja untuk riset, lalu sajikan rencana langkah demi langkah dan tunggu persetujuan user sebelum mengeksekusi apa pun.]"
         : "";
       const reasoningHint = showReasoning
         ? "\n\n[Instruksi Show Reasoning: Sebelum menulis jawaban akhir, jabarkan langkah penalaran / analisis singkatmu secara terstruktur di dalam tag <reasoning>...</reasoning>, lalu tulis jawaban akhirmu setelah tag </reasoning>.]"
-        : "";
+        : (cliConvId ? "\n\n[Instruksi Show Reasoning: OFF — Jangan tulis tag <reasoning>...</reasoning>; langsung tulis jawaban akhir.]" : "");
 
       const agyArgs = [
         ...(chosenAgentMode === "auto" ? ["--dangerously-skip-permissions"] : []),
@@ -744,7 +1372,7 @@ function startServer(cfg) {
         })(),
         ...dirFlags,
         ...(cliConvId ? ["--conversation", cliConvId] : []),
-        "-p", cliConvId ? `${fullPrompt}${planHint}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${planHint}${reasoningHint}`
+        "-p", cliConvId ? `${fullPrompt}${modeHint}${reasoningHint}` : `${fullPrompt}${seedNote ? `\n\n${seedNote}` : ""}\n\n${webSysHint}${brainBlock ? `\n\n${brainBlock}` : ""}${modeHint}${reasoningHint}`
       ];
 
       const child = spawn(cfg.agyBin, agyArgs, {
@@ -753,18 +1381,10 @@ function startServer(cfg) {
         shell: agy.needsShell(cfg.agyBin)
       });
 
-      const runId = crypto.randomBytes(8).toString("hex");
-      const streamKey = rawConvId || `run-${runId}`;
-      const prevChild = activeStreams.get(streamKey);
-      if (prevChild) {
-        prevChild._abortedByUser = true;
-        try { prevChild.kill("SIGKILL"); } catch (e) {}
-      }
       child._streamKey = streamKey;
       activeStreams.set(streamKey, child);
 
       const uiUserText = baseText + (attList.length ? "\n" + attList.map(a => `📎 ${a.name}`).join("  ") : "");
-      let currentSessId = isBtw ? "" : (rawConvId || `draft-${runId}`);
       if (!isBtw && currentSessId) {
         const dbInit = agy.loadChatSessions(cfg);
         let sess = dbInit.sessions.find(x => x.id === currentSessId);
@@ -796,41 +1416,6 @@ function startServer(cfg) {
         agy.saveChatSessions(cfg, dbInit);
       }
 
-      const runRecord = {
-        id: runId,
-        sessionId: currentSessId,
-        conversationId: rawConvId || cliConvId || "",
-        running: true,
-        status: "running",
-        statusText: `Memulai ${chosenModel}...`,
-        text: "",
-        thinking: "",
-        toolCalls: [],
-        meta: "",
-        usage: null,
-        error: "",
-        updatedAt: Date.now()
-      };
-      pruneRuns();
-      runRegistry.set(runId, runRecord);
-
-      res.writeHead(200, {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "Connection": "keep-alive",
-        "X-Accel-Buffering": "no"
-      });
-
-      let clientDisconnected = false;
-      const emit = (obj) => {
-        runRecord.updatedAt = Date.now();
-        try { if (!clientDisconnected && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch (e) {}
-      };
-      const pingTimer = setInterval(() => {
-        try { if (!clientDisconnected && !res.writableEnded) res.write(": keepalive\n\n"); } catch (e) {}
-      }, 8000);
-
-      emit({ type: "run_id", runId, sessionId: currentSessId });
       emit({ type: "status", text: `Memulai ${chosenModel}...` });
 
       let lineBuf = "";
@@ -986,10 +1571,12 @@ function startServer(cfg) {
         errBuf += `\nSpawn error: ${err.message}`;
       });
 
-      res.on("close", () => {
-        clearInterval(pingTimer);
-        clientDisconnected = true;
-      });
+      if (res.listeners("close").length === 0) {
+        res.on("close", () => {
+          clearInterval(pingTimer);
+          clientDisconnected = true;
+        });
+      }
 
       child.on("close", (code, signal) => {
         clearInterval(pingTimer);
@@ -1023,6 +1610,16 @@ function startServer(cfg) {
             tools: toolCalls,
             finalConvId: detectedConvId || currentSessId
           });
+          try {
+            usageLog.recordUsageEvent(cfg, {
+              model: chosenModel,
+              sessionId: detectedConvId || currentSessId || "",
+              sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+              ok: false,
+              error: errMsg,
+              durationMs: Date.now() - runRecord.createdAt
+            });
+          } catch (e) {}
           emit({ type: "error", error: errMsg });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
@@ -1045,6 +1642,16 @@ function startServer(cfg) {
             tools: toolCalls,
             finalConvId: detectedConvId || currentSessId
           });
+          try {
+            usageLog.recordUsageEvent(cfg, {
+              model: chosenModel,
+              sessionId: detectedConvId || currentSessId || "",
+              sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+              ok: false,
+              error: errMsg,
+              durationMs: Date.now() - runRecord.createdAt
+            });
+          } catch (e) {}
           emit({ type: "error", error: errMsg });
           if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
           return;
@@ -1068,6 +1675,20 @@ function startServer(cfg) {
             finalConvId: finalConvId || currentSessId
           });
         }
+        try {
+          usageLog.recordUsageEvent(cfg, {
+            model: chosenModel,
+            sessionId: finalConvId || currentSessId || "",
+            sessionTitle: baseText.slice(0, 60) || "Sesi Chat",
+            input: usage?.input_tokens || 0,
+            output: usage?.output_tokens || 0,
+            thinking: usage?.thinking_tokens || 0,
+            cache: usage?.cache_read_tokens || 0,
+            total: usage?.total_tokens || 0,
+            durationMs: Math.round(Number(dur || 0) * 1000) || (Date.now() - runRecord.createdAt),
+            ok: true
+          });
+        } catch (e) {}
 
         const outConvId = isBtw ? rawConvId : (realConvId || finalConvId || currentSessId);
         runRecord.running = false;
@@ -1092,6 +1713,10 @@ function startServer(cfg) {
         if (!clientDisconnected && !res.writableEnded) try { res.end(); } catch (e) {}
       });
       return;
+    }
+
+    if (url.pathname === "/vnc" || url.pathname.startsWith("/vnc/")) {
+      return vncMgr.handleHttp(req, res, url, isAuthed);
     }
 
     const htmlPath = path.join(cfg.projectRoot, "public", "index.html");
@@ -1119,15 +1744,21 @@ function startServer(cfg) {
     return res.end(startServer._htmlCache.raw);
   });
 
+  server.on("upgrade", (req, socket, head) => {
+    vncMgr.handleUpgrade(req, socket, head, isAuthed);
+  });
+
   server.requestTimeout = 0;
   server.headersTimeout = 0;
   server.stopAllStreams = () => {
+    try { cronMgr.stop(); } catch (e) {}
     for (const ch of activeStreams.values()) {
       ch._abortedByUser = true;
       try { ch.kill("SIGKILL"); } catch (e) {}
     }
     activeStreams.clear();
   };
+  server.on("close", () => { try { cronMgr.stop(); } catch (e) {} });
 
   server.listen(cfg.port, cfg.host, () => {
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;

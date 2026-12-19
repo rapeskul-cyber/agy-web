@@ -5,6 +5,10 @@ const path = require("path");
 
 const DEFAULT_CONFIG = {
   enabled: true,
+  soulEnabled: true,
+  memoryEnabled: true,
+  userEnabled: true,
+  skillsEnabled: true,
   syncGeminiMd: false,
   maxSoulChars: 3500,
   maxMemoryChars: 4000,
@@ -73,7 +77,15 @@ function saveBrainConfig(cfg, nextCfg) {
   const paths = ensureBrainFiles(cfg);
   const merged = { ...loadBrainConfig(cfg), ...(nextCfg || {}) };
   merged.enabled = Boolean(merged.enabled);
+  merged.soulEnabled = merged.soulEnabled !== false;
+  merged.memoryEnabled = merged.memoryEnabled !== false;
+  merged.userEnabled = merged.userEnabled !== false;
+  merged.skillsEnabled = merged.skillsEnabled !== false;
   merged.syncGeminiMd = Boolean(merged.syncGeminiMd);
+  const clamp = (v, fb) => Math.max(500, Math.min(20000, parseInt(v, 10) || fb));
+  merged.maxSoulChars = clamp(merged.maxSoulChars, DEFAULT_CONFIG.maxSoulChars);
+  merged.maxMemoryChars = clamp(merged.maxMemoryChars, DEFAULT_CONFIG.maxMemoryChars);
+  merged.maxUserChars = clamp(merged.maxUserChars, DEFAULT_CONFIG.maxUserChars);
   fs.writeFileSync(paths.configPath, JSON.stringify(merged, null, 2));
   return merged;
 }
@@ -195,7 +207,10 @@ function getBrainState(cfg) {
       soulChars: soul.length,
       memoryChars: memory.length,
       userChars: user.length,
-      skillsCount: skills.length
+      skillsCount: skills.length,
+      soulPct: Math.min(100, Math.round((soul.length / Math.max(1, config.maxSoulChars)) * 100)),
+      memoryPct: Math.min(100, Math.round((memory.length / Math.max(1, config.maxMemoryChars)) * 100)),
+      userPct: Math.min(100, Math.round((user.length / Math.max(1, config.maxUserChars)) * 100))
     },
     skills
   };
@@ -218,9 +233,9 @@ function syncToGeminiMd(cfg) {
     return { synced: false, path: paths.geminiMdPath };
   }
 
-  const soul = stripHtmlComments(fs.readFileSync(paths.soulPath, "utf8")).slice(0, config.maxSoulChars);
-  const memory = stripHtmlComments(fs.readFileSync(paths.memoryPath, "utf8")).slice(0, config.maxMemoryChars);
-  const user = stripHtmlComments(fs.readFileSync(paths.userPath, "utf8")).slice(0, config.maxUserChars);
+  const soul = config.soulEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.soulPath, "utf8")).slice(0, config.maxSoulChars) : "";
+  const memory = config.memoryEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.memoryPath, "utf8")).slice(0, config.maxMemoryChars) : "";
+  const user = config.userEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.userPath, "utf8")).slice(0, config.maxUserChars) : "";
 
   const block = [
     markerStart,
@@ -285,22 +300,29 @@ function buildBrainPromptBlock(cfg) {
   const config = loadBrainConfig(cfg);
   if (!config.enabled) return "";
 
-  const soul = stripHtmlComments(fs.readFileSync(paths.soulPath, "utf8")).slice(0, config.maxSoulChars);
-  const memory = stripHtmlComments(fs.readFileSync(paths.memoryPath, "utf8")).slice(0, config.maxMemoryChars);
-  const user = stripHtmlComments(fs.readFileSync(paths.userPath, "utf8")).slice(0, config.maxUserChars);
-  const skills = scanSkills(cfg, false).slice(0, 40);
+  const soul = config.soulEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.soulPath, "utf8")).slice(0, config.maxSoulChars) : "";
+  const memory = config.memoryEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.memoryPath, "utf8")).slice(0, config.maxMemoryChars) : "";
+  const user = config.userEnabled !== false ? stripHtmlComments(fs.readFileSync(paths.userPath, "utf8")).slice(0, config.maxUserChars) : "";
+  const skills = config.skillsEnabled !== false ? scanSkills(cfg, false).slice(0, 40) : [];
+
+  if (!soul && !memory && !user && skills.length === 0) return "";
 
   const sections = ["[Hermes-Style Persistent Brain — AGY Web]"];
   if (soul) sections.push(`<soul path="${paths.soulPath}">\n${soul}\n</soul>`);
   if (memory) sections.push(`<memory path="${paths.memoryPath}">\n${memory}\n</memory>`);
   if (user) sections.push(`<user_profile path="${paths.userPath}">\n${user}\n</user_profile>`);
 
-  sections.push(
-    `[Aturan Proaktif Memori & Skill]\n` +
-    `- File memori permanen ada di \`${paths.memoryPath}\` (fakta lingkungan/server/proyek) dan \`${paths.userPath}\` (profil/preferensi user). Tulis fakta deklaratif singkat dan langsung perbarui file tersebut jika ada fakta baru yang awet lintas sesi.\n` +
-    `- Folder custom skill web ada di \`${paths.skillsDir}/<nama-skill>/SKILL.md\`. Jika menemukan alur kerja baru yang berulang, simpan sebagai skill.\n` +
-    `- Sebelum mulai bekerja pada tugas khusus, pindai \`<available_skills>\` di bawah dan **baca \`SKILL.md\` terkait** terlebih dahulu.`
-  );
+  const ruleLines = [];
+  if (config.memoryEnabled !== false || config.userEnabled !== false) {
+    ruleLines.push(`- File memori permanen ada di \`${paths.memoryPath}\` (fakta lingkungan/server/proyek) dan \`${paths.userPath}\` (profil/preferensi user). Tulis fakta deklaratif singkat dan langsung perbarui file tersebut jika ada fakta baru yang awet lintas sesi.`);
+  }
+  if (config.skillsEnabled !== false) {
+    ruleLines.push(`- Folder custom skill web ada di \`${paths.skillsDir}/<nama-skill>/SKILL.md\`. Jika menemukan alur kerja baru yang berulang, simpan sebagai skill.`);
+    ruleLines.push(`- Sebelum mulai bekerja pada tugas khusus, pindai \`<available_skills>\` di bawah dan **baca \`SKILL.md\` terkait** terlebih dahulu.`);
+  }
+  if (ruleLines.length) {
+    sections.push(`[Aturan Proaktif Memori & Skill]\n${ruleLines.join("\n")}`);
+  }
 
   if (skills.length > 0) {
     const skillRows = skills.map(s => `- ${s.name} (${s.path})${s.description ? `: ${s.description}` : ""}`).join("\n");

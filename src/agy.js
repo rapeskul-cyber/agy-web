@@ -425,14 +425,22 @@ async function runSlashCommand(cfg, { command, args, conversationId, activeStrea
   return { ok: false, status: 400, error: `Command /${cmd} tidak dikenali.` };
 }
 
-async function compactSession(cfg, { id, note, model }) {
+async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInPlace = false }) {
   const db = loadChatSessions(cfg);
   const sess = db.sessions.find(x => x.id === id);
   if (!sess || !(sess.messages || []).length) {
     return { ok: false, status: 400, error: "Belum ada percakapan untuk diringkas." };
   }
+  const allMsgs = sess.messages || [];
+  const safeKeep = Math.max(0, Math.min(allMsgs.length - 2, parseInt(keepRecent, 10) || 0));
+  const olderMsgs = safeKeep > 0 ? allMsgs.slice(0, -safeKeep) : allMsgs;
+  const recentMsgs = safeKeep > 0 ? allMsgs.slice(-safeKeep) : [];
+  if (!olderMsgs.length) {
+    return { ok: false, status: 400, error: "Jumlah pesan belum cukup untuk diringkas." };
+  }
+
   const chosenModel = /^[a-zA-Z0-9._-]+$/.test(String(model || "")) ? String(model) : (sess.model || "gemini-4-hydrogen-low");
-  const transcript = sess.messages.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 1200)}`).join("\n\n");
+  const transcript = olderMsgs.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 1200)}`).join("\n\n");
   const compactPrompt = `Ringkas percakapan berikut secara padat dan akurat agar bisa dijadikan konteks sesi baru (sertakan keputusan penting, file/path, command, dan langkah selanjutnya${note ? `; fokus khusus: ${note}` : ""}):\n\n${transcript}`;
   const agyArgs = ["--dangerously-skip-permissions", "--output-format", "json", "--model", chosenModel, "-p", compactPrompt];
 
@@ -451,19 +459,39 @@ async function compactSession(cfg, { id, note, model }) {
   } catch (e) {}
   if (!summary) return { ok: false, status: 500, error: stripNoise(r.stderr) || "Gagal meringkas sesi." };
 
-  const newId = newConvId || ("cmp-" + crypto.randomUUID());
+  const summaryMsg = {
+    role: "assistant",
+    text: `📦 **Ringkasan Sesi (Compact Checkpoint):**\n\n${summary}`,
+    toolCalls: [],
+    meta: `${chosenModel} · Compact${safeKeep > 0 ? ` (${safeKeep} pesan terakhir utuh)` : ""}`
+  };
   const now = new Date().toISOString();
+
+  if (replaceInPlace) {
+    const recentTailText = recentMsgs.length
+      ? "\n\n[Pesan Terakhir yang Dipertahankan]\n" + recentMsgs.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 600)}`).join("\n")
+      : "";
+    sess.seedSummary = summary + recentTailText;
+    sess.needsReseed = true;
+    sess.updatedAt = now;
+    sess.messages = [summaryMsg, ...recentMsgs];
+    saveChatSessions(cfg, db);
+    return { ok: true, summary, replaced: true, session: sess };
+  }
+
+  const newId = newConvId || ("cmp-" + crypto.randomUUID());
+  const recentTailText = recentMsgs.length
+    ? "\n\n[Pesan Terakhir yang Dipertahankan]\n" + recentMsgs.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 600)}`).join("\n")
+    : "";
   const newSess = {
     id: newId,
     title: ("Compact: " + (sess.title || "Sesi")).slice(0, 60),
     model: chosenModel,
-    seedSummary: summary,
-    needsReseed: !newConvId,
+    seedSummary: summary + recentTailText,
+    needsReseed: !newConvId || recentMsgs.length > 0,
     createdAt: now,
     updatedAt: now,
-    messages: [
-      { role: "assistant", text: `📦 **Ringkasan Sesi (Compact Checkpoint):**\n\n${summary}`, toolCalls: [], meta: `${chosenModel} · Compact` }
-    ]
+    messages: [summaryMsg, ...recentMsgs]
   };
   db.sessions.push(newSess);
   saveChatSessions(cfg, db);
