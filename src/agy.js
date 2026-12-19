@@ -94,7 +94,8 @@ function upsertVaultToken(cfg, rawTokenStr, tier) {
     if (!email) return null;
     const vault = loadVault(cfg);
     const idx = vault.accounts.findIndex(a => a.email.toLowerCase() === email.toLowerCase());
-    const cleanTier = typeof tier === "string" && tier.trim() ? tier.trim() : "";
+    const cleanTier = (typeof tier === "string" && tier.trim() ? tier.trim() : "")
+      || (typeof parsed.tier_display_name === "string" && parsed.tier_display_name.trim() ? parsed.tier_display_name.trim() : "");
     const entry = { email, tokenJson: rawTokenStr.trim(), addedAt: new Date().toISOString() };
     if (cleanTier) entry.tier = cleanTier;
     if (idx >= 0) vault.accounts[idx] = { ...vault.accounts[idx], ...entry };
@@ -131,12 +132,23 @@ function getVaultStatus(cfg) {
   return {
     loggedIn: raw.trim().length > 0,
     email: activeEmail,
-    accounts: vault.accounts.map(a => ({
-      email: a.email,
-      tier: a.tier || "",
-      active: Boolean(activeEmail && a.email.toLowerCase() === activeEmail.toLowerCase()),
-      addedAt: a.addedAt
-    }))
+    accounts: vault.accounts.map(a => {
+      let tier = a.tier || "";
+      if (!tier && a.tokenJson) {
+        try {
+          const parsed = JSON.parse(a.tokenJson);
+          if (typeof parsed.tier_display_name === "string" && parsed.tier_display_name.trim()) {
+            tier = parsed.tier_display_name.trim();
+          }
+        } catch (e) {}
+      }
+      return {
+        email: a.email,
+        tier,
+        active: Boolean(activeEmail && a.email.toLowerCase() === activeEmail.toLowerCase()),
+        addedAt: a.addedAt
+      };
+    })
   };
 }
 
