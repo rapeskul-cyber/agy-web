@@ -380,6 +380,11 @@ function startServer(cfg) {
       return sendJson(res, 200, vncMgr.stopManaged());
     }
 
+    if (url.pathname === "/api/vnc/resize" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, await vncMgr.resizeDesktop(body));
+    }
+
     if (url.pathname === "/api/terminal/status" && req.method === "GET") {
       return sendJson(res, 200, terminalMgr.getStatus());
     }

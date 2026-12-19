@@ -102,6 +102,147 @@ function findBin(names) {
   return "";
 }
 
+const VALID_DPIS = [96, 120, 144, 168, 192];
+
+function clampGeometry(rawW, rawH, fallback = "1280x720") {
+  let w = Number(rawW);
+  let h = Number(rawH);
+  if (!Number.isFinite(w) || !Number.isFinite(h)) {
+    const m = String(fallback || "1280x720").match(/^(\d{3,4})x(\d{3,4})$/);
+    w = m ? Number(m[1]) : 1280;
+    h = m ? Number(m[2]) : 720;
+  }
+  w = Math.max(360, Math.min(3840, Math.round(w)));
+  h = Math.max(360, Math.min(2560, Math.round(h)));
+  w = w - (w % 2);
+  h = h - (h % 2);
+  return { width: w, height: h, geometry: `${w}x${h}` };
+}
+
+function normalizeDpi(rawDpi) {
+  const n = Number(rawDpi);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  let best = VALID_DPIS[0];
+  let bestDiff = Infinity;
+  for (const d of VALID_DPIS) {
+    const diff = Math.abs(d - n);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = d;
+    }
+  }
+  return best;
+}
+
+function parseXrandrOutput(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  let output = "";
+  let currentW = 0;
+  let currentH = 0;
+  let inOutput = false;
+  const modes = [];
+  const modeSet = new Set();
+
+  for (const line of lines) {
+    if (!output) {
+      const scr = line.match(/current\s+(\d+)\s*x\s*(\d+)/i);
+      if (scr) {
+        currentW = Number(scr[1]);
+        currentH = Number(scr[2]);
+      }
+    }
+    const conn = line.match(/^([^\s]+)\s+connected(?:\s+primary)?(?:\s+(\d+)x(\d+)\+\d+\+\d+)?/i);
+    if (conn) {
+      if (!output) {
+        output = conn[1];
+        if (conn[2] && conn[3]) {
+          currentW = Number(conn[2]);
+          currentH = Number(conn[3]);
+        }
+        inOutput = true;
+      } else {
+        inOutput = false;
+      }
+      continue;
+    }
+    if (/^[^\s]+\s+(disconnected|unknown)/i.test(line)) {
+      inOutput = false;
+      continue;
+    }
+    if (inOutput) {
+      const mm = line.match(/^\s{2,}([^\s]+)\s+\d/);
+      if (mm) {
+        const name = mm[1];
+        if (!modeSet.has(name)) {
+          modeSet.add(name);
+          modes.push(name);
+        }
+        if (line.includes("*")) {
+          const dm = name.match(/^(\d+)x(\d+)/);
+          if (dm) {
+            currentW = Number(dm[1]);
+            currentH = Number(dm[2]);
+          }
+        }
+      }
+    }
+  }
+  return {
+    output,
+    width: currentW,
+    height: currentH,
+    geometry: currentW && currentH ? `${currentW}x${currentH}` : "",
+    modes
+  };
+}
+
+function buildCvtModeline(width, height, refresh = 60) {
+  const cvtBin = findBin(["cvt"]);
+  if (cvtBin) {
+    try {
+      const out = execFileSync(cvtBin, [String(width), String(height), String(refresh)], {
+        encoding: "utf8",
+        timeout: 1200,
+        stdio: ["ignore", "pipe", "ignore"]
+      });
+      const m = out.match(/Modeline\s+"([^"]+)"\s+(.+)/i);
+      if (m) {
+        const name = m[1].trim();
+        const params = m[2].trim().split(/\s+/);
+        const dim = name.match(/^(\d+)x(\d+)/);
+        return {
+          name,
+          params,
+          width: dim ? Number(dim[1]) : width,
+          height: dim ? Number(dim[2]) : height
+        };
+      }
+    } catch (e) {}
+  }
+  // Pure JS VESA CVT-like fallback (zero external binary required)
+  const hActive = Math.max(360, Math.round(width / 8) * 8);
+  const vActive = Math.max(360, Math.round(height / 2) * 2);
+  const hSyncStart = hActive + 32;
+  const hSyncEnd = hSyncStart + 64;
+  const hTotal = hSyncEnd + 96;
+  const vSyncStart = vActive + 3;
+  const vSyncEnd = vSyncStart + 6;
+  const vTotal = vSyncEnd + 24;
+  const pclk = ((hTotal * vTotal * refresh) / 1000000).toFixed(2);
+  const name = `${hActive}x${vActive}_${refresh}.00`;
+  return {
+    name,
+    params: [
+      pclk,
+      String(hActive), String(hSyncStart), String(hSyncEnd), String(hTotal),
+      String(vActive), String(vSyncStart), String(vSyncEnd), String(vTotal),
+      "-hsync", "+vsync"
+    ],
+    width: hActive,
+    height: vActive
+  };
+}
+
 function isKasmVncBinary(binPath) {
   if (!binPath) return false;
   if (kasmProbeCache.has(binPath)) return kasmProbeCache.get(binPath);
@@ -482,18 +623,231 @@ function createVncManager(cfg) {
     return p;
   }
 
+  let displayInfoCache = { ts: 0, display: "", val: null };
+
+  function resolveActiveDisplay() {
+    const saved = readManagedState();
+    const candidates = [managed.display, saved?.display, ":1", ":0"].filter(Boolean);
+    const seen = new Set();
+    for (const disp of candidates) {
+      if (seen.has(disp)) continue;
+      seen.add(disp);
+      const m = String(disp).match(/^:(\d+)$/);
+      if (!m) continue;
+      const num = m[1];
+      const tmpRoots = Array.from(new Set([os.tmpdir(), "/tmp"].filter(Boolean)));
+      if (tmpRoots.some((root) => fs.existsSync(path.join(root, ".X11-unix", `X${num}`)))) {
+        return disp;
+      }
+    }
+    return managed.display || saved?.display || "";
+  }
+
+  function queryDpi(display) {
+    if (!display) return 96;
+    const xfconfBin = findBin(["xfconf-query"]);
+    if (xfconfBin) {
+      try {
+        const out = execFileSync(xfconfBin, ["-c", "xsettings", "-p", "/Xft/DPI"], {
+          encoding: "utf8",
+          timeout: 800,
+          env: { ...process.env, DISPLAY: display },
+          stdio: ["ignore", "pipe", "ignore"]
+        }).trim();
+        const val = Number(out);
+        if (Number.isFinite(val) && val >= 72 && val <= 384) return Math.round(val);
+      } catch (e) {}
+    }
+    const xrdbBin = findBin(["xrdb"]);
+    if (xrdbBin) {
+      try {
+        const out = execFileSync(xrdbBin, ["-query"], {
+          encoding: "utf8",
+          timeout: 800,
+          env: { ...process.env, DISPLAY: display },
+          stdio: ["ignore", "pipe", "ignore"]
+        });
+        const m = out.match(/Xft\.dpi:\s*(\d+)/i);
+        if (m) {
+          const val = Number(m[1]);
+          if (Number.isFinite(val) && val >= 72 && val <= 384) return Math.round(val);
+        }
+      } catch (e) {}
+    }
+    return 96;
+  }
+
+  function queryDisplayInfo(force = false) {
+    const display = resolveActiveDisplay();
+    if (!display) return null;
+    if (!force && displayInfoCache.val && displayInfoCache.display === display && Date.now() - displayInfoCache.ts < 1500) {
+      return displayInfoCache.val;
+    }
+    const xrandrBin = findBin(["xrandr"]);
+    if (!xrandrBin) return null;
+    try {
+      const out = execFileSync(xrandrBin, ["--display", display], {
+        encoding: "utf8",
+        timeout: 1000,
+        env: { ...process.env, DISPLAY: display },
+        stdio: ["ignore", "pipe", "ignore"]
+      });
+      const parsed = parseXrandrOutput(out);
+      const info = {
+        display,
+        output: parsed.output,
+        width: parsed.width,
+        height: parsed.height,
+        geometry: parsed.geometry,
+        modes: parsed.modes.slice(0, 32),
+        dpi: queryDpi(display)
+      };
+      displayInfoCache = { ts: Date.now(), display, val: info };
+      return info;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function applyX11Dpi(display, rawDpi) {
+    const dpi = normalizeDpi(rawDpi);
+    if (!dpi || !display) return { applied: false, dpi: 0 };
+    let applied = false;
+    const xfconfBin = findBin(["xfconf-query"]);
+    if (xfconfBin) {
+      try {
+        execFileSync(xfconfBin, ["-c", "xsettings", "-p", "/Xft/DPI", "-n", "-t", "int", "-s", String(dpi)], {
+          timeout: 1200,
+          env: { ...process.env, DISPLAY: display },
+          stdio: ["ignore", "ignore", "ignore"]
+        });
+        applied = true;
+      } catch (e) {}
+    }
+    const xrdbBin = findBin(["xrdb"]);
+    if (xrdbBin) {
+      try {
+        const r = spawnSync(xrdbBin, ["-merge"], {
+          input: `Xft.dpi: ${dpi}\n`,
+          timeout: 1200,
+          env: { ...process.env, DISPLAY: display },
+          stdio: ["pipe", "ignore", "ignore"]
+        });
+        if (r.status === 0) applied = true;
+      } catch (e) {}
+    }
+    displayInfoCache.ts = 0;
+    return { applied, dpi };
+  }
+
+  async function resizeDesktop(opts = {}) {
+    const backend = await probeBackend();
+    if (!backend.running) {
+      return { ok: false, error: "Desktop VNC belum aktif." };
+    }
+    const display = resolveActiveDisplay();
+    if (!display) {
+      return { ok: false, error: "Display X11 aktif tidak ditemukan." };
+    }
+
+    const wantGeom = Boolean(
+      (opts.geometry && /^\d{3,4}x\d{3,4}$/.test(String(opts.geometry).trim())) ||
+      (opts.width && opts.height)
+    );
+    const wantDpi = opts.dpi !== undefined && opts.dpi !== null && opts.dpi !== "";
+
+    if (!wantGeom && !wantDpi) {
+      return { ok: false, error: "Masukkan ukuran (width/height atau geometry) atau dpi." };
+    }
+
+    let dpiResult = { applied: false, dpi: queryDpi(display) };
+    let info = queryDisplayInfo(true);
+
+    if (wantGeom) {
+      const xrandrBin = findBin(["xrandr"]);
+      if (!xrandrBin) {
+        return { ok: false, error: "Perintah xrandr tidak ditemukan di server ini." };
+      }
+      if (!info || !info.output) {
+        return { ok: false, error: `Output layar X11 tidak terdeteksi di ${display}.` };
+      }
+      let targetW = opts.width;
+      let targetH = opts.height;
+      if (opts.geometry) {
+        const gm = String(opts.geometry).trim().match(/^(\d{3,4})x(\d{3,4})$/);
+        if (gm) {
+          targetW = Number(gm[1]);
+          targetH = Number(gm[2]);
+        }
+      }
+      const clamped = clampGeometry(targetW, targetH, info.geometry || "1280x720");
+      const env = { ...process.env, DISPLAY: display };
+      const exactMode = info.modes.find((m) => m === clamped.geometry || m.startsWith(`${clamped.geometry}_`));
+      let chosenMode = exactMode || "";
+
+      if (!chosenMode) {
+        const modeline = buildCvtModeline(clamped.width, clamped.height, 60);
+        const existingCvt = info.modes.find((m) => m === modeline.name || m === `${modeline.width}x${modeline.height}`);
+        if (existingCvt) {
+          chosenMode = existingCvt;
+        } else {
+          // Ignore error if mode already registered globally on the X server
+          spawnSync(xrandrBin, ["--display", display, "--newmode", modeline.name, ...modeline.params], {
+            timeout: 1500, env, stdio: ["ignore", "ignore", "ignore"]
+          });
+          spawnSync(xrandrBin, ["--display", display, "--addmode", info.output, modeline.name], {
+            timeout: 1500, env, stdio: ["ignore", "ignore", "ignore"]
+          });
+          chosenMode = modeline.name;
+        }
+      }
+
+      const applyRes = spawnSync(xrandrBin, ["--display", display, "--output", info.output, "--mode", chosenMode], {
+        encoding: "utf8",
+        timeout: 2000,
+        env,
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      if (applyRes.status !== 0) {
+        const errMsg = String(applyRes.stderr || applyRes.stdout || "").trim() || `exit ${applyRes.status}`;
+        return { ok: false, error: `Gagal mengubah resolusi ke ${chosenMode}: ${errMsg}` };
+      }
+    }
+
+    if (wantDpi) {
+      dpiResult = applyX11Dpi(display, opts.dpi);
+    }
+
+    displayInfoCache.ts = 0;
+    info = queryDisplayInfo(true);
+    return {
+      ok: true,
+      display,
+      output: info?.output || "",
+      width: info?.width || 0,
+      height: info?.height || 0,
+      geometry: info?.geometry || "",
+      dpi: wantDpi ? dpiResult.dpi : (info?.dpi || 96),
+      dpiApplied: dpiResult.applied,
+      resolution: info
+    };
+  }
+
   async function getStatus() {
     const caps = getCapabilities();
     const backend = (await probeBackend()) || { running: false, kind: "none", protocol: "", host: "", port: 0, engine: "" };
     const saved = readManagedState();
     const liveManaged = Boolean((managed.xvncProc && managed.xvncProc.exitCode === null) || (saved && isPidAlive(saved.xvncPid)));
+    const resolution = backend.running ? queryDisplayInfo(false) : null;
     return {
       ok: true,
       running: backend.running,
       engine: backend.running ? (backend.engine || managed.engine || saved?.engine || "") : "",
       backend,
       managedByAgy: liveManaged,
-      display: managed.display || saved?.display || "",
+      display: managed.display || saved?.display || resolution?.display || "",
+      resolution,
+      canResize: Boolean(backend.running && findBin(["xrandr"])),
       lastError: managed.lastError || "",
       installed: {
         kasmvnc: caps.kasmReady,
@@ -560,14 +914,21 @@ function createVncManager(cfg) {
     const logPath = path.join(cfg.dataDir, "agy_vnc.log");
     const logFd = fs.openSync(logPath, "a");
     const free = findFreeDisplay();
-    const geom = /^\d{3,4}x\d{3,4}$/.test(String(opts.geometry || "")) ? String(opts.geometry) : "1280x720";
+    let geom = "1280x720";
+    if (opts.geometry && /^\d{3,4}x\d{3,4}$/.test(String(opts.geometry).trim())) {
+      const gm = String(opts.geometry).trim().split("x");
+      geom = clampGeometry(gm[0], gm[1]).geometry;
+    } else if (opts.width && opts.height) {
+      geom = clampGeometry(opts.width, opts.height).geometry;
+    }
+    const startDpi = normalizeDpi(opts.dpi);
     managed.lastError = "";
 
     try {
       // Priority 1: KasmVNC (built-in HTML5/WebSocket UI, WebP/QOI adaptive compression, no separate noVNC/websockify needed)
       if (caps.kasmReady) {
         const wsPort = await findFreeTcpPort();
-        const xvnc = spawn(caps.kasmXvnc, [
+        const kasmArgs = [
           free.display,
           "-desktop", "AGY-Desktop",
           "-interface", "127.0.0.1",
@@ -579,7 +940,7 @@ function createVncManager(cfg) {
           "-BlacklistThreshold", "0",
           "-AlwaysShared",
           "-noreset",
-          "-AcceptSetDesktopSize", "0",
+          "-AcceptSetDesktopSize", "1",
           "-CompareFB", "2",
           "-FrameRate", "60",
           "-DynamicQualityMin", "7",
@@ -588,7 +949,9 @@ function createVncManager(cfg) {
           "-httpd", caps.kasmWwwDir,
           "-geometry", geom,
           "-depth", "24"
-        ], { detached: true, stdio: ["ignore", logFd, logFd] });
+        ];
+        if (startDpi) kasmArgs.push("-dpi", String(startDpi));
+        const xvnc = spawn(caps.kasmXvnc, kasmArgs, { detached: true, stdio: ["ignore", logFd, logFd] });
         xvnc.unref();
         managed.xvncProc = xvnc;
         managed.display = free.display;
@@ -927,8 +1290,13 @@ function createVncManager(cfg) {
     let rel = url.pathname.replace(/^\/vnc\/?/, "");
     if (!rel || rel === "index.html") {
       const hasFile = fs.existsSync(path.join(novncDir, "vnc.html")) ? "vnc.html" : "vnc_lite.html";
+      const sp = new URLSearchParams(url.searchParams);
+      if (!sp.has("autoconnect")) sp.set("autoconnect", "1");
+      if (!sp.has("resize")) sp.set("resize", "scale");
+      if (!sp.has("reconnect")) sp.set("reconnect", "1");
+      if (!sp.has("path")) sp.set("path", "vnc/websockify");
       res.writeHead(302, {
-        Location: `/vnc/${hasFile}?autoconnect=1&resize=scale&reconnect=1&path=${encodeURIComponent("vnc/websockify")}`,
+        Location: `/vnc/${hasFile}?${sp.toString()}`,
         "Cache-Control": "no-store"
       });
       return res.end();
@@ -969,13 +1337,14 @@ function createVncManager(cfg) {
         backend.engine === "KasmVNC" &&
         (req.method === "GET") &&
         (url.pathname === "/vnc/" || url.pathname === "/vnc/index.html" || url.pathname === "/vnc/vnc.html") &&
-        (!url.searchParams.has("path") || !url.searchParams.has("resize"))
+        (!url.searchParams.has("path") || !url.searchParams.has("resize") || !url.searchParams.has("show_control_bar"))
       ) {
         const sp = new URLSearchParams(url.searchParams);
         if (!sp.has("autoconnect")) sp.set("autoconnect", "1");
         if (!sp.has("resize")) sp.set("resize", "scale");
         if (!sp.has("reconnect")) sp.set("reconnect", "1");
         if (!sp.has("path")) sp.set("path", "vnc/websockify");
+        if (!sp.has("show_control_bar")) sp.set("show_control_bar", "1");
         res.writeHead(302, {
           Location: `/vnc/vnc.html?${sp.toString()}`,
           "Cache-Control": "no-store"
@@ -1199,6 +1568,7 @@ function createVncManager(cfg) {
     getStatus,
     startManaged,
     stopManaged,
+    resizeDesktop,
     handleHttp,
     handleUpgrade
   };
