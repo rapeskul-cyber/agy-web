@@ -130,6 +130,8 @@
     .agy-msg-card {
       border-radius: 20px;
       transition: border-color 140ms ease, box-shadow 140ms ease;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .agy-msg-card-assistant {
       background: var(--md-surf-low);
@@ -2746,7 +2748,7 @@
                     </div>
                     <div class="p-2.5 rounded-xl space-y-1" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                       <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:${ev.ok ? "var(--md-primary)" : "var(--md-err-text)"}">${ev.ok ? "Balasan Asisten" : "Detail Error"}</div>
-                      <div class="whitespace-pre-wrap break-words leading-relaxed max-h-36 overflow-y-auto" style="color:${ev.ok ? "var(--md-text)" : "var(--md-err-text)"}">${esc(ev.ok ? (cleanReply || "Tidak ada preview") : (ev.error || "Unknown error"))}</div>
+                      <div class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed max-h-36 overflow-y-auto" style="color:${ev.ok ? "var(--md-text)" : "var(--md-err-text)"}">${ev.ok ? esc(cleanReply || "Tidak ada preview") : esc(ev.error || "Unknown error").replace(/(https?:\/\/[^\s<>)"']+)/g, '<a href="$1" target="_blank" rel="noopener" class="underline break-all font-semibold">$1</a>')}</div>
                     </div>
                   </div>
                   <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
@@ -2776,7 +2778,7 @@
                 <span class="font-semibold" style="color:var(--md-err-text)">${esc(ev.model)} · ${esc(ev.sessionTitle)}</span>
                 <span class="mono text-[10.5px]" style="color:var(--md-subtext)">${new Date(ev.ts).toLocaleString("id-ID", { hour12: false })}</span>
               </div>
-              <pre class="p-2.5 rounded-xl mono text-[11px] whitespace-pre-wrap break-words" style="background:var(--md-bg);border:1px solid var(--md-outline);color:var(--md-err-text)">${esc(ev.error || "Unknown error")}</pre>
+              <pre class="p-2.5 rounded-xl mono text-[11px] whitespace-pre-wrap break-words [overflow-wrap:anywhere]" style="background:var(--md-bg);border:1px solid var(--md-outline);color:var(--md-err-text)">${esc(ev.error || "Unknown error").replace(/(https?:\/\/[^\s<>)"']+)/g, '<a href="$1" target="_blank" rel="noopener" class="underline break-all font-semibold">$1</a>')}</pre>
             </div>`).join("");
       } else if (USAGE_SUB === "leaderboard") {
         const models = USAGE_DATA.byModel || [];
