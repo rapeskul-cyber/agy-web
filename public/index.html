@@ -1328,6 +1328,33 @@
             <div id="chat-dirs" class="hidden flex items-center gap-1.5 flex-wrap px-1"></div>
             <div id="chat-files" class="hidden flex items-center gap-2 flex-wrap px-1"></div>
 
+            <!-- Live Voice Note (VN) Recorder Bar -->
+            <div id="vn-record-bar" class="hidden rounded-2xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+              style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#dc2626;animation:agyVoicePulse 1.2s ease-in-out infinite"></span>
+                <span class="font-semibold truncate">Merekam VN</span>
+                <span id="vn-record-timer" class="mono font-semibold" style="color:var(--md-subtext)">00:00</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="cancelVnRecording()"
+                  class="h-7 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium m3-hover"
+                  style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)" title="Batalkan rekaman VN">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i> Batal
+                </button>
+                <button type="button" onclick="stopVnRecording(false)"
+                  class="h-7 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium m3-hover"
+                  style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)" title="Hentikan & lampirkan VN">
+                  <i data-lucide="paperclip" class="w-3.5 h-3.5"></i> Lampirkan
+                </button>
+                <button type="button" onclick="stopVnRecording(true)"
+                  class="h-7 px-3 rounded-full flex items-center gap-1 text-[11px] font-semibold"
+                  style="background:var(--md-primary);color:var(--md-on-pri)" title="Hentikan & langsung kirim VN">
+                  <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i> Kirim
+                </button>
+              </div>
+            </div>
+
             <!-- LightVela Clean Pill Composer Box -->
             <div id="chat-composer" class="rounded-[24px] p-2.5 sm:p-3.5 transition-colors"
               style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)"
@@ -1348,8 +1375,8 @@
                   </div>
                   <button type="button" onclick="toggleSlashMenu()"
                     class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition mono font-bold text-sm" style="color:var(--md-primary)" title="Perintah">/</button>
-                  <button id="btn-chat-mic" type="button" onclick="toggleMicDictation()"
-                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Dikte suara (Mikrofon)" aria-label="Mikrofon">
+                  <button id="btn-chat-mic" type="button" onclick="toggleVnRecording()"
+                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Rekam & kirim Voice Note (VN)" aria-label="Rekam Voice Note">
                     <i data-lucide="mic" class="w-4 h-4"></i>
                   </button>
                   <button id="btn-chat-call" type="button" onclick="openCallMode()"
@@ -8409,11 +8436,16 @@
       update();
     })();
 
-    // ===== Voice Dictation (On Mic) & Mode Telepon (Call Mode) =====
+    // ===== Voice Note (VN) Recorder & Mode Telepon (Call Mode) =====
     const VOICE_STATE = {
-      rec: null,
-      micActive: false,
-      baseText: "",
+      vnRecorder: null,
+      vnStream: null,
+      vnChunks: [],
+      vnActive: false,
+      vnStartedAt: 0,
+      vnTimer: null,
+      vnAction: "attach", // attach | send | cancel
+      vnMime: "audio/webm",
       callOpen: false,
       callPhase: "idle", // idle | listening | thinking | speaking | muted
       callMuted: false,
@@ -8433,83 +8465,161 @@
       return window.SpeechRecognition || window.webkitSpeechRecognition || null;
     }
 
+    function pickBestAudioMime() {
+      if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg"
+      ];
+      for (const m of candidates) {
+        try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {}
+      }
+      return "";
+    }
+
+    function extFromAudioMime(mime) {
+      const m = String(mime || "").toLowerCase();
+      if (m.includes("mp4") || m.includes("m4a")) return "m4a";
+      if (m.includes("ogg")) return "ogg";
+      if (m.includes("wav")) return "wav";
+      return "webm";
+    }
+
     function updateMicBtnUI(active) {
       const btn = document.getElementById("btn-chat-mic");
-      if (!btn) return;
-      btn.classList.toggle("agy-mic-active", active);
-      btn.title = active ? "Hentikan mikrofon" : "Dikte suara (Mikrofon)";
-      btn.innerHTML = active
-        ? `<i data-lucide="mic-off" class="w-4 h-4"></i>`
-        : `<i data-lucide="mic" class="w-4 h-4"></i>`;
+      const bar = document.getElementById("vn-record-bar");
+      if (btn) {
+        btn.classList.toggle("agy-mic-active", active);
+        btn.title = active ? "Hentikan & lampirkan VN" : "Rekam & kirim Voice Note (VN)";
+        // Jangan pakai mic-off saat merekam (bikin dikira muted!)
+        btn.innerHTML = active
+          ? `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>`
+          : `<i data-lucide="mic" class="w-4 h-4"></i>`;
+      }
+      if (bar) bar.classList.toggle("hidden", !active);
       if (window.lucide) lucide.createIcons();
     }
 
-    function stopMicDictation() {
-      if (VOICE_STATE.rec) {
-        try { VOICE_STATE.rec.onend = null; VOICE_STATE.rec.stop(); } catch (e) {}
-        VOICE_STATE.rec = null;
+    function cleanupVnStream() {
+      if (VOICE_STATE.vnTimer) {
+        clearInterval(VOICE_STATE.vnTimer);
+        VOICE_STATE.vnTimer = null;
       }
-      VOICE_STATE.micActive = false;
+      if (VOICE_STATE.vnStream) {
+        try { VOICE_STATE.vnStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        VOICE_STATE.vnStream = null;
+      }
+      VOICE_STATE.vnRecorder = null;
+      VOICE_STATE.vnActive = false;
       updateMicBtnUI(false);
     }
 
-    function toggleMicDictation() {
+    function stopMicDictation() {
+      if (VOICE_STATE.vnActive) cancelVnRecording();
+    }
+
+    function cancelVnRecording() {
+      VOICE_STATE.vnAction = "cancel";
+      if (VOICE_STATE.vnRecorder && VOICE_STATE.vnRecorder.state !== "inactive") {
+        try { VOICE_STATE.vnRecorder.stop(); } catch (e) { cleanupVnStream(); }
+      } else {
+        cleanupVnStream();
+      }
+    }
+
+    function stopVnRecording(autoSend) {
+      if (!VOICE_STATE.vnRecorder || VOICE_STATE.vnRecorder.state === "inactive") {
+        cleanupVnStream();
+        return;
+      }
+      VOICE_STATE.vnAction = autoSend ? "send" : "attach";
+      try { VOICE_STATE.vnRecorder.stop(); } catch (e) { cleanupVnStream(); }
+    }
+
+    async function waitForPendingUploads(timeoutMs = 15000) {
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs) {
+        const busy = (CHAT_STATE.pendingFiles || []).some(it => it.status === "queued" || it.status === "uploading");
+        if (!busy) return true;
+        await new Promise(r => setTimeout(r, 150));
+      }
+      return false;
+    }
+
+    async function toggleVnRecording() {
       if (VOICE_STATE.callOpen) {
         toggleCallMute();
         return;
       }
-      if (VOICE_STATE.micActive) {
-        stopMicDictation();
+      if (VOICE_STATE.vnActive) {
+        stopVnRecording(false);
         return;
       }
-      const Rec = getSpeechRecognitionCtor();
-      if (!Rec) {
-        m3Toast("Browser ini belum mendukung dikte suara (gunakan Chrome / Edge / Safari terbaru).", true);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+        m3Toast("Browser ini belum mendukung rekaman VN (pastikan HTTPS & izin mikrofon aktif).", true);
         return;
       }
-      const inp = document.getElementById("chat-input");
-      if (!inp) return;
-      VOICE_STATE.baseText = (inp.value || "").trimEnd();
-      const rec = new Rec();
-      rec.lang = "id-ID";
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
-      let finalBuf = "";
-      rec.onstart = () => {
-        VOICE_STATE.micActive = true;
-        updateMicBtnUI(true);
-      };
-      rec.onresult = (ev) => {
-        let interim = "";
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const t = (ev.results[i][0] && ev.results[i][0].transcript) || "";
-          if (ev.results[i].isFinal) finalBuf += (finalBuf ? " " : "") + t.trim();
-          else interim += t;
-        }
-        const parts = [VOICE_STATE.baseText, finalBuf, interim.trim()].filter(Boolean);
-        inp.value = parts.join(" ");
-        onChatInput(inp);
-      };
-      rec.onerror = (ev) => {
-        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-          m3Toast("Izin mikrofon ditolak oleh browser.", true);
-        } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
-          m3Toast("Mikrofon: " + ev.error, true);
-        }
-        stopMicDictation();
-      };
-      rec.onend = () => {
-        VOICE_STATE.micActive = false;
-        VOICE_STATE.rec = null;
-        updateMicBtnUI(false);
-      };
-      VOICE_STATE.rec = rec;
       try {
-        rec.start();
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = pickBestAudioMime();
+        const opts = mime ? { mimeType: mime } : undefined;
+        const rec = opts ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
+        VOICE_STATE.vnStream = stream;
+        VOICE_STATE.vnRecorder = rec;
+        VOICE_STATE.vnChunks = [];
+        VOICE_STATE.vnAction = "attach";
+        VOICE_STATE.vnMime = rec.mimeType || mime || "audio/webm";
+        VOICE_STATE.vnStartedAt = Date.now();
+        VOICE_STATE.vnActive = true;
+
+        const timerEl = document.getElementById("vn-record-timer");
+        if (timerEl) timerEl.textContent = "00:00";
+        VOICE_STATE.vnTimer = setInterval(() => {
+          const el = document.getElementById("vn-record-timer");
+          if (el) el.textContent = formatCallTimer(Math.floor((Date.now() - VOICE_STATE.vnStartedAt) / 1000));
+        }, 250);
+
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) VOICE_STATE.vnChunks.push(ev.data);
+        };
+        rec.onstop = async () => {
+          const action = VOICE_STATE.vnAction;
+          const chunks = VOICE_STATE.vnChunks.slice();
+          const finalMime = VOICE_STATE.vnMime || "audio/webm";
+          cleanupVnStream();
+          if (action === "cancel" || !chunks.length) return;
+          const blob = new Blob(chunks, { type: finalMime });
+          if (blob.size < 200) {
+            m3Toast("Rekaman VN terlalu pendek.", true);
+            return;
+          }
+          const ext = extFromAudioMime(finalMime);
+          const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+          const file = new File([blob], `vn-${stamp}.${ext}`, { type: finalMime });
+          addPendingFiles([file]);
+          if (action === "send") {
+            const inp = document.getElementById("chat-input");
+            if (inp && !(inp.value || "").trim()) {
+              inp.value = "Tolong dengarkan dan tanggapi voice note ini.";
+              onChatInput(inp);
+            }
+            await waitForPendingUploads(20000);
+            sendAgyChat();
+          }
+        };
+
+        rec.start(200);
+        updateMicBtnUI(true);
       } catch (e) {
-        stopMicDictation();
-        m3Toast("Gagal mengaktifkan mikrofon.", true);
+        cleanupVnStream();
+        if (e && (e.name === "NotAllowedError" || e.name === "PermissionDeniedError")) {
+          m3Toast("Izin mikrofon ditolak oleh browser.", true);
+        } else {
+          m3Toast("Gagal mengakses mikrofon: " + (e?.message || e), true);
+        }
       }
     }
 
