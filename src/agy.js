@@ -425,7 +425,7 @@ async function runSlashCommand(cfg, { command, args, conversationId, activeStrea
   return { ok: false, status: 400, error: `Command /${cmd} tidak dikenali.` };
 }
 
-async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInPlace = false }) {
+async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInPlace = true }) {
   const db = loadChatSessions(cfg);
   const sess = db.sessions.find(x => x.id === id);
   if (!sess || !(sess.messages || []).length) {
@@ -440,8 +440,9 @@ async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInP
   }
 
   const chosenModel = /^[a-zA-Z0-9._-]+$/.test(String(model || "")) ? String(model) : (sess.model || "gemini-4-hydrogen-low");
-  const transcript = olderMsgs.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 1200)}`).join("\n\n");
-  const compactPrompt = `Ringkas percakapan berikut secara padat dan akurat agar bisa dijadikan konteks sesi baru (sertakan keputusan penting, file/path, command, dan langkah selanjutnya${note ? `; fokus khusus: ${note}` : ""}):\n\n${transcript}`;
+  const cleanNote = String(note || "").replace(/(?:^|\s)--new\b/gi, "").replace(/(?:^|\s)\/plan\b/gi, "").trim();
+  const transcript = olderMsgs.map(m => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.text || "").slice(0, 4000)}`).join("\n\n");
+  const compactPrompt = `Ringkas percakapan berikut secara padat dan akurat agar bisa dijadikan konteks sesi baru (sertakan keputusan penting, file/path, command, dan langkah selanjutnya${cleanNote ? `; fokus khusus: ${cleanNote}` : ""}):\n\n${transcript}`;
   const agyArgs = ["--dangerously-skip-permissions", "--output-format", "json", "--model", chosenModel, "-p", compactPrompt];
 
   const r = await execAsync(cfg.agyBin, agyArgs, {
@@ -473,6 +474,8 @@ async function compactSession(cfg, { id, note, model, keepRecent = 0, replaceInP
       : "";
     sess.seedSummary = summary + recentTailText;
     sess.needsReseed = true;
+    sess.cliConvId = "";
+    sess.lastCompactedAtTokens = sess.usageTotals?.total || 0;
     sess.updatedAt = now;
     sess.messages = [summaryMsg, ...recentMsgs];
     saveChatSessions(cfg, db);

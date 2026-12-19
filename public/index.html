@@ -5553,11 +5553,19 @@
           }
           if (cmd === "compact") {
             if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk diringkas", true);
+            const createNew = /(?:^|\s)--new\b/i.test(arg || "");
+            const cleanNote = String(arg || "").replace(/(?:^|\s)--new\b/gi, "").trim();
             st.textContent = "Meringkas sesi...";
             try {
               const cr = await fetch("/api/agy/chat/sessions/compact", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: CHAT_STATE.convId, note: arg, model })
+                body: JSON.stringify({
+                  id: CHAT_STATE.convId,
+                  note: cleanNote,
+                  model,
+                  replaceInPlace: !createNew,
+                  keepRecent: WEB_SETTINGS?.autoCompactKeepRecent ?? 0
+                })
               });
               const cd = await cr.json();
               if (!cd.ok) showToast(cd.error || "Gagal compact", true);
@@ -5567,7 +5575,7 @@
                 document.getElementById("footer-session-badge").textContent = `${cd.session.title.slice(0, 22)} (${CHAT_STATE.convId.slice(0, 8)})`;
                 renderChatMessages();
                 loadChatSessionsList();
-                showToast("Sesi diringkas (/compact)!");
+                showToast(createNew ? "Sesi diringkas ke sesi baru (/compact --new)!" : "Sesi diringkas (/compact)!");
               }
             } finally { st.textContent = "Siap"; }
             return;

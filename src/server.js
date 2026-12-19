@@ -1022,7 +1022,12 @@ function startServer(cfg) {
 
     if (url.pathname === "/api/agy/chat/sessions/compact" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const d = await agy.compactSession(cfg, body);
+      const ws = settings.loadWebSettings(cfg);
+      const d = await agy.compactSession(cfg, {
+        ...body,
+        replaceInPlace: body.replaceInPlace !== false,
+        keepRecent: body.keepRecent !== undefined ? body.keepRecent : (ws.autoCompactKeepRecent || 0)
+      });
       return sendJson(res, d.ok ? 200 : (d.status || 500), d);
     }
 
