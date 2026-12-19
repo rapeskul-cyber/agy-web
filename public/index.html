@@ -6200,10 +6200,10 @@
         }
         if (typeof openFileManagerModal === "function") openFileManagerModal(dir);
         FM_STATE.editingPath = p;
-        document.getElementById("fm-edit-title").textContent = "GEMINI.md";
         document.getElementById("fm-edit-path").textContent = p;
-        document.getElementById("fm-edit-textarea").value = d.content || "";
-        document.getElementById("fm-edit-modal").classList.remove("hidden");
+        document.getElementById("fm-edit-text").value = d.content || "";
+        document.getElementById("fm-browse-pane").classList.add("hidden");
+        document.getElementById("fm-edit-pane").classList.remove("hidden");
       } catch (e) {
         showToast("Gagal membuka GEMINI.md: " + e.message, true);
       }
