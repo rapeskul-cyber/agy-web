@@ -5988,7 +5988,13 @@
           checkAgyUsage();
         } else {
           msg.style.color = "#f28b82";
-          msg.textContent = d.error || "Login gagal!";
+          msg.style.overflowWrap = "anywhere";
+          msg.style.wordBreak = "break-word";
+          const errHtml = esc(d.error || "Login gagal!").replace(
+            /(https?:\/\/[^\s<>)"']+)/g,
+            '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline break-all font-semibold" style="color:var(--md-primary)">$1</a>'
+          );
+          msg.innerHTML = errHtml;
         }
       } catch (e) {
         msg.style.color = "#f28b82";
