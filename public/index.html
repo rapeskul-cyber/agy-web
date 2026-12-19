@@ -493,6 +493,14 @@
         <div class="shrink-0 px-2.5 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1">
           <div class="max-w-3xl mx-auto w-full relative space-y-1.5">
 
+            <!-- Floating Scroll-to-Bottom Button (shown when user scrolled up) -->
+            <button id="chat-scroll-btn" type="button" onclick="scrollToChatBottom()" title="Gulir ke bawah"
+              class="hidden absolute -top-11 right-1 sm:right-2 z-20 h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-medium shadow-md transition active:scale-95"
+              style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
+              <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Ke bawah</span>
+            </button>
+
             <!-- Slash Command Floating Palette -->
             <div id="chat-slashmenu" class="hidden absolute bottom-full mb-2 left-0 right-0 z-30 rounded-2xl max-h-64 overflow-y-auto p-1.5 shadow-xl space-y-0.5"
               style="background:var(--md-surf);border:1px solid var(--md-outline)"></div>
@@ -2965,14 +2973,14 @@
         CHAT_STATE.activeRunId = run.id;
         CHAT_STATE.abortCtrl = new AbortController();
         setSendButtonState(true);
-        renderChatMessages();
+        renderChatMessages({ forceScroll: true });
         renderSessionsSidebar();
         pollRunUntilDone(run.id, aiMsg, false, CHAT_STATE.messages.length, myGen, true);
         return;
       }
 
       document.getElementById("chat-status").textContent = "Siap";
-      renderChatMessages();
+      renderChatMessages({ forceScroll: true });
       renderSessionsSidebar();
     }
 
@@ -3418,18 +3426,53 @@
       return out.join("");
     }
 
-    function renderChatMessages() {
+    const CHAT_NEAR_BOTTOM_PX = 100;
+    let CHAT_PIN_BOTTOM = true;
+
+    function updateChatScrollBtn() {
+      const btn = document.getElementById("chat-scroll-btn");
+      if (!btn) return;
+      if (CHAT_STATE.messages.length > 0 && !CHAT_PIN_BOTTOM) btn.classList.remove("hidden");
+      else btn.classList.add("hidden");
+    }
+
+    function bindChatScroll() {
+      const scrollWrap = document.getElementById("chat-scroll");
+      if (!scrollWrap || scrollWrap._pinBound) return;
+      scrollWrap._pinBound = true;
+      scrollWrap.addEventListener("scroll", () => {
+        const dist = scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight;
+        CHAT_PIN_BOTTOM = dist <= CHAT_NEAR_BOTTOM_PX;
+        updateChatScrollBtn();
+      }, { passive: true });
+    }
+
+    function scrollToChatBottom() {
+      const scrollWrap = document.getElementById("chat-scroll");
+      if (!scrollWrap) return;
+      CHAT_PIN_BOTTOM = true;
+      scrollWrap.scrollTo({ top: scrollWrap.scrollHeight, behavior: "smooth" });
+      updateChatScrollBtn();
+    }
+
+    function renderChatMessages(opts = {}) {
       const welcome = document.getElementById("welcome-screen");
       const box = document.getElementById("chat-messages");
       const scrollWrap = document.getElementById("chat-scroll");
+      bindChatScroll();
       if (CHAT_STATE.messages.length === 0) {
         welcome.classList.remove("hidden");
         box.classList.add("hidden");
         box.innerHTML = "";
+        CHAT_PIN_BOTTOM = true;
+        updateChatScrollBtn();
         return;
       }
       welcome.classList.add("hidden");
       box.classList.remove("hidden");
+
+      const prevScrollHeight = scrollWrap.scrollHeight;
+      const shouldScroll = opts.forceScroll === true || (opts.preserveScroll !== true && CHAT_PIN_BOTTOM);
 
       const renderOneMsg = (m, realIdx) => {
         if (m.role === "user") {
@@ -3549,7 +3592,7 @@
         const startOffset = hiddenCount;
         const visibleMsgs = hiddenCount > 0 ? CHAT_STATE.messages.slice(-limit) : CHAT_STATE.messages;
         const moreBtn = hiddenCount > 0
-          ? `<div class="text-center pb-2"><button onclick="CHAT_STATE.showAllMsgs=true;renderChatMessages();" class="m3-btn m3-btn-tonal px-4 py-1.5 text-xs">Muat ${hiddenCount} pesan sebelumnya</button></div>`
+          ? `<div class="text-center pb-2"><button onclick="CHAT_STATE.showAllMsgs=true;renderChatMessages({preserveScroll:true});" class="m3-btn m3-btn-tonal px-4 py-1.5 text-xs">Muat ${hiddenCount} pesan sebelumnya</button></div>`
           : "";
         box.innerHTML = moreBtn + visibleMsgs.map((m, idx) => {
           const html = renderOneMsg(m, startOffset + idx);
@@ -3558,7 +3601,13 @@
             : html;
         }).join("");
       }
-      scrollWrap.scrollTop = scrollWrap.scrollHeight;
+      if (shouldScroll) {
+        scrollWrap.scrollTop = scrollWrap.scrollHeight;
+        CHAT_PIN_BOTTOM = true;
+      } else if (opts.preserveScroll) {
+        scrollWrap.scrollTop += Math.max(0, scrollWrap.scrollHeight - prevScrollHeight);
+      }
+      updateChatScrollBtn();
     }
 
     let UPLOAD_QUEUE = Promise.resolve();
@@ -4083,7 +4132,7 @@
       CHAT_STATE.messages.push({ role: "user", text: uiText, ...(uploaded.length ? { attachments: uploaded } : {}) });
       const aiMsg = { role: "assistant", text: "", toolCalls: [], streaming: true, statusText: "Menghubungi AGY..." };
       CHAT_STATE.messages.push(aiMsg);
-      renderChatMessages();
+      renderChatMessages({ forceScroll: true });
       st.textContent = `Memanggil ${model}...`;
 
       const myGen = ++CHAT_STATE.runGen;
