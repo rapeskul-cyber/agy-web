@@ -1555,9 +1555,9 @@
                 <input id="brain-toggle-sync" type="checkbox" onchange="saveBrainToggles()" style="accent-color:var(--md-primary)" />
                 <span>Sync GEMINI.md</span>
               </label>
-              <button type="button" onclick="openFilePreviewModal((window.BRAIN_STATE?.paths?.geminiMdPath) || '/root/.gemini/GEMINI.md', 'GEMINI.md')"
+              <button type="button" onclick="openGeminiMdInEditor()"
                 class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold underline decoration-dotted hover:bg-black/10 transition"
-                style="color:var(--md-primary)" title="Lihat isi ~/.gemini/GEMINI.md">Lihat</button>
+                style="color:var(--md-primary)" title="Buka & edit ~/.gemini/GEMINI.md">Buka</button>
             </div>
           </div>
         </div>
@@ -6179,6 +6179,34 @@
       if (skChk) skChk.checked = d.config?.skillsEnabled !== false;
       document.getElementById("brain-skills-cnt").textContent = (d.skills || []).length;
       renderBrainTab();
+    }
+
+    async function openGeminiMdInEditor() {
+      if (!BRAIN_STATE?.paths?.geminiMdPath) {
+        try { await loadBrainState(); } catch (e) {}
+      }
+      const p = BRAIN_STATE?.paths?.geminiMdPath;
+      if (!p) return showToast("Path GEMINI.md belum tersedia", true);
+      const dir = p.replace(/[\\/][^\\/]+$/, "");
+      try {
+        const r = await fetch("/api/files/read", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: p })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          showToast(d.error || `GEMINI.md belum ada di ${p} (nyalakan Sync sekali)`, true);
+          return;
+        }
+        if (typeof openFileManagerModal === "function") openFileManagerModal(dir);
+        FM_STATE.editingPath = p;
+        document.getElementById("fm-edit-title").textContent = "GEMINI.md";
+        document.getElementById("fm-edit-path").textContent = p;
+        document.getElementById("fm-edit-textarea").value = d.content || "";
+        document.getElementById("fm-edit-modal").classList.remove("hidden");
+      } catch (e) {
+        showToast("Gagal membuka GEMINI.md: " + e.message, true);
+      }
     }
 
     function openBrainModal(tab = "soul") {
