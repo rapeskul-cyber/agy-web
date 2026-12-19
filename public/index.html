@@ -3110,11 +3110,13 @@
       const acctTiers = (() => { try { return JSON.parse(localStorage.getItem("agy_acct_tiers_v1") || "{}") || {}; } catch { return {}; } })();
       const acctTierOpts = ["", "Free Tier", "Pro Trial", "Pro Paid", "Ultra Trial", "Ultra Paid"];
       const acctTierStyle = (t) => {
-        if (t === "Ultra Paid") return "background:#7c3aed22;color:#7c3aed;border-color:#7c3aed55";
-        if (t === "Ultra Trial") return "background:#9333ea20;color:#9333ea;border-color:#9333ea44";
-        if (t === "Pro Paid") return "background:#2563eb22;color:#2563eb;border-color:#2563eb55";
-        if (t === "Pro Trial") return "background:#0891b220;color:#0891b2;border-color:#0891b244";
-        if (t === "Free Tier") return "background:var(--md-surf-high);color:var(--md-subtext);border-color:var(--md-outline)";
+        const s = String(t || "").toLowerCase();
+        if (s.includes("ultra") && s.includes("trial")) return "background:#9333ea20;color:#9333ea;border-color:#9333ea44";
+        if (s.includes("ultra")) return "background:#7c3aed22;color:#7c3aed;border-color:#7c3aed55";
+        if (s.includes("pro") && s.includes("trial")) return "background:#0891b220;color:#0891b2;border-color:#0891b244";
+        if (s.includes("pro")) return "background:#2563eb22;color:#2563eb;border-color:#2563eb55";
+        if (s.includes("free")) return "background:var(--md-surf-high);color:var(--md-subtext);border-color:var(--md-outline)";
+        if (s) return "background:var(--md-surf-high);color:var(--md-text);border-color:var(--md-outline)";
         return "background:transparent;color:var(--md-subtext);border-color:var(--md-outline)";
       };
       window.setAgyAcctTier = (email, tier) => {
@@ -3143,7 +3145,7 @@
                 <select onchange="setAgyAcctTier('${esc(a.email)}', this.value)" title="Label paket akun"
                   class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border cursor-pointer focus:outline-none"
                   style="${acctTierStyle(curTier)}">
-                  ${acctTierOpts.map(opt => `<option value="${esc(opt)}" ${opt === curTier ? "selected" : ""} style="background:var(--md-surf);color:var(--md-text)">${opt || "Label..."}</option>`).join("")}
+                  ${(curTier && !acctTierOpts.includes(curTier) ? [curTier, ...acctTierOpts] : acctTierOpts).map(opt => `<option value="${esc(opt)}" ${opt === curTier ? "selected" : ""} style="background:var(--md-surf);color:var(--md-text)">${opt || "Label..."}</option>`).join("")}
                 </select>
               </div>
               <div class="text-[10px] opacity-85">${a.active ? "● Aktif" : "○ Nonaktif"}</div>
@@ -5984,6 +5986,13 @@
         if (d.ok) {
           msg.style.color = "var(--md-primary)";
           msg.textContent = d.message || "Berhasil login!";
+          if (d.email && d.tier) {
+            try {
+              const map = JSON.parse(localStorage.getItem("agy_acct_tiers_v1") || "{}") || {};
+              map[d.email] = d.tier;
+              localStorage.setItem("agy_acct_tiers_v1", JSON.stringify(map));
+            } catch {}
+          }
           document.getElementById("agy-oauth-code").value = "";
           loadOverview();
           checkAgyUsage();

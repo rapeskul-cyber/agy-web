@@ -296,9 +296,12 @@ async function completeHostLogin(cfg, code) {
 
   const tokRaw = readHostToken(cfg);
   const savedEmail = upsertVaultToken(cfg, tokRaw);
+  const tierMatch = signedIn[0].match(/\(([^)]+)\)/);
+  const detectedTier = tierMatch ? tierMatch[1].trim() : "";
   return {
     ok: true,
     email: savedEmail,
+    tier: detectedTier,
     message: signedIn[0] + (savedEmail ? ` (Tersimpan ke Brankas: ${savedEmail})` : "")
   };
 }
