@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>AGY Web · Antigravity Assistant</title>
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AGY Web" />
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
@@ -12,6 +19,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <style>
     :root {
+      --font-ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      --font-ai: var(--font-ui);
       /* Default: Clean White Minimalist */
       color-scheme: light;
       --md-bg: #ffffff;
@@ -104,7 +114,7 @@
     }
 
     html, body {
-      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--font-ui);
       font-feature-settings: "cv02", "cv03", "cv04", "cv11";
       background: var(--md-bg);
       color: var(--md-text);
@@ -114,7 +124,8 @@
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4 { letter-spacing: -0.02em; }
-    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+    #chat-messages { font-family: var(--font-ai); }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .ui-ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; vertical-align: middle; }
     .ui-ico svg { width: 1em; height: 1em; display: block; }
     @keyframes agySpin { to { transform: rotate(360deg); } }
@@ -165,6 +176,31 @@
       #welcome-screen { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; gap: 0.75rem !important; }
       #chat-input { max-height: 4.5rem !important; }
       #chat-footer-meta { display: none !important; }
+    }
+
+    /* Markdown tables: crisp horizontal scroll on mobile instead of letter-by-letter crushing */
+    .m3-md-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      max-width: 100%;
+    }
+    .m3-md-table {
+      width: max-content;
+      min-width: 100%;
+      border-collapse: collapse;
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+    .m3-md-table th {
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .m3-md-table td {
+      vertical-align: top;
+      min-width: 80px;
+      max-width: 280px;
+      overflow-wrap: break-word;
+      word-break: normal;
     }
   </style>
 </head>
@@ -234,6 +270,11 @@
             class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
             <i data-lucide="folder-open" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
             <span class="flex-1 truncate">File Manager</span>
+          </button>
+          <button type="button" data-nav="gallery" onclick="openGalleryView(); if(window.innerWidth<768) toggleSidebar(false);"
+            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+            <i data-lucide="images" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+            <span class="flex-1 truncate">Galeri</span>
           </button>
           <button type="button" data-nav="cloud" onclick="openCloudView(); if(window.innerWidth<768) toggleSidebar(false);"
             class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
@@ -340,7 +381,7 @@
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <span id="chat-status" class="hidden text-[11px] mono px-2.5 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"></span>
+          <span id="chat-status" class="hidden max-w-[200px] truncate text-[11px] mono px-2.5 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"></span>
           <button onclick="toggleVncPanel()" id="btn-vnc-toggle" class="h-8 px-2.5 rounded-full flex items-center gap-1.5 m3-hover transition shrink-0 text-xs font-medium"
             style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Desktop VNC di Obrolan">
             <i data-lucide="monitor" class="w-3.5 h-3.5 shrink-0"></i>
@@ -721,8 +762,8 @@
                 </div>
                 <label class="flex items-center justify-between gap-3 p-3 rounded-xl cursor-pointer" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <div>
-                    <div class="font-medium">Konfirmasi Tindakan Chat</div>
-                    <div class="text-[10.5px]" style="color:var(--md-subtext)">Minta konfirmasi sebelum Chat Baru saat sesi aktif</div>
+                    <div class="font-medium">Konfirmasi Chat Baru</div>
+                    <div class="text-[10.5px]" style="color:var(--md-subtext)">Minta konfirmasi browser sebelum mulai Chat Baru saat sesi aktif (bukan izin tool agent)</div>
                   </div>
                   <input id="set-confirm-chat" type="checkbox" class="w-4 h-4 shrink-0" style="accent-color:var(--md-primary)" />
                 </label>
@@ -775,6 +816,19 @@
                 <button type="button" onclick="setM3Theme('violet')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                   <span class="w-3.5 h-3.5 rounded-full bg-[#d0bcff] border border-black/20"></span> Violet
                 </button>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+              <div class="font-semibold text-xs" style="color:var(--md-primary)">Font Tampilan</div>
+              <p class="text-[10.5px]" style="color:var(--md-subtext)">Ganti font antarmuka &amp; balasan AI secara langsung (tersimpan di browser).</p>
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button type="button" id="font-btn-native" onclick="setFontPreset('native')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">System Native</button>
+                <button type="button" id="font-btn-geist" onclick="setFontPreset('geist')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Geist</button>
+                <button type="button" id="font-btn-dmsans" onclick="setFontPreset('dmsans')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">DM Sans</button>
+                <button type="button" id="font-btn-jakarta" onclick="setFontPreset('jakarta')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Plus Jakarta Sans</button>
+                <button type="button" id="font-btn-inter" onclick="setFontPreset('inter')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Inter</button>
+                <button type="button" id="font-btn-serif" onclick="setFontPreset('serif')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Claude Serif</button>
               </div>
             </div>
 
@@ -1033,6 +1087,84 @@
     </div>
   </div>
 
+  <!-- IN-PAGE VIEW: GALLERY (GEMINI-STYLE MY FILES & MEDIA) -->
+  <div id="gallery-view" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden" style="background:var(--md-surf-low)">
+    <div class="w-full max-w-6xl mx-auto flex-1 flex flex-col min-h-0 p-3 sm:p-6 overflow-hidden">
+      <div class="w-full flex-1 flex flex-col rounded-2xl overflow-hidden min-h-0"
+        style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+        <!-- Header Controls -->
+        <div class="px-4 py-3 space-y-2.5 shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <!-- Category Tabs -->
+            <div id="gal-cat-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11.5px]">
+              <button type="button" data-gal-cat="all" onclick="setGalleryCat('all')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Semua <span id="gal-cnt-all" class="opacity-70 ml-0.5">0</span></button>
+              <button type="button" data-gal-cat="image" onclick="setGalleryCat('image')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Gambar <span id="gal-cnt-image" class="opacity-70 ml-0.5">0</span></button>
+              <button type="button" data-gal-cat="video" onclick="setGalleryCat('video')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Video <span id="gal-cnt-video" class="opacity-70 ml-0.5">0</span></button>
+              <button type="button" data-gal-cat="audio" onclick="setGalleryCat('audio')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Audio <span id="gal-cnt-audio" class="opacity-70 ml-0.5">0</span></button>
+              <button type="button" data-gal-cat="doc" onclick="setGalleryCat('doc')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Dokumen <span id="gal-cnt-doc" class="opacity-70 ml-0.5">0</span></button>
+              <button type="button" data-gal-cat="code" onclick="setGalleryCat('code')" class="px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition">Kode <span id="gal-cnt-code" class="opacity-70 ml-0.5">0</span></button>
+            </div>
+            <!-- Search + Refresh -->
+            <div class="flex items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
+              <div class="relative flex-1 sm:w-52">
+                <input id="gal-search" type="text" oninput="renderGallery()" placeholder="Cari file atau sesi..."
+                  class="m3-input w-full px-3 py-1.5 text-[11.5px]" />
+              </div>
+              <button type="button" id="gal-select-btn" onclick="toggleGallerySelectMode()" class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition m3-hover inline-flex items-center gap-1"
+                style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" title="Pilih beberapa file untuk diunduh atau dihapus">Pilih</button>
+              <button type="button" onclick="loadGallery(true)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] shrink-0">Refresh</button>
+            </div>
+          </div>
+
+          <!-- Source, Scope & Sort Strip -->
+          <div class="flex items-center justify-between gap-2 flex-wrap pt-2 text-[11px]" style="border-top:1px solid var(--md-outline)">
+            <div class="flex items-center gap-1 flex-wrap" id="gal-src-tabs">
+              <button type="button" data-gal-src="agy" onclick="setGallerySource('agy')" class="px-2.5 py-1 rounded-full font-medium transition">Dibuat AGY</button>
+              <button type="button" data-gal-src="created" onclick="setGallerySource('created')" class="px-2.5 py-1 rounded-full font-medium transition">Baru Dibuat</button>
+              <button type="button" data-gal-src="upload" onclick="setGallerySource('upload')" class="px-2.5 py-1 rounded-full font-medium transition">Upload</button>
+              <button type="button" data-gal-src="all" onclick="setGallerySource('all')" class="px-2.5 py-1 rounded-full font-medium transition">Semua</button>
+            </div>
+            <div class="flex items-center gap-2 ml-auto flex-wrap">
+              <button type="button" id="gal-scope-btn" onclick="toggleGalleryScope()" class="px-2.5 py-1 rounded-full font-medium transition m3-hover"
+                style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-subtext)" title="Filter semua sesi atau hanya sesi obrolan aktif">Semua Sesi</button>
+              <select id="gal-sort" onchange="renderGallery()" class="rounded-full px-2.5 py-1 text-[11px] font-medium outline-none cursor-pointer"
+                style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+                <option value="newest">Terbaru</option>
+                <option value="name">Nama A–Z</option>
+                <option value="size">Terbesar</option>
+              </select>
+              <span id="gal-summary" class="mono text-[10.5px]" style="color:var(--md-subtext)">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Gallery Grid -->
+        <div id="gallery-scroll" class="flex-1 overflow-y-auto p-3 sm:p-5">
+          <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-3.5"></div>
+        </div>
+
+        <!-- Sticky Selection Action Bar -->
+        <div id="gal-bulk-bar" class="hidden px-3 sm:px-5 py-2.5 shrink-0 flex items-center justify-between gap-2 flex-wrap"
+          style="background:var(--md-surf-high);border-top:1px solid var(--md-outline)">
+          <div class="flex items-center gap-2 min-w-0 flex-wrap">
+            <span id="gal-sel-summary" class="text-[11.5px] font-semibold mono whitespace-nowrap" style="color:var(--md-text)">0 dipilih</span>
+            <button type="button" id="gal-sel-all-btn" onclick="gallerySelectAllFiltered()" class="px-2.5 py-1 rounded-full text-[11px] font-medium transition m3-hover whitespace-nowrap"
+              style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">Pilih Semua</button>
+            <button type="button" id="gal-sel-clear-btn" onclick="clearGallerySelection()" class="hidden px-2.5 py-1 rounded-full text-[11px] font-medium transition m3-hover whitespace-nowrap"
+              style="color:var(--md-subtext)">Batal</button>
+          </div>
+          <div class="flex items-center gap-1.5 ml-auto flex-wrap">
+            <button type="button" id="gal-sel-dl-btn" onclick="galleryDownloadSelected()" disabled
+              class="m3-btn m3-btn-pri px-3 py-1.5 text-[11.5px] inline-flex items-center gap-1.5 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap">Unduh</button>
+            <button type="button" id="gal-sel-del-btn" onclick="galleryDeleteSelected()" disabled
+              class="m3-btn m3-btn-err px-3 py-1.5 text-[11.5px] inline-flex items-center gap-1.5 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap">Hapus</button>
+            <button type="button" onclick="toggleGallerySelectMode(false)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] whitespace-nowrap">Selesai</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- IN-PAGE VIEW: SCHEDULED CRON -->
   <div id="cron-modal" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden" style="background:var(--md-surf-low)">
     <div class="w-full max-w-5xl mx-auto flex-1 flex flex-col min-h-0 p-3 sm:p-6 overflow-hidden">
@@ -1197,6 +1329,7 @@
     <div class="w-full max-w-3xl flex items-center justify-between mb-3">
       <span id="m3-lb-title" class="text-xs mono truncate text-white/80"></span>
       <div class="flex items-center gap-2">
+        <button id="m3-lb-del-btn" type="button" onclick="deleteFromLightbox()" class="hidden m3-btn m3-btn-err px-3.5 py-1.5 text-xs">Hapus</button>
         <a id="m3-lb-dl" href="#" download class="m3-btn m3-btn-tonal px-3.5 py-1.5 text-xs">Unduh</a>
         <button onclick="closeLightbox()" class="m3-btn m3-btn-err px-3.5 py-1.5 text-xs">Tutup</button>
       </div>
@@ -1215,6 +1348,7 @@
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button id="m3-fm-copy" type="button" onclick="copyFilePreviewText()" class="hidden m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Salin</button>
+          <button id="m3-fm-del-btn" type="button" onclick="deleteFromFilePreview()" class="hidden m3-btn m3-btn-err px-3 py-1.5 text-xs">Hapus</button>
           <a id="m3-fm-dl" href="#" download class="m3-btn m3-btn-pri px-3 py-1.5 text-xs">Unduh</a>
           <button type="button" onclick="closeFilePreviewModal()" class="m3-btn m3-btn-err px-3 py-1.5 text-xs">Tutup</button>
         </div>
@@ -1251,7 +1385,7 @@
       <div class="w-9 h-1 rounded-full mx-auto sm:hidden opacity-40" style="background:var(--md-subtext)"></div>
       <div class="space-y-1.5">
         <h3 id="m3-modal-title" class="font-bold text-base"></h3>
-        <p id="m3-modal-desc" class="text-xs leading-relaxed" style="color:var(--md-subtext)"></p>
+        <p id="m3-modal-desc" class="text-xs leading-relaxed whitespace-pre-line break-words" style="color:var(--md-subtext)"></p>
       </div>
       <input id="m3-modal-input" type="text" class="hidden m3-input w-full px-3.5 py-2.5 text-sm sm:text-xs"
         onkeydown="if(event.key==='Enter'){event.preventDefault();submitM3Modal();}else if(event.key==='Escape'){closeM3Modal(null);}" />
@@ -1276,8 +1410,87 @@
       check: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>`,
       download: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></span>`,
       pencil: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg></span>`,
-      trash: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></span>`
+      trash: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></span>`,
+      copy: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>`,
+      chat: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>`,
+      music: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>`,
+      code: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>`,
+      doc: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>`,
+      lock: `<span class="ui-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>`
     };
+    const FONT_PRESETS = {
+      native: {
+        label: "System Native",
+        ui: 'system-ui, -apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", sans-serif',
+        mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        ai: 'system-ui, -apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", sans-serif',
+        href: ""
+      },
+      geist: {
+        label: "Geist",
+        ui: '"Geist", system-ui, sans-serif',
+        mono: '"Geist Mono", "JetBrains Mono", monospace',
+        ai: '"Geist", system-ui, sans-serif',
+        href: "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap"
+      },
+      dmsans: {
+        label: "DM Sans",
+        ui: '"DM Sans", system-ui, sans-serif',
+        mono: '"IBM Plex Mono", "JetBrains Mono", monospace',
+        ai: '"DM Sans", system-ui, sans-serif',
+        href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      },
+      jakarta: {
+        label: "Plus Jakarta Sans",
+        ui: '"Plus Jakarta Sans", system-ui, sans-serif',
+        mono: '"JetBrains Mono", monospace',
+        ai: '"Plus Jakarta Sans", system-ui, sans-serif',
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      },
+      inter: {
+        label: "Inter",
+        ui: '"Inter", system-ui, sans-serif',
+        mono: '"JetBrains Mono", monospace',
+        ai: '"Inter", system-ui, sans-serif',
+        href: ""
+      },
+      serif: {
+        label: "Claude Serif",
+        ui: '"Inter", system-ui, sans-serif',
+        mono: '"JetBrains Mono", monospace',
+        ai: '"Source Serif 4", Georgia, Cambria, serif',
+        href: "https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400&display=swap"
+      }
+    };
+    function setFontPreset(key, notify = false) {
+      const k = FONT_PRESETS[key] ? key : "inter";
+      const p = FONT_PRESETS[k];
+      if (p.href) {
+        const lid = `agy-font-${k}`;
+        if (!document.getElementById(lid)) {
+          const link = document.createElement("link");
+          link.id = lid;
+          link.rel = "stylesheet";
+          link.href = p.href;
+          document.head.appendChild(link);
+        }
+      }
+      document.documentElement.style.setProperty("--font-ui", p.ui);
+      document.documentElement.style.setProperty("--font-mono", p.mono);
+      document.documentElement.style.setProperty("--font-ai", p.ai);
+      try { localStorage.setItem("agy_font_preset", k); } catch (e) {}
+      Object.keys(FONT_PRESETS).forEach(fk => {
+        const b = document.getElementById(`font-btn-${fk}`);
+        if (!b) return;
+        const act = fk === k;
+        b.style.background = act ? "var(--md-btn-pri)" : "var(--md-surf)";
+        b.style.color = act ? "var(--md-on-btn-pri)" : "var(--md-text)";
+        b.style.borderColor = act ? "var(--md-btn-pri)" : "var(--md-outline)";
+      });
+      if (notify) showToast(`Font: ${p.label}`);
+    }
+    try { setFontPreset(localStorage.getItem("agy_font_preset") || "inter", false); } catch (e) { setFontPreset("inter", false); }
+
     function setM3Theme(name) {
       const t = (!name || name === "light") ? "light" : name;
       const isDark = t !== "light";
@@ -1321,7 +1534,7 @@
     let MAIN_VIEW = "chat";
     let vaultRefreshTimer = null;
     function setMainView(view = "chat", subTab = "") {
-      const valid = ["chat", "cloud", "files", "cron", "brain", "vault"];
+      const valid = ["chat", "cloud", "files", "gallery", "cron", "brain", "vault"];
       MAIN_VIEW = valid.includes(view) ? view : "chat";
       if (MAIN_VIEW !== "vault" && vaultRefreshTimer) {
         clearInterval(vaultRefreshTimer);
@@ -1331,6 +1544,7 @@
         chat: "view-chat",
         cloud: "cloud-view",
         files: "fm-modal",
+        gallery: "gallery-view",
         cron: "cron-modal",
         brain: "brain-modal",
         vault: "vault-modal"
@@ -1345,7 +1559,9 @@
       if (mCtrl) mCtrl.classList.toggle("hidden", !isChat);
       if (cStat) {
         const txt = (cStat.textContent || "").trim();
-        cStat.classList.toggle("hidden", !isChat || !txt || txt === "Siap");
+        const showDesk = isChat && txt && txt !== "Siap";
+        cStat.classList.add("hidden");
+        cStat.classList.toggle("sm:inline-block", Boolean(showDesk));
       }
 
       const titleEl = document.getElementById("page-view-title");
@@ -1356,6 +1572,7 @@
       let pageTitle = "Obrolan";
       if (MAIN_VIEW === "cloud") pageTitle = "Komputasi Awan";
       else if (MAIN_VIEW === "files") pageTitle = "File Manager";
+      else if (MAIN_VIEW === "gallery") pageTitle = "Galeri";
       else if (MAIN_VIEW === "cron") pageTitle = "Tugas Terjadwal";
       else if (MAIN_VIEW === "brain") {
         const bt = subTab || BRAIN_TAB || "soul";
@@ -1859,7 +2076,7 @@
       { cmd: "/cd", cat: "Workspace", hint: "<path>", desc: "Ganti direktori kerja utama workspace", autoRun: false },
       { cmd: "/model", cat: "Config", hint: "[model] [prompt]", desc: "Lihat atau ganti model aktif", autoRun: true },
       { cmd: "/effort", cat: "Config", hint: "<low|medium|high|xhigh>", desc: "Ubah level effort Gemini 4 Hydrogen", autoRun: false },
-      { cmd: "/mode", cat: "Config", hint: "<exec|plan>", desc: "Pilih mode Eksekusi langsung atau Plan (--mode plan)", autoRun: false },
+      { cmd: "/mode", cat: "Config", hint: "<auto|accept-edits|plan>", desc: "Pilih mode Auto (eksekusi penuh), Accept Edits (edit file saja), atau Plan (rencana dulu)", autoRun: false },
       { cmd: "/reasoning", cat: "Config", hint: "<on|off>", desc: "Tampilkan blok proses penalaran AI sebelum jawaban", autoRun: false },
       { cmd: "/config", cat: "Config", hint: "", desc: "Lihat konfigurasi sesi saat ini", autoRun: true },
       { cmd: "/skills", cat: "CLI", hint: "", desc: "Daftar Agent Skills yang tersedia", autoRun: true },
@@ -2197,9 +2414,9 @@
     ];
     let WEB_SETTINGS = null;
     const MODE_OPTIONS = [
-      { id: "", label: "Mode: Eksekusi", desc: "Auto-approve penuh untuk perintah & edit" },
-      { id: "accept-edits", label: "Mode: Accept Edits", desc: "Utamakan baca & edit file (--mode accept-edits)" },
-      { id: "plan", label: "Mode: Plan", desc: "Riset & susun rencana dulu (--mode plan)" }
+      { id: "", label: "Mode: Auto (Eksekusi Penuh)", desc: "Langsung jalan tanpa tanya — izin penuh untuk perintah & edit" },
+      { id: "accept-edits", label: "Mode: Accept Edits", desc: "Utamakan baca & edit file tanpa perintah terminal" },
+      { id: "plan", label: "Mode: Plan", desc: "Read-only — riset & susun rencana dulu sebelum eksekusi" }
     ];
     let SELECTED_MODEL = "gemini-4-hydrogen-medium";
     try {
@@ -2226,8 +2443,9 @@
     }
 
     function setAgentMode(val, silent = false) {
-      CHAT_STATE.agentMode = ["plan", "accept-edits"].includes(val) ? val : "";
-      const found = MODE_OPTIONS.find(m => m.id === CHAT_STATE.agentMode) || MODE_OPTIONS[0];
+      CHAT_STATE.agentMode = ["auto", "plan", "accept-edits"].includes(val) ? val : "";
+      const lookupId = CHAT_STATE.agentMode === "auto" ? "" : CHAT_STATE.agentMode;
+      const found = MODE_OPTIONS.find(m => m.id === lookupId) || MODE_OPTIONS[0];
       if (!silent) showToast(found.label);
     }
 
@@ -2246,15 +2464,107 @@
     }
 
     let ACTIVE_PICKER_KIND = "";
+    let EXPANDED_MODEL_FAMILY = "";
+
+    function groupModelOptions(items) {
+      const order = { minimal: 0, low: 1, medium: 2, high: 3, xhigh: 4, extra: 4 };
+      const groups = new Map();
+      for (const it of items) {
+        const lblMatch = String(it.label || "").match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+        const idMatch = String(it.id || "").match(/^(.+?)-(minimal|low|medium|high|xhigh|extra)$/i);
+        const family = lblMatch ? lblMatch[1].trim() : (idMatch ? it.label : it.label);
+        const effort = lblMatch ? lblMatch[2].trim() : (idMatch ? idMatch[2] : "");
+        const key = family.toLowerCase();
+        if (!groups.has(key)) groups.set(key, { key, family, variants: [] });
+        groups.get(key).variants.push({ ...it, effort });
+      }
+      return [...groups.values()].map(g => {
+        g.variants.sort((a, b) => {
+          const oa = order[String(a.effort || "").toLowerCase()] ?? 99;
+          const ob = order[String(b.effort || "").toLowerCase()] ?? 99;
+          return oa - ob;
+        });
+        return g;
+      });
+    }
+
+    function renderGroupedModelPicker() {
+      const list = document.getElementById("m3-picker-list");
+      const groups = groupModelOptions(MODEL_OPTIONS);
+      list.innerHTML = groups.map(g => {
+        const hasActive = g.variants.some(v => v.id === SELECTED_MODEL);
+        const activeVar = g.variants.find(v => v.id === SELECTED_MODEL);
+        const isSingle = g.variants.length === 1;
+        const isOpen = !isSingle && EXPANDED_MODEL_FAMILY === g.key;
+        if (isSingle) {
+          const v = g.variants[0];
+          return `
+            <button type="button" onclick="pickModelById('${esc(v.id)}')"
+              class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center justify-between gap-3 transition m3-hover"
+              style="background:${hasActive ? "var(--md-pri-cont)" : "var(--md-surf-high)"};color:${hasActive ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">${esc(g.family)}</div>
+                ${v.effort ? `<div class="text-[11px] opacity-75">${esc(v.effort)}</div>` : ""}
+              </div>
+              <span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-xs font-bold"
+                style="background:${hasActive ? "var(--md-primary)" : "transparent"};color:${hasActive ? "var(--md-on-primary)" : "transparent"};border:1.5px solid ${hasActive ? "var(--md-primary)" : "var(--md-outline)"}">✓</span>
+            </button>`;
+        }
+        const effortBtns = g.variants.map(v => {
+          const act = v.id === SELECTED_MODEL;
+          return `
+            <button type="button" onclick="pickModelById('${esc(v.id)}')"
+              class="px-2.5 py-2 rounded-xl text-[11.5px] font-semibold transition m3-hover text-center"
+              style="background:${act ? "var(--md-btn-pri)" : "var(--md-surf)"};color:${act ? "var(--md-on-btn-pri)" : "var(--md-text)"};border:1px solid ${act ? "var(--md-btn-pri)" : "var(--md-outline)"}">
+              ${esc(v.effort || v.label)}
+            </button>`;
+        }).join("");
+        return `
+          <div class="rounded-2xl overflow-hidden transition" style="background:${hasActive ? "var(--md-pri-cont)" : "var(--md-surf-high)"};border:1px solid ${isOpen || hasActive ? "var(--md-primary)" : "transparent"}">
+            <button type="button" onclick="toggleModelFamily('${esc(g.key)}')"
+              class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 transition"
+              style="color:${hasActive ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">${esc(g.family)}</div>
+                <div class="text-[11px] opacity-75">${activeVar && activeVar.effort ? `Aktif: ${esc(activeVar.effort)}` : `${g.variants.length} pilihan effort`}</div>
+              </div>
+              <span class="text-xs opacity-75 shrink-0">${isOpen ? "▴" : "▾"}</span>
+            </button>
+            ${isOpen ? `<div class="px-3 pb-3 pt-0.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">${effortBtns}</div>` : ""}
+          </div>`;
+      }).join("");
+    }
+
+    function toggleModelFamily(key) {
+      EXPANDED_MODEL_FAMILY = EXPANDED_MODEL_FAMILY === key ? "" : key;
+      renderGroupedModelPicker();
+    }
+
+    function pickModelById(id) {
+      const chosen = MODEL_OPTIONS.find(m => m.id === id);
+      closePicker();
+      if (!chosen) return;
+      setSelectedModel(chosen.id);
+      showToast(`Model: ${chosen.label}`);
+    }
+
     function openPicker(kind) {
       ACTIVE_PICKER_KIND = kind;
       const title = document.getElementById("m3-picker-title");
       const refBtn = document.getElementById("m3-picker-refresh");
       const list = document.getElementById("m3-picker-list");
-      const items = kind === "model" ? MODEL_OPTIONS : MODE_OPTIONS;
-      const current = kind === "model" ? SELECTED_MODEL : CHAT_STATE.agentMode;
-      title.textContent = kind === "model" ? "Pilih Model AGY" : "Pilih Mode Kerja";
+      title.textContent = kind === "model" ? "Pilih Model" : "Pilih Mode Kerja";
       if (refBtn) refBtn.classList.toggle("hidden", kind !== "model");
+      if (kind === "model") {
+        const groups = groupModelOptions(MODEL_OPTIONS);
+        const curGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL)) || groups[0];
+        EXPANDED_MODEL_FAMILY = curGroup ? curGroup.key : "";
+        renderGroupedModelPicker();
+        document.getElementById("m3-picker").classList.remove("hidden");
+        return;
+      }
+      const items = MODE_OPTIONS;
+      const current = CHAT_STATE.agentMode;
       list.innerHTML = items.map((it, idx) => {
         const active = it.id === current;
         return `
@@ -2732,15 +3042,28 @@
       }
     }
 
-    function openLightbox(url, title) {
+    let LB_DELETE_CTX = null;
+    function openLightbox(url, title, opts = null) {
       document.getElementById("m3-lb-img").src = url;
       document.getElementById("m3-lb-title").textContent = title || "Preview Gambar";
       document.getElementById("m3-lb-dl").href = url + (url.includes("?") ? "&dl=1" : "?dl=1");
+      LB_DELETE_CTX = (opts && opts.allowDelete && opts.path && !opts.protected) ? opts : null;
+      const delBtn = document.getElementById("m3-lb-del-btn");
+      if (delBtn) delBtn.classList.toggle("hidden", !LB_DELETE_CTX);
       document.getElementById("m3-lightbox").classList.remove("hidden");
     }
     function closeLightbox() {
       document.getElementById("m3-lightbox").classList.add("hidden");
       document.getElementById("m3-lb-img").src = "";
+      LB_DELETE_CTX = null;
+      const delBtn = document.getElementById("m3-lb-del-btn");
+      if (delBtn) delBtn.classList.add("hidden");
+    }
+    async function deleteFromLightbox() {
+      if (!LB_DELETE_CTX) return;
+      const target = LB_DELETE_CTX.path;
+      const ok = await galleryDeletePaths([target]);
+      if (ok) closeLightbox();
     }
 
     function fmtSec(sec) {
@@ -2841,10 +3164,20 @@
     }
 
     let FILE_PREVIEW_TEXT = "";
+    let FM_DELETE_CTX = null;
     function closeFilePreviewModal() {
       document.getElementById("m3-file-modal").classList.add("hidden");
       document.getElementById("m3-fm-body").innerHTML = "";
       FILE_PREVIEW_TEXT = "";
+      FM_DELETE_CTX = null;
+      const delBtn = document.getElementById("m3-fm-del-btn");
+      if (delBtn) delBtn.classList.add("hidden");
+    }
+    async function deleteFromFilePreview() {
+      if (!FM_DELETE_CTX) return;
+      const target = FM_DELETE_CTX.path;
+      const ok = await galleryDeletePaths([target]);
+      if (ok) closeFilePreviewModal();
     }
 
     async function copyFilePreviewText() {
@@ -2855,7 +3188,7 @@
       } catch (e) {}
     }
 
-    async function openFilePreviewModal(rawPath, label) {
+    async function openFilePreviewModal(rawPath, label, opts = null) {
       const rawStr = String(rawPath || "");
       const lineMatch = rawStr.match(/#L(\d+)(?:-L?(\d+))?/i);
       const targetLine = lineMatch ? parseInt(lineMatch[1], 10) : 0;
@@ -2866,13 +3199,16 @@
       document.getElementById("m3-fm-path").textContent = targetLine ? `${clean} (baris ${lineMatch[1]}${lineMatch[2] ? "-" + lineMatch[2] : ""})` : clean;
       document.getElementById("m3-fm-dl").href = dlUrl;
       document.getElementById("m3-fm-dl").classList.remove("hidden");
+      FM_DELETE_CTX = (opts && opts.allowDelete && opts.path && !opts.protected) ? opts : null;
+      const fmDelBtn = document.getElementById("m3-fm-del-btn");
+      if (fmDelBtn) fmDelBtn.classList.toggle("hidden", !FM_DELETE_CTX);
       const copyBtn = document.getElementById("m3-fm-copy");
       copyBtn.classList.add("hidden");
       FILE_PREVIEW_TEXT = "";
       const body = document.getElementById("m3-fm-body");
       document.getElementById("m3-file-modal").classList.remove("hidden");
 
-      if (!targetLine && /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
+      if (!targetLine && /\.(png|jpe?g|webp|gif|svg|bmp|avif)(\?.*)?$/i.test(clean)) {
         body.innerHTML = `<img src="${esc(u)}" class="max-w-full max-h-[70vh] mx-auto rounded-2xl object-contain" />`;
         return;
       }
@@ -2880,7 +3216,7 @@
         body.innerHTML = `<video controls autoplay playsinline src="${esc(u)}" class="w-full max-h-[70vh] rounded-2xl bg-black"></video>`;
         return;
       }
-      if (!targetLine && /\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean)) {
+      if (!targetLine && /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i.test(clean)) {
         body.innerHTML = `<audio controls autoplay src="${esc(u)}" class="w-full mt-4"></audio>`;
         return;
       }
@@ -2938,12 +3274,20 @@
       }
     }
 
-    function renderMediaOrFileHtml(label, href, sizeBytes = 0) {
+    function renderMediaOrFileHtml(label, href, sizeBytes = 0, opts = {}) {
       const clean = String(href || "").replace(/&amp;/g, "&");
       const cleanLabel = String(label || "").replace(/^`+|`+$/g, "") || String(label || "");
+      const inTable = Boolean(opts && opts.inTable);
+      const isStreaming = Boolean(opts && opts.streaming);
+      if (isStreaming && (/\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|m4v|mkv|mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(clean))) {
+        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md mono text-[11px]" style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)">${UI_SVG.file}<span>${esc(cleanLabel)}</span></span>`;
+      }
       if (/\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
-        return `<div class="my-2.5"><img data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" src="${esc(u)}" alt="${esc(cleanLabel)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /><div class="text-[11px] mono mt-1 opacity-80">${esc(cleanLabel)} · tap untuk perbesar</div></div>`;
+        if (opts && opts.compact) {
+          return `<img data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" src="${esc(u)}" alt="${esc(cleanLabel)}" title="${esc(cleanLabel)}" class="cursor-zoom-in w-[72px] h-[72px] sm:w-20 sm:h-20 shrink-0 rounded-xl object-cover shadow-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)" />`;
+        }
+        return `<div class="my-2"><img data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label)" src="${esc(u)}" alt="${esc(cleanLabel)}" title="${esc(cleanLabel)}" class="cursor-zoom-in max-w-full max-h-80 rounded-2xl object-contain" style="background:var(--md-surf);border:1px solid var(--md-outline)" /></div>`;
       }
       if (/\.(mp4|webm|mov|m4v|mkv)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
@@ -2969,7 +3313,13 @@
       }
       if (/^file:\/\//i.test(clean) || clean.startsWith("/")) {
         if (clean.endsWith("/")) {
+          if (inTable) {
+            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] mono whitespace-nowrap" style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)" title="${esc(clean)}">${UI_SVG.folder}<span>${esc(cleanLabel)}</span></span>`;
+          }
           return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[12px] mono max-w-full" style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)" title="${esc(clean)}">${UI_SVG.folder} <span class="truncate">${esc(cleanLabel)}</span></span>`;
+        }
+        if (inTable || isStreaming) {
+          return `<button type="button" data-path="${esc(clean)}" data-label="${esc(cleanLabel)}" onclick="openFilePreviewModal(this.dataset.path,this.dataset.label)" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] mono whitespace-nowrap hover:opacity-80 cursor-pointer" style="background:var(--md-surf-high);color:var(--md-primary);border:1px solid var(--md-outline)" title="${esc(clean)}">${UI_SVG.file}<span>${esc(cleanLabel)}</span></button>`;
         }
         const dl = mediaUrl(clean, true);
         const szTxt = sizeBytes ? ` · ${Math.max(1, Math.round(sizeBytes / 1024))}KB` : "";
@@ -2984,10 +3334,11 @@
       return `<a href="${esc(clean)}" target="_blank" rel="noopener" class="underline font-medium [overflow-wrap:anywhere]" style="color:var(--md-primary)">${esc(cleanLabel)}</a>`;
     }
 
-    function renderMd(raw) {
+    function renderMd(raw, opts = {}) {
+      const isStreaming = Boolean(opts && opts.streaming);
       const codeBlocks = [];
       let s = esc(String(raw || "").trim());
-      s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const pushCodeBlock = (lang, code) => {
         const idx = codeBlocks.length;
         const cleanLang = (lang || "text").toLowerCase();
         const isHtml = cleanLang === "html" || cleanLang === "svg";
@@ -2996,24 +3347,29 @@
             <div class="flex items-center justify-between px-3.5 py-2 text-[11px] mono" style="background:var(--md-surf-high);color:var(--md-subtext)">
               <span class="font-semibold">${esc(cleanLang)}</span>
               <div class="flex gap-3">
-                ${isHtml ? `<button onclick="toggleHtmlPreview(this)" class="font-semibold hover:opacity-80" style="color:var(--md-primary)">Preview HTML</button>` : ""}
+                ${isHtml && !isStreaming ? `<button onclick="toggleHtmlPreview(this)" class="font-semibold hover:opacity-80" style="color:var(--md-primary)">Preview HTML</button>` : ""}
                 <button onclick="copyCodeBlock(this)" class="font-semibold hover:opacity-80" style="color:var(--md-primary)">Salin kode</button>
               </div>
             </div>
             <pre class="p-3.5 overflow-x-auto mono text-[12px] leading-relaxed whitespace-pre" style="color:var(--md-text)">${code.replace(/\n$/, "")}</pre>
-            ${isHtml ? `<iframe sandbox="allow-scripts" class="hidden w-full h-64 bg-white border-0"></iframe>` : ""}
+            ${isHtml && !isStreaming ? `<iframe sandbox="allow-scripts" class="hidden w-full h-64 bg-white border-0"></iframe>` : ""}
           </div>`);
         return `@@CODEBLOCK_${idx}@@`;
-      });
+      };
+      s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => pushCodeBlock(lang, code));
+      if (isStreaming) {
+        s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*)$/, (_, lang, code) => pushCodeBlock(lang, code));
+      }
 
-      const mediaTag = (label, href) => renderMediaOrFileHtml(label, href);
-
-      const inlineFmt = (str) => {
+      const inlineFmt = (str, fmtOpts = {}) => {
         const mediaTokens = [];
         return str
           .replace(/!?\[([^\]]*)\]\(([^)]+)\)/g, (_, lbl, url) => {
             const idx = mediaTokens.length;
-            mediaTokens.push(mediaTag(lbl || "media", url));
+            mediaTokens.push(renderMediaOrFileHtml(lbl || "media", url, 0, {
+              inTable: Boolean(fmtOpts && fmtOpts.inTable),
+              streaming: isStreaming
+            }));
             return `@@MEDIATOKEN_${idx}@@`;
           })
           .replace(/`([^`]+)`/g, `<code class="px-1.5 py-0.5 rounded-md mono text-[12px] [overflow-wrap:anywhere]" style="background:var(--md-surf-high);color:var(--md-primary)">$1</code>`)
@@ -3030,10 +3386,10 @@
         const rowsHtml = tableRows.filter(r => !/^\|?[\s:-]+(\|[\s:-]+)+\|?$/.test(r)).map((r, i) => {
           const cells = r.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
           const tag = i === 0 ? "th" : "td";
-          const cls = i === 0 ? "px-3.5 py-2.5 font-semibold text-left" : "px-3.5 py-2";
-          return `<tr style="${i === 0 ? "background:var(--md-surf-high)" : "border-top:1px solid var(--md-outline)"}">${cells.map(c => `<${tag} class="${cls}">${inlineFmt(c)}</${tag}>`).join("")}</tr>`;
+          const cls = i === 0 ? "px-3 py-2 font-semibold text-left" : "px-3 py-2";
+          return `<tr style="${i === 0 ? "background:var(--md-surf-high)" : "border-top:1px solid var(--md-outline)"}">${cells.map(c => `<${tag} class="${cls}">${inlineFmt(c, { inTable: true })}</${tag}>`).join("")}</tr>`;
         }).join("");
-        out.push(`<div class="my-3 overflow-x-auto rounded-2xl" style="border:1px solid var(--md-outline)"><table class="w-full text-xs">${rowsHtml}</table></div>`);
+        out.push(`<div class="m3-md-table-wrap my-3 rounded-2xl" style="border:1px solid var(--md-outline)"><table class="m3-md-table text-xs">${rowsHtml}</table></div>`);
         tableRows = [];
       };
 
@@ -3077,17 +3433,32 @@
 
       const renderOneMsg = (m, realIdx) => {
         if (m.role === "user") {
-          const attHtml = (Array.isArray(m.attachments) && m.attachments.length > 0)
-            ? `<div class="mt-2 flex flex-col items-end gap-1.5">${m.attachments.map(a => renderMediaOrFileHtml(a.name, a.path, a.size || 0)).join("")}</div>`
+          const hasAtts = Array.isArray(m.attachments) && m.attachments.length > 0;
+          const attHtml = hasAtts
+            ? `<div class="mb-1.5 flex flex-wrap justify-end gap-1.5 max-w-[85%] sm:max-w-[78%]">${m.attachments.map(a => renderMediaOrFileHtml(a.name, a.path, a.size || 0, { compact: true })).join("")}</div>`
             : "";
+          const rawUserText = String(m.text || "");
+          const displayUserText = hasAtts
+            ? rawUserText
+                .split("\n")
+                .filter(line => {
+                  const t = line.trim();
+                  if (!t) return true;
+                  if (/^(?:\[File:\s*[^\]]+\]\s*)+$/.test(t)) return false;
+                  if (/^(?:📎\s*\S+\s*)+$/.test(t)) return false;
+                  return true;
+                })
+                .join("\n")
+                .trim()
+            : rawUserText;
           return `
             <div class="flex flex-col items-end">
-              <div class="max-w-[85%] sm:max-w-[78%] rounded-[22px] rounded-br-[6px] px-4 py-2.5 whitespace-pre-wrap break-words leading-relaxed select-text"
-                style="background:var(--user-bubble);color:var(--user-text)">${esc(m.text)}</div>
               ${attHtml}
-              <div class="flex items-center justify-end gap-1 mt-1 text-[11px]" style="color:var(--md-subtext)">
+              ${displayUserText ? `<div class="max-w-[85%] sm:max-w-[78%] rounded-[22px] rounded-br-[6px] px-4 py-2.5 whitespace-pre-wrap break-words leading-relaxed select-text"
+                style="background:var(--user-bubble);color:var(--user-text)">${esc(displayUserText)}</div>` : ""}
+              ${displayUserText ? `<div class="flex items-center justify-end gap-1 mt-1 text-[11px]" style="color:var(--md-subtext)">
                 <button type="button" onclick="copyMsgText(${realIdx})" class="px-2 py-0.5 rounded-lg m3-hover transition" title="Salin pesan">Salin</button>
-              </div>
+              </div>` : ""}
             </div>`;
         }
 
@@ -3106,22 +3477,27 @@
               </details>`).join("")}</div>`
           : "";
 
-        let reasoningText = "";
+        const reasoningParts = [];
         let reasoningOpen = false;
         let displayText = String(m.text || "");
-        const closedRe = /<reasoning>([\s\S]*?)<\/reasoning>/i;
-        const closedMatch = displayText.match(closedRe);
-        if (closedMatch) {
-          reasoningText = closedMatch[1].trim();
-          displayText = displayText.replace(closedRe, "").trim();
-        } else if (m.streaming) {
+        displayText = displayText.replace(/<reasoning>([\s\S]*?)<\/reasoning>/gi, (_, inner) => {
+          const t = String(inner || "").trim();
+          if (t) reasoningParts.push(t);
+          return "";
+        }).trim();
+        if (m.streaming) {
           const openMatch = displayText.match(/<reasoning>([\s\S]*)$/i);
           if (openMatch) {
-            reasoningText = openMatch[1].trim();
+            const t = openMatch[1].trim();
+            if (t) reasoningParts.push(t);
             displayText = displayText.slice(0, openMatch.index).trim();
             reasoningOpen = true;
+          } else {
+            // Avoid flashing partial "<rea..." or "</rea..." tags mid-stream
+            displayText = displayText.replace(/<\/?(?:r(?:e(?:a(?:s(?:o(?:n(?:i(?:n(?:g)?)?)?)?)?)?)?)?)?$/i, "").trim();
           }
         }
+        const reasoningText = reasoningParts.join("\n\n").trim();
 
         const reasoningHtml = (SHOW_REASONING && (reasoningText || m.thinkingTokens))
           ? `<details ${reasoningOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
@@ -3129,7 +3505,7 @@
                 <span class="inline-flex items-center gap-1.5">${reasoningOpen ? `${UI_SVG.loader} Sedang Menalar...` : `${UI_SVG.brain} Proses Reasoning`}</span>
                 ${m.thinkingTokens ? `<span class="mono text-[10.5px] opacity-75">(${fmtNum(m.thinkingTokens)} think tok)</span>` : ""}
               </summary>
-              ${reasoningText ? `<div class="mt-2 text-[12px] leading-relaxed opacity-90" style="color:var(--md-subtext)">${m.streaming ? `<div class="whitespace-pre-wrap">${esc(reasoningText)}</div>` : renderMd(reasoningText)}</div>` : `<div class="mt-1.5 text-[11px]" style="color:var(--md-subtext)">Model memakai ${fmtNum(m.thinkingTokens || 0)} thinking tokens.</div>`}
+              ${reasoningText ? `<div class="mt-2 text-[12px] leading-relaxed opacity-90" style="color:var(--md-subtext)">${renderMd(reasoningText, { streaming: Boolean(m.streaming) })}</div>` : `<div class="mt-1.5 text-[11px]" style="color:var(--md-subtext)">Model memakai ${fmtNum(m.thinkingTokens || 0)} thinking tokens.</div>`}
             </details>`
           : "";
 
@@ -3149,9 +3525,7 @@
             </div>`
           : "";
 
-        const bodyHtml = m.streaming
-          ? `<div class="whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.65]">${esc(displayText)}</div>`
-          : `<div class="space-y-0.5 min-w-0">${renderMd(displayText)}</div>`;
+        const bodyHtml = `<div class="space-y-0.5 min-w-0">${renderMd(displayText, { streaming: Boolean(m.streaming) })}</div>`;
 
         return `
           <div class="flex items-start gap-3 min-w-0">
@@ -3168,7 +3542,7 @@
       const lastIdx = CHAT_STATE.messages.length - 1;
       const last = CHAT_STATE.messages[lastIdx];
       if (last && last.streaming && box.lastElementChild && box.lastElementChild.dataset && box.lastElementChild.dataset.streaming === "1") {
-        box.lastElementChild.outerHTML = renderOneMsg(last, lastIdx).replace('<div class="flex items-start gap-3">', '<div data-streaming="1" class="flex items-start gap-3">');
+        box.lastElementChild.outerHTML = renderOneMsg(last, lastIdx).replace('<div class="flex items-start gap-3 min-w-0">', '<div data-streaming="1" class="flex items-start gap-3 min-w-0">');
       } else {
         const limit = CHAT_STATE.showAllMsgs ? CHAT_STATE.messages.length : 30;
         const hiddenCount = Math.max(0, CHAT_STATE.messages.length - limit);
@@ -3180,7 +3554,7 @@
         box.innerHTML = moreBtn + visibleMsgs.map((m, idx) => {
           const html = renderOneMsg(m, startOffset + idx);
           return (idx === visibleMsgs.length - 1 && m.streaming)
-            ? html.replace('<div class="flex items-start gap-3">', '<div data-streaming="1" class="flex items-start gap-3">')
+            ? html.replace('<div class="flex items-start gap-3 min-w-0">', '<div data-streaming="1" class="flex items-start gap-3 min-w-0">')
             : html;
         }).join("");
       }
@@ -3234,9 +3608,10 @@
     }
 
     async function uploadPendingItem(item) {
-      const FLOOR_CHUNK = 64 * 1024;
-      const MIN_CHUNK = 256 * 1024;
-      const MAX_CHUNK = 2 * 1024 * 1024;
+      const DIRECT_LIMIT = 25 * 1024 * 1024;
+      const FLOOR_CHUNK = 512 * 1024;
+      const MIN_CHUNK = 4 * 1024 * 1024;
+      const MAX_CHUNK = 8 * 1024 * 1024;
       let chunkSize = MIN_CHUNK;
       item.status = "uploading";
       item.error = "";
@@ -3245,29 +3620,27 @@
       if (typeof item.uploadedOffset !== "number") item.uploadedOffset = 0;
       if (typeof item.chunkIndex !== "number") item.chunkIndex = 0;
       const totalSize = item.file.size || 0;
-      if (totalSize > FLOOR_CHUNK && item.uploadedOffset === 0) {
-        try {
-          const sr = await fetch(`/api/agy/upload/status?uploadId=${encodeURIComponent(item.uploadId)}`);
-          if (sr.ok) {
-            const sd = await sr.json().catch(() => ({}));
-            if (sd.offset > 0 && sd.offset < totalSize) {
-              item.uploadedOffset = sd.offset;
-            }
-          }
-        } catch (e) {}
-      }
       item.progress = totalSize > 0 ? Math.min(99, Math.round((item.uploadedOffset / totalSize) * 100)) : 0;
       renderPendingFiles();
 
       try {
-        if (totalSize <= FLOOR_CHUNK) {
-          const ab = await item.file.arrayBuffer();
+        if (totalSize <= DIRECT_LIMIT) {
+          const t0 = Date.now();
+          let lastPaint = 0;
           const res = await sendUploadXhr(
             `/api/agy/upload?name=${encodeURIComponent(item.name || "file.bin")}`,
-            ab,
+            item.file,
             (loaded, tot) => {
               const pct = Math.min(99, Math.round((loaded / Math.max(1, tot)) * 100));
-              if (pct !== item.progress) { item.progress = pct; renderPendingFiles(); }
+              const now = Date.now();
+              const elapsedSec = Math.max(0.15, (now - t0) / 1000);
+              const kbps = Math.round(loaded / 1024 / elapsedSec);
+              item.speedText = kbps >= 1024 ? `${(kbps / 1024).toFixed(1)}MB/s` : `${kbps}KB/s`;
+              if (pct !== item.progress && (now - lastPaint > 120 || pct >= 99)) {
+                lastPaint = now;
+                item.progress = pct;
+                renderPendingFiles();
+              }
             }
           );
           if (res.status === 401) {
@@ -3290,18 +3663,30 @@
           return;
         }
 
+        if (item.uploadedOffset === 0) {
+          try {
+            const sr = await fetch(`/api/agy/upload/status?uploadId=${encodeURIComponent(item.uploadId)}`);
+            if (sr.ok) {
+              const sd = await sr.json().catch(() => ({}));
+              if (sd.offset > 0 && sd.offset < totalSize) {
+                item.uploadedOffset = sd.offset;
+                item.progress = Math.min(99, Math.round((item.uploadedOffset / totalSize) * 100));
+                renderPendingFiles();
+              }
+            }
+          } catch (e) {}
+        }
+
         while (item.uploadedOffset < totalSize) {
           if (!CHAT_STATE.pendingFiles.includes(item)) return;
           const offset = item.uploadedOffset;
           const end = Math.min(totalSize, offset + chunkSize);
           const isLast = end >= totalSize;
-          const ab = await item.file.slice(offset, end).arrayBuffer();
-          if (ab.byteLength === 0 && end > offset) {
-            throw new Error("File tidak bisa dibaca browser (coba pilih ulang)");
-          }
+          const blobSlice = item.file.slice(offset, end);
           let chunkData = null;
           let lastErr = "Network error";
           const t0 = Date.now();
+          let lastPaint = 0;
 
           for (let attempt = 0; attempt < 3; attempt++) {
             try {
@@ -3316,10 +3701,15 @@
               });
               const res = await sendUploadXhr(
                 `/api/agy/upload?${qs.toString()}`,
-                ab,
+                blobSlice,
                 (loaded) => {
                   const pct = Math.min(99, Math.round(((offset + loaded) / Math.max(1, totalSize)) * 100));
-                  if (pct !== item.progress) { item.progress = pct; renderPendingFiles(); }
+                  const now = Date.now();
+                  if (pct !== item.progress && (now - lastPaint > 120 || pct >= 99)) {
+                    lastPaint = now;
+                    item.progress = pct;
+                    renderPendingFiles();
+                  }
                 }
               );
               if (res.status === 401) {
@@ -3352,8 +3742,8 @@
           const elapsedSec = Math.max(0.1, (Date.now() - t0) / 1000);
           const kbps = Math.round((end - offset) / 1024 / elapsedSec);
           item.speedText = kbps >= 1024 ? `${(kbps / 1024).toFixed(1)}MB/s` : `${kbps}KB/s`;
-          if (elapsedSec < 2.5 && chunkSize < MAX_CHUNK) chunkSize = Math.min(MAX_CHUNK, chunkSize * 2);
-          else if (elapsedSec > 10 && chunkSize > FLOOR_CHUNK) chunkSize = Math.max(FLOOR_CHUNK, Math.floor(chunkSize / 2));
+          if (elapsedSec < 3.5 && chunkSize < MAX_CHUNK) chunkSize = Math.min(MAX_CHUNK, chunkSize * 2);
+          else if (elapsedSec > 12 && chunkSize > FLOOR_CHUNK) chunkSize = Math.max(FLOOR_CHUNK, Math.floor(chunkSize / 2));
 
           item.uploadedOffset = end;
           item.chunkIndex += 1;
@@ -3574,12 +3964,19 @@
             return;
           }
           if (cmd === "mode") {
-            if (!arg) return pushChatSysMsg(`Mode aktif: **${CHAT_STATE.agentMode === "plan" ? "plan" : "eksekusi"}**. Pilihan: \`exec\` (eksekusi langsung) atau \`plan\` (\`--mode plan\`).`, "/mode");
+            const effNow = CHAT_STATE.agentMode || WEB_SETTINGS?.defaultApprovalMode || "auto";
+            const modeDescMap = {
+              auto: "Auto — eksekusi penuh tanpa tanya",
+              "accept-edits": "Accept Edits — baca & edit file tanpa perintah terminal",
+              plan: "Plan — read-only, riset & susun rencana dulu"
+            };
+            if (!arg) return pushChatSysMsg(`Mode aktif: **${modeDescMap[effNow] || effNow}**.\n\nPilihan:\n- \`/mode auto\` (alias: \`exec\`) — eksekusi penuh tanpa tanya\n- \`/mode accept-edits\` — baca & edit file tanpa terminal\n- \`/mode plan\` — read-only + susun rencana dulu`, "/mode");
             const rawM = arg.toLowerCase();
-            if (!["exec", "default", "plan"].includes(rawM)) return showToast("Mode valid: exec atau plan", true);
-            const val = rawM === "plan" ? "plan" : "";
+            if (!["exec", "auto", "default", "accept-edits", "plan"].includes(rawM)) return showToast("Mode valid: auto, accept-edits, atau plan", true);
+            const val = rawM === "plan" ? "plan" : (rawM === "accept-edits" ? "accept-edits" : "auto");
             setAgentMode(val);
-            return pushChatSysMsg(`Mode diubah ke **${val || "eksekusi"}**.`, "/mode");
+            const aliasNote = rawM === "exec" || rawM === "default" ? ` (\`${rawM}\` adalah alias dari \`auto\`)` : "";
+            return pushChatSysMsg(`Mode diubah ke **${modeDescMap[val] || val}**${aliasNote}.`, "/mode");
           }
           if (cmd === "reasoning" || cmd === "thinking") {
             const next = arg.toLowerCase() === "on" ? true : arg.toLowerCase() === "off" ? false : !SHOW_REASONING;
@@ -3628,7 +4025,7 @@
             }
             return pushChatSysMsg(`### Context & Token Sesi\n\n| Item | Nilai |\n| --- | --- |\n| Sesi ID | \`${CHAT_STATE.convId || "baru"}\` |\n| Workspace | \`${OVERVIEW?.host?.workspaceDir || "-"}\` |\n| Model | \`${model}\` |\n| Jumlah Pesan | ${CHAT_STATE.messages.length} |\n| Extra Dir | ${CHAT_STATE.addDirs.length ? CHAT_STATE.addDirs.map(d => "`" + d + "`").join(", ") : "-"} |\n| Input / Output / Think / Total | ${totals ? `${fmtNum(totals.input)} / ${fmtNum(totals.output)} / ${fmtNum(totals.thinking)} / **${fmtNum(totals.total)}**` : "0 (belum ada turn)"} |`, "/context");
           } else if (cmd === "config" || cmd === "settings") {
-            return pushChatSysMsg(`### Konfigurasi Chat\n\n- **Workspace:** \`${OVERVIEW?.host?.workspaceDir || "-"}\`\n- **Model:** \`${model}\`\n- **Mode:** \`${CHAT_STATE.agentMode || "eksekusi"}\`\n- **Add Dirs:** ${CHAT_STATE.addDirs.length ? CHAT_STATE.addDirs.join(", ") : "(none)"}`, "/config");
+            return pushChatSysMsg(`### Konfigurasi Chat\n\n- **Workspace:** \`${OVERVIEW?.host?.workspaceDir || "-"}\`\n- **Model:** \`${model}\`\n- **Mode:** \`${CHAT_STATE.agentMode || WEB_SETTINGS?.defaultApprovalMode || "auto"}\`\n- **Add Dirs:** ${CHAT_STATE.addDirs.length ? CHAT_STATE.addDirs.join(", ") : "(none)"}`, "/config");
           } else if (cmd === "logout") {
             agyLogout();
             return;
@@ -4035,9 +4432,12 @@
             <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.preview || s.sourceId)}</div>
             ${s.workspace ? `<div class="text-[10.5px] mono inline-flex items-center gap-1 truncate opacity-80" style="color:var(--md-subtext)">${UI_SVG.folder} <span class="truncate">${esc(s.workspace)}</span></div>` : ""}
           </div>
-          <button onclick="runImportByIdx(${idx})" class="m3-btn ${s.alreadyImported ? "m3-btn-tonal" : "m3-btn-pri"} px-3.5 py-2 text-[11px] shrink-0">
-            ${s.alreadyImported ? "Buka Sesi" : "Import & Buka"}
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="runImportByIdx(${idx})" class="m3-btn ${s.alreadyImported ? "m3-btn-tonal" : "m3-btn-pri"} px-3.5 py-2 text-[11px] shrink-0">
+              ${s.alreadyImported ? "Buka Sesi" : "Import & Buka"}
+            </button>
+            ${(s.source === "agy-cli" || s.source === "agy-ide") ? `<button type="button" onclick="deleteImportSessionByIdx(${idx})" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover shrink-0" style="color:var(--md-err-text)" title="Hapus sesi ini dari server">${UI_SVG.trash}</button>` : ""}
+          </div>
         </div>
       `).join("");
     }
@@ -4046,6 +4446,33 @@
       const item = IMPORT_VISIBLE_ITEMS[idx];
       if (!item) return;
       return runImportItem(item.source, item.sourceId, item.title);
+    }
+
+    async function deleteImportSessionByIdx(idx) {
+      const item = IMPORT_VISIBLE_ITEMS[idx];
+      if (!item) return;
+      const ok = await m3Confirm(
+        "Hapus Sesi dari Server?",
+        `Sesi "${item.title}" (${item.sourceLabel}) akan dihapus permanen dari disk server beserta riwayat impornya di web.`,
+        "Hapus Permanen",
+        true
+      );
+      if (!ok) return;
+      try {
+        const r = await fetch("/api/agy/chat/import/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: item.source, sourceId: item.sourceId })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) return showToast(d.error || "Gagal hapus sesi (klik Restart jika server belum dimuat ulang)", true);
+        if (CHAT_STATE.convId === item.sourceId) resetAgyChat();
+        showToast("Sesi dihapus dari server");
+        loadImportDiscover();
+        loadChatSessionsList();
+      } catch (e) {
+        showToast("Gagal menghapus sesi", true);
+      }
     }
 
     async function runImportItem(source, sourceId, title) {
@@ -4574,6 +5001,526 @@
       }
     }
 
+    const GAL_STATE = {
+      items: [],
+      filtered: [],
+      selected: new Set(),
+      selectMode: false,
+      busy: false,
+      cat: "all",
+      source: "agy",
+      onlyCurrentSession: false,
+      loaded: false,
+      loading: false
+    };
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      if (MAIN_VIEW !== "gallery" || !GAL_STATE.selectMode) return;
+      const lbOpen = !document.getElementById("m3-lightbox")?.classList.contains("hidden");
+      const fmOpen = !document.getElementById("m3-file-modal")?.classList.contains("hidden");
+      const modalOpen = !document.getElementById("m3-modal")?.classList.contains("hidden");
+      if (lbOpen || fmOpen || modalOpen) return;
+      toggleGallerySelectMode(false);
+    });
+    function openGalleryView() {
+      setMainView("gallery");
+      lucide.createIcons();
+      updateGalleryFilterStyles();
+      loadGallery(true);
+    }
+    function setGalleryCat(cat) {
+      GAL_STATE.cat = cat || "all";
+      updateGalleryFilterStyles();
+      renderGallery();
+    }
+    function setGallerySource(src) {
+      GAL_STATE.source = src || "agy";
+      updateGalleryFilterStyles();
+      renderGallery();
+    }
+    function toggleGalleryScope() {
+      GAL_STATE.onlyCurrentSession = !GAL_STATE.onlyCurrentSession;
+      updateGalleryFilterStyles();
+      renderGallery();
+    }
+    function updateGalleryFilterStyles() {
+      document.querySelectorAll("#gal-cat-tabs [data-gal-cat]").forEach(btn => {
+        const active = btn.dataset.galCat === GAL_STATE.cat;
+        btn.style.background = active ? "var(--md-pri-cont)" : "var(--md-surf)";
+        btn.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+        btn.style.border = active ? "1px solid transparent" : "1px solid var(--md-outline)";
+      });
+      document.querySelectorAll("#gal-src-tabs [data-gal-src]").forEach(btn => {
+        const active = btn.dataset.galSrc === GAL_STATE.source;
+        btn.style.background = active ? "var(--md-primary)" : "transparent";
+        btn.style.color = active ? "#fff" : "var(--md-subtext)";
+        btn.style.border = active ? "1px solid transparent" : "1px solid var(--md-outline)";
+      });
+      const scBtn = document.getElementById("gal-scope-btn");
+      if (scBtn) {
+        const on = GAL_STATE.onlyCurrentSession;
+        scBtn.textContent = on ? "Sesi Ini Saja" : "Semua Sesi";
+        scBtn.style.background = on ? "var(--md-pri-cont)" : "var(--md-surf)";
+        scBtn.style.color = on ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+        scBtn.style.border = on ? "1px solid transparent" : "1px solid var(--md-outline)";
+      }
+    }
+    async function loadGallery(force = false) {
+      if (GAL_STATE.loading || (GAL_STATE.loaded && !force)) return;
+      GAL_STATE.loading = true;
+      const grid = document.getElementById("gallery-grid");
+      if (grid && !GAL_STATE.items.length) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center text-xs" style="color:var(--md-subtext)">Memindai file dari semua sesi...</div>`;
+      }
+      try {
+        const r = await fetch("/api/gallery");
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "Gagal memuat galeri");
+        GAL_STATE.items = Array.isArray(d.items) ? d.items : [];
+        const existingSet = new Set(GAL_STATE.items.map(it => it.path));
+        for (const p of [...GAL_STATE.selected]) {
+          if (!existingSet.has(p)) GAL_STATE.selected.delete(p);
+        }
+        GAL_STATE.loaded = true;
+        renderGallery();
+        syncGallerySelectionDOM();
+      } catch (e) {
+        if (grid) {
+          grid.innerHTML = `<div class="col-span-full p-5 rounded-2xl text-center text-xs" style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Gagal memuat galeri: ${esc(e.message || "error")}. Jika baru diperbarui, klik tombol <b>Restart</b> di Web UI lalu Refresh.</div>`;
+        }
+      } finally {
+        GAL_STATE.loading = false;
+      }
+    }
+    function fmtBytesShort(b) {
+      const n = Number(b) || 0;
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(n >= 10 * 1024 * 1024 ? 1 : 2)} MB`;
+      if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+      return `${n} B`;
+    }
+    function galSourceMatches(it, src) {
+      if (src === "all") return true;
+      if (src === "upload") return it.sources?.includes("upload") || it.primarySource === "upload";
+      if (src === "created") return it.sources?.includes("created");
+      // default "agy": created, edited, or linked by assistant (exclude pure upload)
+      return (it.sources || []).some(s => s === "created" || s === "edited" || s === "linked");
+    }
+    function galSourceBadge(src) {
+      const map = {
+        created: ["Dibuat", "#10b981"],
+        edited: ["Diedit", "#f59e0b"],
+        linked: ["Output", "#3b82f6"],
+        upload: ["Upload", "#6b7280"]
+      };
+      const [label, col] = map[src] || ["File", "#6b7280"];
+      return `<span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold shrink-0" style="background:${col}1f;color:${col}">${label}</span>`;
+    }
+    function renderGallery() {
+      const grid = document.getElementById("gallery-grid");
+      if (!grid) return;
+      const q = (document.getElementById("gal-search")?.value || "").trim().toLowerCase();
+      const sortBy = document.getElementById("gal-sort")?.value || "newest";
+      const activeConv = CHAT_STATE?.convId || "";
+
+      const base = GAL_STATE.items.filter(it => {
+        if (!galSourceMatches(it, GAL_STATE.source)) return false;
+        if (GAL_STATE.onlyCurrentSession && activeConv) {
+          if (!(it.sessionIds || []).includes(activeConv)) return false;
+        }
+        if (q) {
+          const hay = `${it.name} ${it.path} ${it.sessionTitle || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const catCnt = { all: base.length, image: 0, video: 0, audio: 0, doc: 0, code: 0 };
+      for (const it of base) catCnt[it.category] = (catCnt[it.category] || 0) + 1;
+      for (const k of ["all", "image", "video", "audio", "doc", "code"]) {
+        const el = document.getElementById(`gal-cnt-${k}`);
+        if (el) el.textContent = String(catCnt[k] || 0);
+      }
+
+      const list = GAL_STATE.cat === "all" ? [...base] : base.filter(it => it.category === GAL_STATE.cat);
+      if (sortBy === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+      else if (sortBy === "size") list.sort((a, b) => (b.size || 0) - (a.size || 0));
+      else list.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0));
+
+      GAL_STATE.filtered = list;
+      const sumBytes = list.reduce((s, it) => s + (it.size || 0), 0);
+      const sumEl = document.getElementById("gal-summary");
+      if (sumEl) sumEl.textContent = `${list.length} file · ${fmtBytesShort(sumBytes)}`;
+
+      if (!list.length) {
+        const hint = GAL_STATE.onlyCurrentSession && !activeConv
+          ? "Belum ada sesi obrolan aktif."
+          : (q ? "Tidak ada file yang cocok dengan pencarian." : "Belum ada file pada filter ini. File yang dibuat atau ditautkan AGY akan otomatis muncul di sini.");
+        grid.innerHTML = `<div class="col-span-full py-14 px-4 text-center space-y-2">
+          <div class="text-sm font-semibold">Galeri Kosong</div>
+          <div class="text-xs max-w-sm mx-auto" style="color:var(--md-subtext)">${esc(hint)}</div>
+        </div>`;
+        syncGallerySelectionDOM();
+        return;
+      }
+
+      const docColors = {
+        ".html": ["#2563eb", "HTML"], ".htm": ["#2563eb", "HTML"],
+        ".pdf": ["#e11d48", "PDF"], ".md": ["#059669", "MD"], ".markdown": ["#059669", "MD"],
+        ".txt": ["#64748b", "TXT"], ".csv": ["#0891b2", "CSV"],
+        ".docx": ["#2563eb", "DOCX"], ".doc": ["#2563eb", "DOC"],
+        ".xlsx": ["#16a34a", "XLSX"], ".pptx": ["#ea580c", "PPTX"]
+      };
+
+      grid.innerHTML = list.map((it, idx) => {
+        const v = Math.floor(it.mtimeMs || 0);
+        const u = `${mediaUrl(it.path, false)}&v=${v}`;
+        const dl = mediaUrl(it.path, true);
+        const extRaw = (it.ext || "").replace(/^\./, "").toUpperCase() || "FILE";
+        const dateStr = it.mtime ? it.mtime.slice(0, 10) : "-";
+        let thumbHtml = "";
+        if (it.category === "image") {
+          thumbHtml = `<img src="${esc(u)}" alt="${esc(it.name)}" loading="lazy"
+            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold mono bg-black/55 text-white backdrop-blur-sm">${esc(extRaw)}</span>`;
+        } else if (it.category === "video") {
+          thumbHtml = `<video src="${esc(u)}#t=0.5" preload="metadata" muted playsinline
+            class="w-full h-full object-cover bg-slate-950 transition-transform duration-300 group-hover:scale-105"></video>
+            <div class="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition">
+              <div class="w-10 h-10 rounded-full flex items-center justify-center bg-black/60 text-white backdrop-blur-sm shadow-lg">${UI_SVG.play}</div>
+            </div>
+            <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold mono bg-black/60 text-white backdrop-blur-sm">${esc(extRaw)}</span>`;
+        } else if (it.category === "audio") {
+          thumbHtml = `<div class="w-full h-full flex flex-col items-center justify-center gap-2.5 p-3"
+            style="background:linear-gradient(135deg,color-mix(in srgb,var(--md-primary) 16%,transparent),color-mix(in srgb,var(--md-primary) 5%,var(--md-surf-low)))">
+            <div class="flex items-end gap-1 h-9">
+              ${[35,68,95,52,82,45,76,40].map(h => `<span class="w-1.5 rounded-full" style="height:${h}%;background:var(--md-primary);opacity:.78"></span>`).join("")}
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold mono" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${esc(extRaw)}</span>
+          </div>`;
+        } else if (it.category === "doc") {
+          const [col, badge] = docColors[it.ext] || ["#64748b", extRaw];
+          thumbHtml = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 p-3"
+            style="background:linear-gradient(135deg,${col}18,${col}08)">
+            <div class="w-11 h-11 rounded-2xl flex items-center justify-center" style="background:${col}20;color:${col}">${UI_SVG.doc}</div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold mono" style="background:${col}1f;color:${col}">${esc(badge)}</span>
+          </div>`;
+        } else {
+          thumbHtml = `<div class="w-full h-full flex flex-col items-center justify-center gap-2 p-3"
+            style="background:linear-gradient(135deg,var(--md-surf-high),var(--md-surf-low))">
+            <div class="w-11 h-11 rounded-2xl flex items-center justify-center" style="background:var(--md-surf);color:var(--md-primary);border:1px solid var(--md-outline)">${UI_SVG.code}</div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold mono" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${esc(extRaw)}</span>
+          </div>`;
+        }
+
+        const dirShort = it.dir.split("/").slice(-2).join("/") || "/";
+        const isSel = GAL_STATE.selected.has(it.path);
+        const protBadge = it.protected
+          ? `<span class="absolute top-2 left-10 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-black/60 text-amber-300 backdrop-blur-sm inline-flex items-center gap-0.5" title="${esc(it.protectedReason || "File inti dilindungi")}">${UI_SVG.lock}<span class="hidden sm:inline">Dilindungi</span></span>`
+          : "";
+        return `<div data-gal-card="1" data-gal-path="${esc(it.path)}" class="group rounded-2xl overflow-hidden flex flex-col transition relative"
+          style="background:var(--md-surf-low);border:1px solid ${isSel ? "var(--md-primary)" : "var(--md-outline)"};${isSel ? "box-shadow:0 0 0 2px color-mix(in srgb,var(--md-primary) 45%,transparent)" : ""}">
+          <div class="relative aspect-[4/3] w-full overflow-hidden shrink-0" style="background:var(--md-surf-high)">
+            <button type="button" onclick="galleryOpenItem(${idx})"
+              class="w-full h-full block text-left cursor-pointer" title="${GAL_STATE.selectMode ? "Klik untuk pilih/batal pilih" : "Klik untuk preview " + esc(it.name)}">
+              ${thumbHtml}
+            </button>
+            <button type="button" data-gal-chk="1" onclick="galleryToggleSelect(${idx}, event)" aria-label="Pilih ${esc(it.name)}" title="${isSel ? "Batal pilih" : "Pilih file"}"
+              class="absolute top-2 left-2 w-6 h-6 rounded-full flex items-center justify-center transition shadow-md cursor-pointer z-10 ${GAL_STATE.selectMode || isSel ? "opacity-100" : "opacity-85 sm:opacity-0 sm:group-hover:opacity-100"}"
+              style="${isSel ? "background:var(--md-primary);color:#fff;border:1.5px solid #fff" : "background:rgba(15,23,42,.58);color:#fff;border:1.5px solid rgba(255,255,255,.85);backdrop-filter:blur(4px)"}">
+              ${isSel ? `<span class="text-[12px] leading-none">${UI_SVG.check}</span>` : ""}
+            </button>
+            ${protBadge}
+          </div>
+          <div class="p-2.5 flex-1 flex flex-col gap-1.5 min-w-0">
+            <button type="button" onclick="galleryOpenItem(${idx})" class="text-left min-w-0">
+              <div class="text-[12px] font-semibold truncate" title="${esc(it.path)}">${esc(it.name)}</div>
+              <div class="text-[10px] mono truncate opacity-70" style="color:var(--md-subtext)" title="${esc(it.dir)}">${esc(dirShort)}</div>
+            </button>
+            <div class="flex items-center justify-between gap-1 text-[10px] mt-auto pt-0.5">
+              <span class="mono truncate" style="color:var(--md-subtext)">${fmtBytesShort(it.size)} · ${dateStr}</span>
+              ${galSourceBadge(it.primarySource)}
+            </div>
+            <div class="flex items-center justify-between gap-0.5 pt-1.5" style="border-top:1px solid var(--md-outline)">
+              ${it.sessionId ? `<button type="button" onclick="galleryJumpChat(${idx})" class="flex-1 h-7 rounded-lg inline-flex items-center justify-center gap-1 text-[10.5px] m3-hover transition" style="color:var(--md-primary)" title="Buka di sesi: ${esc(it.sessionTitle)}">${UI_SVG.chat}<span class="hidden sm:inline">Chat</span></button>` : `<span class="flex-1"></span>`}
+              <button type="button" onclick="galleryOpenFolder(${idx})" class="w-7 h-7 rounded-lg inline-flex items-center justify-center m3-hover transition" style="color:var(--md-subtext)" title="Buka folder di File Manager">${UI_SVG.folder}</button>
+              <button type="button" onclick="galleryCopyPath(${idx})" class="w-7 h-7 rounded-lg inline-flex items-center justify-center m3-hover transition" style="color:var(--md-subtext)" title="Salin path file">${UI_SVG.copy}</button>
+              <a href="${esc(dl)}" download class="w-7 h-7 rounded-lg inline-flex items-center justify-center m3-hover transition" style="color:var(--md-subtext)" title="Unduh">${UI_SVG.download}</a>
+              ${it.protected
+                ? `<span class="w-7 h-7 rounded-lg inline-flex items-center justify-center opacity-35 cursor-not-allowed" style="color:var(--md-subtext)" title="${esc(it.protectedReason || "File dilindungi")}">${UI_SVG.lock}</span>`
+                : `<button type="button" onclick="galleryDeleteOne(${idx})" class="w-7 h-7 rounded-lg inline-flex items-center justify-center m3-hover transition" style="color:var(--md-err-text)" title="Hapus permanen dari server">${UI_SVG.trash}</button>`}
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+      syncGallerySelectionDOM();
+    }
+    function toggleGallerySelectMode(force) {
+      const next = typeof force === "boolean" ? force : !GAL_STATE.selectMode;
+      GAL_STATE.selectMode = next;
+      if (!next) GAL_STATE.selected.clear();
+      syncGallerySelectionDOM();
+    }
+    function galleryToggleSelect(idx, ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      const it = GAL_STATE.filtered[idx];
+      if (!it) return;
+      if (!GAL_STATE.selectMode) GAL_STATE.selectMode = true;
+      if (GAL_STATE.selected.has(it.path)) GAL_STATE.selected.delete(it.path);
+      else GAL_STATE.selected.add(it.path);
+      syncGallerySelectionDOM();
+    }
+    function gallerySelectAllFiltered() {
+      if (!GAL_STATE.filtered.length) return;
+      GAL_STATE.selectMode = true;
+      const allSelected = GAL_STATE.filtered.every(it => GAL_STATE.selected.has(it.path));
+      if (allSelected) {
+        for (const it of GAL_STATE.filtered) GAL_STATE.selected.delete(it.path);
+      } else {
+        for (const it of GAL_STATE.filtered) GAL_STATE.selected.add(it.path);
+      }
+      syncGallerySelectionDOM();
+    }
+    function clearGallerySelection() {
+      GAL_STATE.selected.clear();
+      syncGallerySelectionDOM();
+    }
+    function getSelectedGalleryItems() {
+      const byPath = new Map(GAL_STATE.items.map(it => [it.path, it]));
+      const out = [];
+      for (const p of GAL_STATE.selected) {
+        const it = byPath.get(p);
+        if (it) out.push(it);
+      }
+      return out;
+    }
+    function syncGallerySelectionDOM() {
+      const selBtn = document.getElementById("gal-select-btn");
+      if (selBtn) {
+        const on = GAL_STATE.selectMode;
+        selBtn.textContent = on ? "Selesai" : "Pilih";
+        selBtn.style.background = on ? "var(--md-primary)" : "var(--md-surf)";
+        selBtn.style.color = on ? "#fff" : "var(--md-text)";
+        selBtn.style.border = on ? "1px solid transparent" : "1px solid var(--md-outline)";
+      }
+
+      document.querySelectorAll("#gallery-grid [data-gal-card]").forEach(card => {
+        const p = card.dataset.galPath || "";
+        const isSel = GAL_STATE.selected.has(p);
+        card.style.borderColor = isSel ? "var(--md-primary)" : "var(--md-outline)";
+        card.style.boxShadow = isSel ? "0 0 0 2px color-mix(in srgb,var(--md-primary) 45%,transparent)" : "";
+        const chk = card.querySelector("[data-gal-chk]");
+        if (chk) {
+          chk.title = isSel ? "Batal pilih" : "Pilih file";
+          chk.classList.toggle("opacity-100", GAL_STATE.selectMode || isSel);
+          chk.classList.toggle("opacity-85", !(GAL_STATE.selectMode || isSel));
+          chk.classList.toggle("sm:opacity-0", !(GAL_STATE.selectMode || isSel));
+          chk.classList.toggle("sm:group-hover:opacity-100", !(GAL_STATE.selectMode || isSel));
+          if (isSel) {
+            chk.style.background = "var(--md-primary)";
+            chk.style.color = "#fff";
+            chk.style.border = "1.5px solid #fff";
+            chk.innerHTML = `<span class="text-[12px] leading-none">${UI_SVG.check}</span>`;
+          } else {
+            chk.style.background = "rgba(15,23,42,.58)";
+            chk.style.color = "#fff";
+            chk.style.border = "1.5px solid rgba(255,255,255,.85)";
+            chk.innerHTML = "";
+          }
+        }
+      });
+
+      const bar = document.getElementById("gal-bulk-bar");
+      if (!bar) return;
+      const showBar = GAL_STATE.selectMode || GAL_STATE.selected.size > 0;
+      bar.classList.toggle("hidden", !showBar);
+      if (!showBar) return;
+
+      const selectedItems = getSelectedGalleryItems();
+      const totalBytes = selectedItems.reduce((s, it) => s + (it.size || 0), 0);
+      const deletable = selectedItems.filter(it => !it.protected);
+      const protectedCnt = selectedItems.length - deletable.length;
+      const filteredCnt = GAL_STATE.filtered.length;
+      const allFilteredSel = filteredCnt > 0 && GAL_STATE.filtered.every(it => GAL_STATE.selected.has(it.path));
+      const hiddenSelCnt = selectedItems.filter(it => !GAL_STATE.filtered.some(f => f.path === it.path)).length;
+
+      const sumEl = document.getElementById("gal-sel-summary");
+      if (sumEl) {
+        let txt = selectedItems.length ? `${selectedItems.length} dipilih · ${fmtBytesShort(totalBytes)}` : "Pilih file dari galeri";
+        if (hiddenSelCnt > 0) txt += ` (${hiddenSelCnt} di filter lain)`;
+        if (protectedCnt > 0) txt += ` · ${protectedCnt} dilindungi`;
+        sumEl.textContent = txt;
+      }
+
+      const allBtn = document.getElementById("gal-sel-all-btn");
+      if (allBtn) {
+        allBtn.textContent = allFilteredSel ? "Batal Semua" : `Pilih Semua (${filteredCnt})`;
+        allBtn.disabled = filteredCnt === 0 || GAL_STATE.busy;
+      }
+      const clearBtn = document.getElementById("gal-sel-clear-btn");
+      if (clearBtn) clearBtn.classList.toggle("hidden", selectedItems.length === 0);
+
+      const dlBtn = document.getElementById("gal-sel-dl-btn");
+      if (dlBtn) {
+        dlBtn.disabled = selectedItems.length === 0 || GAL_STATE.busy;
+        dlBtn.innerHTML = `${UI_SVG.download}<span>${selectedItems.length > 1 ? `Unduh ZIP (${selectedItems.length})` : (selectedItems.length === 1 ? "Unduh (1)" : "Unduh")}</span>`;
+      }
+      const delBtn = document.getElementById("gal-sel-del-btn");
+      if (delBtn) {
+        delBtn.disabled = deletable.length === 0 || GAL_STATE.busy;
+        delBtn.title = (selectedItems.length > 0 && deletable.length === 0) ? "Semua file terpilih dilindungi dan tidak dapat dihapus" : "Hapus permanen dari server";
+        delBtn.innerHTML = `${UI_SVG.trash}<span>${deletable.length > 0 ? `Hapus (${deletable.length})` : "Hapus"}</span>`;
+      }
+    }
+    function galleryDownloadSelected() {
+      const selectedItems = getSelectedGalleryItems();
+      if (!selectedItems.length) return showToast("Pilih minimal 1 file untuk diunduh", true);
+      if (selectedItems.length === 1) {
+        const a = document.createElement("a");
+        a.href = mediaUrl(selectedItems[0].path, true);
+        a.download = selectedItems[0].name || "";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast(`Mengunduh ${selectedItems[0].name}...`);
+        return;
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "/api/gallery/download";
+      form.style.display = "none";
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "paths";
+      input.value = JSON.stringify(selectedItems.map(it => it.path));
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+      showToast(`Menyiapkan arsip ZIP (${selectedItems.length} file)...`);
+    }
+    async function galleryDeletePaths(rawPaths) {
+      if (GAL_STATE.busy) return false;
+      const byPath = new Map(GAL_STATE.items.map(it => [it.path, it]));
+      const targets = [];
+      const skippedProt = [];
+      const seen = new Set();
+      for (const p of (rawPaths || [])) {
+        if (!p || seen.has(p)) continue;
+        seen.add(p);
+        const it = byPath.get(p);
+        if (it && it.protected) skippedProt.push(it);
+        else targets.push(it || { path: p, name: p.split("/").pop() || p, size: 0 });
+      }
+      if (!targets.length) {
+        showToast(skippedProt.length ? "Semua file terpilih adalah file sistem/inti yang dilindungi." : "Tidak ada file untuk dihapus.", true);
+        return false;
+      }
+
+      const totalBytes = targets.reduce((s, it) => s + (it.size || 0), 0);
+      let title = "";
+      let desc = "";
+      if (targets.length === 1) {
+        const it = targets[0];
+        title = "Hapus Permanen dari Server?";
+        desc = `${it.name}\n${it.path}\nUkuran: ${fmtBytesShort(it.size || 0)}\n\nFile akan langsung dihapus permanen dari disk server dan tidak dapat dikembalikan.`;
+      } else {
+        const preview = targets.slice(0, 6).map(it => `• ${it.name} (${fmtBytesShort(it.size || 0)})`).join("\n");
+        const more = targets.length > 6 ? `\n... dan ${targets.length - 6} file lainnya` : "";
+        const skipNote = skippedProt.length ? `\n\nCatatan: ${skippedProt.length} file yang dilindungi akan dilewati.` : "";
+        title = `Hapus ${targets.length} File dari Server?`;
+        desc = `${preview}${more}\n\nTotal ruang dibebaskan: ${fmtBytesShort(totalBytes)}${skipNote}\n\nSemua file di atas akan dihapus permanen dari disk server dan tidak dapat dikembalikan.`;
+      }
+
+      if (!await m3Confirm(title, desc, targets.length === 1 ? "Hapus Permanen" : `Hapus ${targets.length} File`, true)) {
+        return false;
+      }
+
+      GAL_STATE.busy = true;
+      syncGallerySelectionDOM();
+      try {
+        const r = await fetch("/api/gallery/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paths: targets.map(it => it.path) })
+        });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "Gagal menghapus file");
+
+        const deletedPaths = new Set((d.deleted || []).map(x => x.path));
+        const goneSkipped = new Set((d.skipped || []).filter(x => /tidak ada/i.test(x.reason || "")).map(x => x.path));
+        const removeSet = new Set([...deletedPaths, ...goneSkipped]);
+        if (removeSet.size) {
+          GAL_STATE.items = GAL_STATE.items.filter(it => !removeSet.has(it.path));
+          for (const p of removeSet) GAL_STATE.selected.delete(p);
+          if (GAL_STATE.selected.size === 0 && GAL_STATE.items.length === 0) GAL_STATE.selectMode = false;
+        }
+        renderGallery();
+
+        const delCnt = d.deletedCount || deletedPaths.size || 0;
+        const skipCnt = (d.skipped || []).length;
+        const failCnt = (d.failed || []).length;
+        const parts = [];
+        if (delCnt > 0) parts.push(`${delCnt} file dihapus dari server (${fmtBytesShort(d.freedBytes || 0)} dibebaskan)`);
+        if (skipCnt > 0) parts.push(`${skipCnt} dilewati`);
+        if (failCnt > 0) parts.push(`${failCnt} gagal`);
+        const isErr = delCnt === 0 && (failCnt > 0 || skipCnt > 0);
+        const detail = (!delCnt && (d.failed?.[0]?.reason || d.skipped?.[0]?.reason)) ? ` — ${d.failed?.[0]?.reason || d.skipped?.[0]?.reason}` : "";
+        showToast((parts.join(" · ") || "Tidak ada perubahan") + detail, isErr);
+        if (delCnt > 0) loadOverview().catch(() => {});
+        return delCnt > 0 || goneSkipped.size > 0;
+      } catch (e) {
+        showToast(`Gagal menghapus: ${e.message || "error"}`, true);
+        return false;
+      } finally {
+        GAL_STATE.busy = false;
+        syncGallerySelectionDOM();
+      }
+    }
+    function galleryDeleteOne(idx) {
+      const it = GAL_STATE.filtered[idx];
+      if (!it) return;
+      return galleryDeletePaths([it.path]);
+    }
+    function galleryDeleteSelected() {
+      const selectedItems = getSelectedGalleryItems();
+      if (!selectedItems.length) return showToast("Pilih minimal 1 file untuk dihapus", true);
+      return galleryDeletePaths(selectedItems.map(it => it.path));
+    }
+    function galleryOpenItem(idx) {
+      const it = GAL_STATE.filtered[idx];
+      if (!it) return;
+      if (GAL_STATE.selectMode) return galleryToggleSelect(idx);
+      const opts = { allowDelete: true, path: it.path, name: it.name, size: it.size, protected: Boolean(it.protected) };
+      if (it.category === "image") {
+        const u = `${mediaUrl(it.path, false)}&v=${Math.floor(it.mtimeMs || 0)}`;
+        return openLightbox(u, it.name, opts);
+      }
+      return openFilePreviewModal(it.path, it.name, opts);
+    }
+    function galleryOpenFolder(idx) {
+      const it = GAL_STATE.filtered[idx];
+      if (!it) return;
+      openFileManagerModal(it.dir);
+    }
+    async function galleryCopyPath(idx) {
+      const it = GAL_STATE.filtered[idx];
+      if (!it) return;
+      try {
+        await navigator.clipboard.writeText(it.path);
+        showToast("Path disalin ke clipboard");
+      } catch (e) {
+        showToast(it.path);
+      }
+    }
+    function galleryJumpChat(idx) {
+      const it = GAL_STATE.filtered[idx];
+      if (!it || !it.sessionId) return;
+      openChatSession(it.sessionId);
+    }
+
     const FM_STATE = { current: "", parent: null, items: [], editingPath: "" };
     function openFileManagerModal(startDir = "") {
       setMainView("files");
@@ -5053,15 +6000,22 @@
       const update = () => {
         const txt = (st.textContent || "").trim();
         const isIdle = !txt || txt === "Siap";
+        const isChat = typeof MAIN_VIEW === "undefined" || MAIN_VIEW === "chat";
         mob.textContent = isIdle ? "" : txt;
-        wrap.classList.toggle("hidden", isIdle);
-        st.classList.toggle("hidden", isIdle || (typeof MAIN_VIEW !== "undefined" && MAIN_VIEW !== "chat"));
+        wrap.classList.toggle("hidden", isIdle || !isChat);
+        st.classList.add("hidden");
+        st.classList.toggle("sm:inline-block", !isIdle && isChat);
       };
       new MutationObserver(update).observe(st, { childList: true, characterData: true, subtree: true });
       update();
     })();
 
     checkSession();
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>

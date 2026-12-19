@@ -709,7 +709,84 @@ function importSession(cfg, { source, sourceId, title, content }) {
   return { ok: true, session: sess };
 }
 
+function deleteHarnessSession(cfg, { source, sourceId }) {
+  const src = String(source || "").trim();
+  const id = String(sourceId || "").trim();
+  if (src !== "agy-cli" && src !== "agy-ide") {
+    return { ok: false, status: 400, error: "Penghapusan dari server hanya didukung untuk sesi Antigravity CLI dan Antigravity IDE." };
+  }
+  if (!/^[0-9a-zA-Z_-]{6,80}$/.test(id)) {
+    return { ok: false, status: 400, error: "ID sesi tidak valid." };
+  }
+
+  const baseHome = src === "agy-cli"
+    ? cfg.agyHome
+    : (process.env.AGY_IDE_HOME || path.join(cfg.homeDir, ".gemini", "antigravity"));
+
+  let deletedFromDb = false;
+  let deletedFiles = 0;
+
+  // 1. Delete summary row from conversation_summaries.db (if node:sqlite is available)
+  const dbPath = path.join(baseHome, "conversation_summaries.db");
+  if (sqliteMod && sqliteMod.DatabaseSync && fs.existsSync(dbPath)) {
+    let db = null;
+    try {
+      db = new sqliteMod.DatabaseSync(dbPath);
+      const info = db.prepare("DELETE FROM conversation_summaries WHERE conversation_id = ?").run(id);
+      deletedFromDb = Boolean(info && info.changes > 0);
+    } catch (e) {
+    } finally {
+      try { if (db) db.close(); } catch (e) {}
+    }
+  }
+
+  // 2. Delete brain/<id> folder if strictly inside brain/
+  const brainRoot = path.join(baseHome, "brain");
+  const brainTarget = path.join(brainRoot, id);
+  if (fs.existsSync(brainTarget) && isInsideDir(brainRoot, brainTarget)) {
+    try {
+      fs.rmSync(brainTarget, { recursive: true, force: true });
+      deletedFiles += 1;
+    } catch (e) {}
+  }
+
+  // 3. Delete matching files inside conversations/ and presence/
+  for (const sub of ["conversations", "presence"]) {
+    const dir = path.join(baseHome, sub);
+    if (!fs.existsSync(dir)) continue;
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (name === id || name.startsWith(id + ".")) {
+          const full = path.join(dir, name);
+          if (isInsideDir(dir, full)) {
+            fs.rmSync(full, { recursive: true, force: true });
+            deletedFiles += 1;
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 4. Remove corresponding imported web session if present
+  let removedWebSession = false;
+  try {
+    const webDb = agy.loadChatSessions(cfg);
+    const before = webDb.sessions.length;
+    webDb.sessions = webDb.sessions.filter(s => s.id !== id && !(s.importedFrom && s.importedFrom.id === id && s.importedFrom.source === src));
+    if (webDb.sessions.length < before) {
+      agy.saveChatSessions(cfg, webDb);
+      removedWebSession = true;
+    }
+  } catch (e) {}
+
+  if (!deletedFromDb && deletedFiles === 0 && !removedWebSession) {
+    return { ok: false, status: 404, error: "File atau catatan sesi tidak ditemukan di server." };
+  }
+  return { ok: true, deletedFromDb, deletedFiles, removedWebSession };
+}
+
 module.exports = {
   discoverAllSessions,
-  importSession
+  importSession,
+  deleteHarnessSession
 };
