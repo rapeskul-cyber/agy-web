@@ -52,31 +52,25 @@ function gitExecAsync(projectRoot, args, timeout = 30000) {
   });
 }
 
-function fetchGithubCommit(repoSlug, branch) {
+function fetchJson(urlStr, timeout = 6000) {
   return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
     const req = https.request({
-      hostname: "api.github.com",
-      path: `/repos/${repoSlug}/commits/${encodeURIComponent(branch)}`,
+      hostname: u.hostname,
+      path: u.pathname + u.search,
       method: "GET",
-      timeout: 6000,
+      timeout,
       headers: {
-        "Accept": "application/vnd.github+json",
+        "Accept": "application/vnd.github+json, application/json",
         "User-Agent": "agy-web-updater"
       }
     }, (res) => {
       let body = "";
-      res.on("data", (c) => { body += c; if (body.length > 262144) res.destroy(); });
+      res.on("data", (c) => { body += c; if (body.length > 1048576) res.destroy(); });
       res.on("end", () => {
-        if (res.statusCode !== 200) return reject(new Error(`GitHub API HTTP ${res.statusCode}`));
+        if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
         try {
-          const j = JSON.parse(body);
-          const fullSha = String(j.sha || "");
-          resolve({
-            sha: fullSha.slice(0, 7),
-            fullSha,
-            message: String(j.commit?.message || "").split(/\r?\n/)[0].slice(0, 140),
-            date: j.commit?.committer?.date || j.commit?.author?.date || ""
-          });
+          resolve(JSON.parse(body));
         } catch (e) {
           reject(e);
         }
@@ -86,6 +80,113 @@ function fetchGithubCommit(repoSlug, branch) {
     req.on("error", reject);
     req.end();
   });
+}
+
+function classifyCommitMessage(rawMsg) {
+  const full = String(rawMsg || "").trim();
+  const lines = full.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const subject = (lines[0] || "Update").slice(0, 180);
+  const body = lines.slice(1).join("\n").slice(0, 400);
+  const m = subject.match(/^([a-zA-Z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/);
+  if (!m) {
+    return {
+      type: "other",
+      label: "Lainnya",
+      scope: "",
+      breaking: false,
+      title: subject,
+      subject,
+      body
+    };
+  }
+  const rawType = m[1].toLowerCase();
+  const scope = (m[2] || "").trim().slice(0, 24);
+  const breaking = Boolean(m[3]);
+  const title = m[4].trim();
+  let type = "other";
+  let label = "Lainnya";
+  if (rawType === "feat" || rawType === "feature") {
+    type = "feat"; label = "Fitur";
+  } else if (rawType === "fix" || rawType === "bugfix" || rawType === "hotfix") {
+    type = "fix"; label = "Fix";
+  } else if (rawType === "perf") {
+    type = "perf"; label = "Performa";
+  } else if (rawType === "refactor" || rawType === "style" || rawType === "ui") {
+    type = "improve"; label = "Peningkatan";
+  } else if (rawType === "docs" || rawType === "doc") {
+    type = "docs"; label = "Docs";
+  }
+  return { type, label, scope, breaking, title, subject, body };
+}
+
+function summarizeCommits(items) {
+  const s = { total: items.length, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 };
+  for (const it of items) {
+    if (it && s[it.type] !== undefined) s[it.type] += 1;
+    else s.other += 1;
+  }
+  return s;
+}
+
+function readLocalRecentCommits(projectRoot, limit = 10) {
+  try {
+    const out = gitRun(projectRoot, ["log", `-n`, String(limit), "--format=%H%x1f%h%x1f%cI%x1f%s"]);
+    if (!out) return [];
+    return out.split(/\r?\n/).filter(Boolean).map((line) => {
+      const [fullSha, sha, date, msg] = line.split("\x1f");
+      return {
+        fullSha: fullSha || "",
+        sha: sha || "",
+        date: date || "",
+        ...classifyCommitMessage(msg || "")
+      };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+async function fetchGithubCommit(repoSlug, branch) {
+  const j = await fetchJson(`https://api.github.com/repos/${repoSlug}/commits/${encodeURIComponent(branch)}`, 6000);
+  const fullSha = String(j.sha || "");
+  return {
+    sha: fullSha.slice(0, 7),
+    fullSha,
+    message: String(j.commit?.message || "").split(/\r?\n/)[0].slice(0, 180),
+    rawMessage: String(j.commit?.message || ""),
+    date: j.commit?.committer?.date || j.commit?.author?.date || "",
+    url: j.html_url || ""
+  };
+}
+
+async function fetchGithubCompare(repoSlug, baseSha, headSha) {
+  const j = await fetchJson(`https://api.github.com/repos/${repoSlug}/compare/${encodeURIComponent(baseSha)}...${encodeURIComponent(headSha)}`, 7000);
+  const rawCommits = Array.isArray(j.commits) ? j.commits : [];
+  const commits = rawCommits.slice(-30).reverse().map((c) => {
+    const fullSha = String(c.sha || "");
+    return {
+      fullSha,
+      sha: fullSha.slice(0, 7),
+      date: c.commit?.committer?.date || c.commit?.author?.date || "",
+      url: c.html_url || `https://github.com/${repoSlug}/commit/${fullSha}`,
+      ...classifyCommitMessage(c.commit?.message || "")
+    };
+  });
+  return {
+    aheadBy: Number(j.ahead_by || commits.length || 0),
+    behindBy: Number(j.behind_by || 0),
+    compareUrl: j.html_url || `https://github.com/${repoSlug}/compare/${baseSha.slice(0, 7)}...${headSha.slice(0, 7)}`,
+    commits
+  };
+}
+
+async function fetchRemoteVersion(repoSlug, branch) {
+  try {
+    const pkg = await fetchJson(`https://raw.githubusercontent.com/${repoSlug}/${encodeURIComponent(branch)}/package.json`, 4500);
+    return pkg && pkg.version ? String(pkg.version) : "";
+  } catch (e) {
+    return "";
+  }
 }
 
 function createUpdater(cfg) {
@@ -135,9 +236,16 @@ function createUpdater(cfg) {
     const out = {
       ok: true,
       ...local,
+      remoteVersion: local.version,
       remoteSha: "",
+      remoteFullSha: "",
       remoteMessage: "",
       remoteDate: "",
+      aheadBy: 0,
+      compareUrl: "",
+      changelog: [],
+      summary: { total: 0, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 },
+      localChangelog: local.isGit ? readLocalRecentCommits(projectRoot, 10) : [],
       updateAvailable: false,
       checkedAt: Date.now(),
       error: ""
@@ -146,12 +254,41 @@ function createUpdater(cfg) {
     try {
       const remote = await fetchGithubCommit(local.repo, local.branch);
       out.remoteSha = remote.sha;
+      out.remoteFullSha = remote.fullSha;
       out.remoteMessage = remote.message;
       out.remoteDate = remote.date;
       if (local.localFullSha && remote.fullSha) {
         out.updateAvailable = local.localFullSha !== remote.fullSha;
       } else if (local.localSha && remote.sha) {
         out.updateAvailable = local.localSha !== remote.sha;
+      }
+
+      if (out.updateAvailable) {
+        const [rv, cmp] = await Promise.all([
+          fetchRemoteVersion(local.repo, local.branch),
+          (local.localFullSha && remote.fullSha)
+            ? fetchGithubCompare(local.repo, local.localFullSha, remote.fullSha).catch(() => null)
+            : Promise.resolve(null)
+        ]);
+        if (rv) out.remoteVersion = rv;
+        if (cmp && cmp.commits.length) {
+          out.aheadBy = cmp.aheadBy || cmp.commits.length;
+          out.compareUrl = cmp.compareUrl;
+          out.changelog = cmp.commits;
+        } else {
+          out.aheadBy = 1;
+          out.compareUrl = remote.url || `${local.repoUrl}/commits/${local.branch}`;
+          out.changelog = [{
+            fullSha: remote.fullSha,
+            sha: remote.sha,
+            date: remote.date,
+            url: remote.url || `${local.repoUrl}/commit/${remote.fullSha}`,
+            ...classifyCommitMessage(remote.rawMessage || remote.message)
+          }];
+        }
+        out.summary = summarizeCommits(out.changelog);
+      } else {
+        out.summary = summarizeCommits(out.localChangelog);
       }
     } catch (apiErr) {
       if (local.isGit) {
@@ -168,6 +305,10 @@ function createUpdater(cfg) {
       } else {
         out.error = apiErr.message || "Gagal memeriksa update.";
       }
+    }
+
+    if (!out.summary.total && !out.updateAvailable && out.localChangelog.length) {
+      out.summary = summarizeCommits(out.localChangelog);
     }
 
     cache = out;

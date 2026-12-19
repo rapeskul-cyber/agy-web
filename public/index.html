@@ -1012,7 +1012,7 @@
             </svg>
             <div class="min-w-0">
               <div class="text-[11.5px] font-semibold leading-tight truncate group-hover:underline">rapeskul-cyber/agy-web</div>
-              <div class="text-[10px] mono leading-tight" style="color:var(--md-subtext)">GitHub <span id="sb-repo-sha"></span></div>
+              <div class="text-[10px] mono leading-tight" style="color:var(--md-subtext)"><span id="sb-repo-ver">GitHub</span> <span id="sb-repo-sha"></span></div>
             </div>
           </a>
           <button type="button" id="btn-check-update" onclick="onUpdateButtonClick()"
@@ -1026,18 +1026,62 @@
     <main class="flex-1 flex flex-col min-w-0 h-full relative" style="background:var(--md-bg)">
 
       <!-- Update Available Notification Banner -->
-      <div id="update-banner" class="hidden shrink-0 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 text-xs"
+      <div id="update-banner" class="hidden shrink-0 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2.5 text-xs flex-wrap sm:flex-nowrap"
         style="background:var(--md-pri-cont);color:var(--md-on-pri-cont);border-bottom:1px solid var(--md-outline)">
-        <div class="flex items-center gap-2 min-w-0">
-          <i data-lucide="arrow-up-circle" class="w-4 h-4 shrink-0"></i>
-          <span id="update-banner-text" class="truncate font-medium">Pembaruan tersedia</span>
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <div class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="update-banner-title" class="font-bold text-[12px]">Pembaruan tersedia</span>
+              <span id="update-banner-ver" class="mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style="background:rgba(37,99,235,0.14)"></span>
+              <span id="update-banner-badges" class="inline-flex items-center gap-1 flex-wrap"></span>
+            </div>
+            <div id="update-banner-text" class="truncate text-[11px] opacity-85 mt-0.5">Klik Detail untuk melihat fitur &amp; perbaikan baru.</div>
+          </div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+          <button type="button" onclick="openUpdateModal()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition hover:opacity-90"
+            style="border-color:currentColor;background:transparent;color:inherit">Detail</button>
           <button type="button" onclick="applyRepoUpdate()" id="btn-banner-update" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition"
             style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">Update</button>
           <button type="button" onclick="document.getElementById('update-banner').classList.add('hidden')" class="w-6 h-6 rounded-md flex items-center justify-center hover:opacity-75" title="Tutup">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
+        </div>
+      </div>
+
+      <!-- Update Changelog / Version Detail Modal -->
+      <div id="update-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" style="background:rgba(0,0,0,0.55);backdrop-filter:blur(3px)" onclick="if(event.target===this) closeUpdateModal()">
+        <div class="w-full max-w-xl rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="px-4 py-3.5 flex items-start justify-between gap-3 shrink-0" style="border-bottom:1px solid var(--md-outline)">
+            <div class="min-w-0 space-y-1">
+              <div class="flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+                <h3 id="upd-modal-title" class="font-bold text-sm">Detail Pembaruan</h3>
+                <span id="upd-modal-pill" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)"></span>
+              </div>
+              <div id="upd-modal-sub" class="text-[11px] mono" style="color:var(--md-subtext)">-</div>
+            </div>
+            <button type="button" onclick="closeUpdateModal()" class="p-1.5 rounded-lg m3-hover shrink-0" style="color:var(--md-subtext)" aria-label="Tutup">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="upd-modal-summary" class="px-4 py-2.5 flex items-center gap-2 flex-wrap shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)"></div>
+          <div id="upd-modal-body" class="p-4 overflow-y-auto space-y-4 text-xs flex-1 min-h-0"></div>
+          <div class="px-4 py-3 flex items-center justify-between gap-2 flex-wrap shrink-0" style="background:var(--md-surf-low);border-top:1px solid var(--md-outline)">
+            <a id="upd-modal-gh-link" href="https://github.com/rapeskul-cyber/agy-web" target="_blank" rel="noopener"
+              class="text-[11.5px] font-medium inline-flex items-center gap-1 hover:underline" style="color:var(--md-primary)">
+              <span>Lihat di GitHub</span>
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <button type="button" id="upd-modal-recheck" onclick="checkForUpdates(true)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Cek Ulang</button>
+              <button type="button" onclick="closeUpdateModal()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Tutup</button>
+              <button type="button" id="upd-modal-apply" onclick="applyRepoUpdate()" class="hidden m3-btn m3-btn-pri px-4 py-1.5 text-xs">Update Sekarang</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2877,11 +2921,149 @@
     initVncResizeHandles();
 
     let UPDATE_INFO = null;
+    function escUpdateHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+    function fmtUpdateRelTime(isoStr) {
+      if (!isoStr) return "";
+      const ts = new Date(isoStr).getTime();
+      if (!Number.isFinite(ts)) return "";
+      const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diff < 60) return "baru saja";
+      if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
+      return `${Math.floor(diff / 86400)} hari lalu`;
+    }
+    function openUpdateModal() {
+      const m = document.getElementById("update-modal");
+      if (!m) return;
+      renderUpdateModal();
+      m.classList.remove("hidden");
+      lucide.createIcons();
+    }
+    function closeUpdateModal() {
+      const m = document.getElementById("update-modal");
+      if (m) m.classList.add("hidden");
+    }
+    function renderUpdateModal() {
+      const d = UPDATE_INFO || {};
+      const hasUpd = Boolean(d.updateAvailable);
+      const localVer = d.version ? `v${d.version}` : "v1.0";
+      const remoteVer = d.remoteVersion ? `v${d.remoteVersion}` : localVer;
+      const items = hasUpd
+        ? (Array.isArray(d.changelog) && d.changelog.length ? d.changelog : [])
+        : (Array.isArray(d.localChangelog) ? d.localChangelog : []);
+      const sum = d.summary || { total: items.length, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 };
+
+      const titleEl = document.getElementById("upd-modal-title");
+      const pillEl = document.getElementById("upd-modal-pill");
+      const subEl = document.getElementById("upd-modal-sub");
+      const sumEl = document.getElementById("upd-modal-summary");
+      const bodyEl = document.getElementById("upd-modal-body");
+      const ghEl = document.getElementById("upd-modal-gh-link");
+      const applyBtn = document.getElementById("upd-modal-apply");
+
+      if (titleEl) titleEl.textContent = hasUpd ? "Pembaruan Tersedia" : "Versi Terbaru Terpasang";
+      if (pillEl) {
+        if (hasUpd) {
+          pillEl.textContent = `+${d.aheadBy || items.length || 1} update`;
+          pillEl.classList.remove("hidden");
+        } else {
+          pillEl.classList.add("hidden");
+        }
+      }
+      if (subEl) {
+        if (hasUpd) {
+          subEl.textContent = `${localVer} (${d.localSha || "lokal"}) → ${remoteVer} (${d.remoteSha || "terbaru"})`;
+        } else {
+          subEl.textContent = `${localVer}${d.localSha ? ` · ${d.localSha}` : ""} · Sudah sinkron dengan ${d.repo || "origin/main"}`;
+        }
+      }
+      if (ghEl) {
+        ghEl.href = (hasUpd && d.compareUrl) ? d.compareUrl : (d.repoUrl || "https://github.com/rapeskul-cyber/agy-web");
+      }
+      if (applyBtn) {
+        applyBtn.classList.toggle("hidden", !hasUpd);
+      }
+
+      if (sumEl) {
+        const otherCnt = (sum.perf || 0) + (sum.improve || 0) + (sum.docs || 0) + (sum.other || 0);
+        const chips = [];
+        if (sum.feat) chips.push(`<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">✨ ${sum.feat} Fitur Baru</span>`);
+        if (sum.fix) chips.push(`<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">🛠️ ${sum.fix} Bug Fix</span>`);
+        if (otherCnt) chips.push(`<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:var(--md-surf-high);color:var(--md-subtext)">⚡ ${otherCnt} Peningkatan/Lainnya</span>`);
+        if (!chips.length) {
+          chips.push(`<span class="text-[11px]" style="color:var(--md-subtext)">${hasUpd ? "Rincian perubahan dari GitHub:" : "Belum ada catatan commit lokal."}</span>`);
+        } else {
+          chips.unshift(`<span class="text-[11px] font-semibold mr-0.5" style="color:var(--md-subtext)">${hasUpd ? "Yang kamu dapat:" : "Riwayat terakhir:"}</span>`);
+        }
+        sumEl.innerHTML = chips.join("");
+      }
+
+      if (bodyEl) {
+        if (!items.length) {
+          bodyEl.innerHTML = `<div class="p-4 rounded-xl text-center" style="background:var(--md-surf-low);color:var(--md-subtext)">${d.remoteMessage ? escUpdateHtml(d.remoteMessage) : "Tidak ada detail commit tambahan."}</div>`;
+          return;
+        }
+        const groups = [
+          { key: "feat", title: "Fitur Baru", bg: "var(--md-pri-cont)", fg: "var(--md-on-pri-cont)", match: (x) => x.type === "feat" },
+          { key: "fix", title: "Perbaikan Bug (Fix)", bg: "var(--md-tert-cont)", fg: "var(--md-on-tert-cont)", match: (x) => x.type === "fix" },
+          { key: "other", title: "Peningkatan & Lainnya", bg: "var(--md-surf-high)", fg: "var(--md-subtext)", match: (x) => x.type !== "feat" && x.type !== "fix" }
+        ];
+        const html = [];
+        for (const g of groups) {
+          const list = items.filter(g.match);
+          if (!list.length) continue;
+          html.push(`
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wide" style="color:var(--md-subtext)">${g.title}</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style="background:${g.bg};color:${g.fg}">${list.length}</span>
+              </div>
+              <div class="rounded-xl overflow-hidden divide-y" style="border:1px solid var(--md-outline);background:var(--md-surf)">
+                ${list.map((it) => {
+                  const scopeHtml = it.scope
+                    ? `<span class="mono text-[10px] px-1.5 py-0.5 rounded-md font-semibold shrink-0" style="background:${g.bg};color:${g.fg}">${escUpdateHtml(it.scope)}</span>`
+                    : "";
+                  const rel = fmtUpdateRelTime(it.date);
+                  const shaUrl = it.url || (d.repoUrl && it.fullSha ? `${d.repoUrl}/commit/${it.fullSha}` : "");
+                  const shaHtml = it.sha
+                    ? (shaUrl
+                      ? `<a href="${escUpdateHtml(shaUrl)}" target="_blank" rel="noopener" class="mono text-[10px] hover:underline shrink-0" style="color:var(--md-primary)">${escUpdateHtml(it.sha)}</a>`
+                      : `<span class="mono text-[10px] shrink-0" style="color:var(--md-subtext)">${escUpdateHtml(it.sha)}</span>`)
+                    : "";
+                  return `
+                    <div class="px-3 py-2 flex items-start gap-2">
+                      ${scopeHtml}
+                      <div class="min-w-0 flex-1">
+                        <div class="text-[12px] leading-snug break-words" style="color:var(--md-text)">${escUpdateHtml(it.title || it.subject)}</div>
+                        <div class="flex items-center gap-2 mt-0.5 text-[10px]" style="color:var(--md-subtext)">
+                          ${shaHtml}
+                          ${rel ? `<span>${escUpdateHtml(rel)}</span>` : ""}
+                        </div>
+                      </div>
+                    </div>`;
+                }).join("")}
+              </div>
+            </div>`);
+        }
+        bodyEl.innerHTML = html.join("");
+      }
+    }
     async function checkForUpdates(force = false) {
       const btn = document.getElementById("btn-check-update");
+      const verEl = document.getElementById("sb-repo-ver");
       const shaEl = document.getElementById("sb-repo-sha");
       const linkEl = document.getElementById("sb-repo-link");
       const banner = document.getElementById("update-banner");
+      const bannerTitle = document.getElementById("update-banner-title");
+      const bannerVer = document.getElementById("update-banner-ver");
+      const bannerBadges = document.getElementById("update-banner-badges");
       const bannerText = document.getElementById("update-banner-text");
       if (force && btn) btn.textContent = "...";
       try {
@@ -2891,53 +3073,83 @@
         UPDATE_INFO = d;
         if (linkEl && d.repoUrl) {
           linkEl.href = d.repoUrl;
-          const nameSpan = linkEl.querySelector("span");
+          const nameSpan = linkEl.querySelector("div > div");
           if (nameSpan && d.repo) nameSpan.textContent = d.repo;
         }
+        if (verEl) verEl.textContent = d.version ? `v${d.version}` : "GitHub";
         if (shaEl && d.localSha) shaEl.textContent = `· ${d.localSha}`;
         if (d.updateAvailable) {
+          const n = d.aheadBy || d.changelog?.length || 1;
+          const localVer = d.version ? `v${d.version}` : "v1.0";
+          const remoteVer = d.remoteVersion ? `v${d.remoteVersion}` : localVer;
+          const sum = d.summary || {};
           if (btn) {
-            btn.textContent = "Update";
+            btn.textContent = n > 1 ? `Update +${n}` : "Update";
             btn.style.background = "var(--md-pri-cont)";
             btn.style.color = "var(--md-on-pri-cont)";
-            btn.title = `Update tersedia: ${d.remoteSha || "terbaru"}`;
+            btn.title = `Update tersedia: ${remoteVer} (${d.remoteSha || "terbaru"})`;
           }
-          if (banner && bannerText) {
-            const msg = d.remoteMessage ? ` · ${d.remoteMessage}` : "";
-            bannerText.textContent = `Update tersedia (${d.remoteSha || "baru"})${msg}`;
+          if (banner) {
+            if (bannerTitle) bannerTitle.textContent = n > 1 ? `${n} pembaruan baru tersedia` : "Pembaruan baru tersedia";
+            if (bannerVer) {
+              bannerVer.textContent = (remoteVer !== localVer)
+                ? `${localVer} → ${remoteVer}`
+                : `${remoteVer} · ${d.remoteSha || "baru"}`;
+            }
+            if (bannerBadges) {
+              const b = [];
+              if (sum.feat) b.push(`<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style="background:rgba(37,99,235,0.16)">${sum.feat} Fitur</span>`);
+              if (sum.fix) b.push(`<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style="background:rgba(16,185,129,0.2);color:#047857">${sum.fix} Fix</span>`);
+              bannerBadges.innerHTML = b.join("");
+            }
+            if (bannerText) {
+              const latest = (d.changelog && d.changelog[0]?.title) || d.remoteMessage || "Klik Detail untuk melihat fitur & perbaikan baru.";
+              bannerText.textContent = latest;
+            }
             banner.classList.remove("hidden");
             if (window.lucide) lucide.createIcons();
           }
-          if (force) showToast(`Update tersedia (${d.remoteSha || "baru"})!`);
+          if (force) showToast(`Update tersedia: ${remoteVer} (+${n} commit)!`);
         } else {
           if (btn) {
             btn.textContent = "Cek";
             btn.style.background = "transparent";
             btn.style.color = "var(--md-subtext)";
-            btn.title = d.localSha ? `Sudah versi terbaru (${d.localSha})` : "Periksa pembaruan";
+            btn.title = d.localSha ? `Sudah versi terbaru (v${d.version || "1.0"} · ${d.localSha})` : "Periksa pembaruan";
           }
           if (banner) banner.classList.add("hidden");
-          if (force) showToast(d.error ? `Gagal cek update: ${d.error}` : "Sudah menggunakan versi terbaru.", Boolean(d.error));
+          if (force) showToast(d.error ? `Gagal cek update: ${d.error}` : `Sudah versi terbaru (v${d.version || "1.0"}).`, Boolean(d.error));
         }
+        const modal = document.getElementById("update-modal");
+        if (modal && !modal.classList.contains("hidden")) renderUpdateModal();
       } catch (e) {
         if (force) showToast("Gagal memeriksa update.", true);
       } finally {
-        if (btn && btn.textContent === "...") btn.textContent = UPDATE_INFO?.updateAvailable ? "Update" : "Cek";
+        if (btn && btn.textContent === "...") {
+          const n = UPDATE_INFO?.aheadBy || UPDATE_INFO?.changelog?.length || 1;
+          btn.textContent = UPDATE_INFO?.updateAvailable ? (n > 1 ? `Update +${n}` : "Update") : "Cek";
+        }
       }
     }
     function onUpdateButtonClick() {
-      if (UPDATE_INFO && UPDATE_INFO.updateAvailable) applyRepoUpdate();
+      if (UPDATE_INFO && UPDATE_INFO.updateAvailable) openUpdateModal();
       else checkForUpdates(true);
     }
     async function applyRepoUpdate() {
       const info = UPDATE_INFO;
+      const n = info?.aheadBy || info?.changelog?.length || 0;
+      const verStr = info?.remoteVersion && info?.version && info.remoteVersion !== info.version
+        ? `v${info.version} → v${info.remoteVersion}`
+        : `${info?.localSha || ""} → ${info?.remoteSha || "terbaru"}`;
       const desc = info?.remoteSha
-        ? `Tarik pembaruan ${info.localSha || ""} → ${info.remoteSha}${info.remoteMessage ? `\n"${info.remoteMessage}"` : ""} dari GitHub?`
+        ? `Tarik ${n > 1 ? `${n} pembaruan ` : "pembaruan "}(${verStr})${info.remoteMessage ? `\n"${info.remoteMessage}"` : ""} dari GitHub?`
         : "Tarik pembaruan terbaru dari GitHub (git pull --ff-only)?";
       if (!await m3Confirm("Update AGY Web?", desc, "Update Sekarang", false)) return;
       const bBtn = document.getElementById("btn-banner-update");
+      const mBtn = document.getElementById("upd-modal-apply");
       const sBtn = document.getElementById("btn-check-update");
       if (bBtn) { bBtn.disabled = true; bBtn.textContent = "Memperbarui..."; }
+      if (mBtn) { mBtn.disabled = true; mBtn.textContent = "Memperbarui..."; }
       if (sBtn) { sBtn.disabled = true; sBtn.textContent = "..."; }
       try {
         const r = await fetch("/api/update/apply", { method: "POST" });
@@ -2954,6 +3166,7 @@
         showToast(`Berhasil update ke ${d.afterSha}!`);
         const banner = document.getElementById("update-banner");
         if (banner) banner.classList.add("hidden");
+        closeUpdateModal();
         if (d.needsRestart && await m3Confirm("Restart Server?", `Kode sudah diperbarui ke ${d.afterSha}. Restart AGY Web sekarang agar perubahan aktif?`, "Restart", false)) {
           restartWebServer();
         } else {
@@ -2963,6 +3176,7 @@
         showToast("Gagal menghubungi server saat update.", true);
       } finally {
         if (bBtn) { bBtn.disabled = false; bBtn.textContent = "Update"; }
+        if (mBtn) { mBtn.disabled = false; mBtn.textContent = "Update Sekarang"; }
         if (sBtn) { sBtn.disabled = false; }
       }
     }
@@ -7170,6 +7384,8 @@
         return;
       }
       if (ev.key !== "Escape") return;
+      const updModalOpen = !document.getElementById("update-modal")?.classList.contains("hidden");
+      if (updModalOpen) { ev.preventDefault(); closeUpdateModal(); return; }
       if (VNC_PANEL_FULL) { ev.preventDefault(); toggleVncFullscreen("panel", false); return; }
       if (VNC_CLOUD_FULL) { ev.preventDefault(); toggleVncFullscreen("cloud", false); return; }
       if (MAIN_VIEW !== "gallery" || !GAL_STATE.selectMode) return;
