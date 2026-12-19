@@ -369,7 +369,7 @@ function createVncManager(cfg) {
     };
   }
 
-  let backendCache = { ts: 0, val: null, inflight: null };
+  let backendCache = { ts: 0, val: null, inflight: null, inflightToken: null };
   function invalidateProbeCache() {
     backendCache.ts = 0;
     backendCache.val = null;
@@ -381,7 +381,9 @@ function createVncManager(cfg) {
     }
     if (!force && backendCache.inflight) return backendCache.inflight;
 
-    backendCache.inflight = (async () => {
+    const token = {};
+    backendCache.inflightToken = token;
+    const p = (async () => {
       try {
         if (managed.xvncProc && managed.xvncProc.exitCode === null && managed.webPort) {
           const v = {
@@ -392,7 +394,8 @@ function createVncManager(cfg) {
             port: managed.webPort,
             engine: managed.engine || "KasmVNC"
           };
-          backendCache = { ts: Date.now(), val: v, inflight: null };
+          backendCache.ts = Date.now();
+          backendCache.val = v;
           return v;
         }
 
@@ -417,7 +420,8 @@ function createVncManager(cfg) {
                 port,
                 engine: res.engine || (isManagedPort ? (saved?.engine || "KasmVNC") : "WebVNC")
               };
-              backendCache = { ts: Date.now(), val: v, inflight: null };
+              backendCache.ts = Date.now();
+              backendCache.val = v;
               return v;
             }
           }
@@ -433,7 +437,8 @@ function createVncManager(cfg) {
             engine: managed.engine || "Xtigervnc",
             banner: "RFB 003.008"
           };
-          backendCache = { ts: Date.now(), val: v, inflight: null };
+          backendCache.ts = Date.now();
+          backendCache.val = v;
           return v;
         }
 
@@ -453,25 +458,33 @@ function createVncManager(cfg) {
               engine: saved?.engine || "Xtigervnc",
               banner: res.banner
             };
-            backendCache = { ts: Date.now(), val: v, inflight: null };
+            backendCache.ts = Date.now();
+            backendCache.val = v;
             return v;
           }
         }
 
         const none = { running: false, kind: "none", protocol: "", host: "", port: 0, engine: "" };
-        backendCache = { ts: Date.now(), val: none, inflight: null };
+        backendCache.ts = Date.now();
+        backendCache.val = none;
         return none;
       } finally {
-        backendCache.inflight = null;
+        if (backendCache.inflightToken === token) {
+          backendCache.inflightToken = null;
+          backendCache.inflight = null;
+        }
       }
     })();
 
-    return backendCache.inflight;
+    if (backendCache.inflightToken === token) {
+      backendCache.inflight = p;
+    }
+    return p;
   }
 
   async function getStatus() {
     const caps = getCapabilities();
-    const backend = await probeBackend();
+    const backend = (await probeBackend()) || { running: false, kind: "none", protocol: "", host: "", port: 0, engine: "" };
     const saved = readManagedState();
     const liveManaged = Boolean((managed.xvncProc && managed.xvncProc.exitCode === null) || (saved && isPidAlive(saved.xvncPid)));
     return {

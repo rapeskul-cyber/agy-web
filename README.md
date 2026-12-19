@@ -103,10 +103,10 @@ cd agy-web
 install.cmd
 ```
 
-### Optional: Built-In Desktop VNC Setup (All OS)
-On Linux, **AGY Web** automatically prioritizes **KasmVNC** (built-in HTML5/WebSocket UI, adaptive WebP/QOI compression, seamless clipboard, no separate `novnc`/`websockify` required) and falls back to **TigerVNC + noVNC** or **Xvfb + x11vnc + noVNC**.
+### Optional: Built-In Desktop VNC Setup (All OS — No Compiling)
+All recommended commands below use **prebuilt packages** (zero source compiling) so setup stays fast and lightweight. On Linux, **AGY Web** automatically prioritizes **KasmVNC** (built-in HTML5/WebSocket UI, adaptive WebP/QOI compression, seamless clipboard, no separate `novnc`/`websockify` required) and falls back to **TigerVNC + noVNC** or **Xvfb + x11vnc + noVNC**.
 
-**Recommended — KasmVNC (Linux):**
+**Recommended — KasmVNC (Linux, prebuilt `.deb`/`.rpm`):**
 - Download the matching `.deb` / `.rpm` for your distro & arch from https://github.com/kasmtech/KasmVNC/releases, then install with `xfce4 dbus-x11`:
 ```bash
 sudo apt update && sudo apt install -y xfce4 dbus-x11 ssl-cert
@@ -114,7 +114,11 @@ sudo apt install -y /path/to/kasmvncserver_*.deb
 ```
 *(After installing, just click **Nyalakan Desktop** in AGY Web — it binds `Xvnc` locally on `127.0.0.1` with auto-picked WebSocket port, `-noreset`, `-DisableBasicAuth 1`, and mobile `scale` mode behind AGY Web auth.)*
 
-**Fallback — Ubuntu / Debian Linux (TigerVNC + noVNC):**
+**Already using TigerVNC + noVNC?**
+- **No action required & no conflict:** AGY Web remains 100% compatible with **noVNC** and automatically falls back to it if KasmVNC is not installed (recommended to keep on **Termux / low-RAM VPS**).
+- **To switch to KasmVNC on Linux:** install the prebuilt KasmVNC `.deb`/`.rpm` above, restart AGY Web, click **Matikan Desktop** (if TigerVNC is running), then **Nyalakan Desktop**. You can leave `novnc`/`tigervnc` installed safely or remove them later once verified.
+
+**Fallback — Ubuntu / Debian Linux (TigerVNC + noVNC, prebuilt):**
 ```bash
 sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4
 ```
@@ -137,21 +141,20 @@ git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC
 ```
 *(After installing, restart AGY Web, open `/vnc/`, and click **Nyalakan Desktop VNC Sekarang** — no `websockify` or `python` needed because AGY Web has a built-in WebSocket/RFB bridge. If you still want manual `websockify` for a custom port, install `pkg install -y python python-numpy && pip install --no-deps websockify` instead of plain `pip install websockify` to avoid compiling `cmake`/`numpy` from source.)*
 
-**macOS (Homebrew):**
+**macOS (Homebrew, lightweight / no compile):**
 ```bash
-brew install --cask tigervnc-viewer
-# Or enable built-in Screen Sharing: System Settings → General → Sharing → Screen Sharing
-# Bridge to browser via noVNC + websockify:
-pip3 install websockify
+# Enable built-in Screen Sharing: System Settings → General → Sharing → Screen Sharing
+# Bridge to browser via noVNC + websockify (--no-deps avoids compiling numpy):
+pip3 install --no-deps websockify
 git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC
 websockify --web ~/noVNC 6080 localhost:5900
 ```
 
-**Windows:**
+**Windows (prebuilt / no compile):**
 - Install **TightVNC** or **TigerVNC Server** (`winget install GlavSoft.TightVNC` or `winget install TigerVNC.TigerVNC`).
-- Bridge to browser with `websockify` + `noVNC`:
+- Bridge to browser with `websockify` + `noVNC` (`--no-deps` avoids compiling `numpy`):
 ```powershell
-pip install websockify
+pip install --no-deps websockify
 git clone --depth 1 https://github.com/novnc/noVNC.git $HOME\noVNC
 websockify --web $HOME\noVNC 6080 localhost:5900
 ```
