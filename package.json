@@ -1,6 +1,6 @@
 {
   "name": "agy-web",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Open-source Material You Web UI for the official Google Antigravity CLI (agy) — zero-dependency Node.js backend, SSE streaming, slash commands, multi-account vault, quota monitor, and media preview.",
   "main": "src/server.js",
   "bin": {
