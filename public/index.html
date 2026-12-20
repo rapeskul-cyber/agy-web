@@ -1386,50 +1386,62 @@
               </div>
             </div>
 
-            <!-- LightVela Clean Pill Composer Box -->
-            <div id="chat-composer" class="rounded-[24px] p-2.5 sm:p-3.5 transition-colors"
+            <!-- Compact Plus (+) Action Popover (Gemini-style) -->
+            <div id="chat-plus-menu" class="hidden absolute bottom-full mb-2 left-0 z-30 min-w-[190px] rounded-2xl p-1.5 shadow-xl space-y-0.5"
+              style="background:var(--md-surf);border:1px solid var(--md-outline)">
+              <button type="button" onclick="triggerChatFileInput()"
+                class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium m3-hover transition text-left"
+                style="color:var(--md-text)">
+                <i data-lucide="paperclip" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+                <span>Lampirkan file</span>
+              </button>
+              <button type="button" onclick="closeChatPlusMenu();toggleSlashMenu()"
+                class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium m3-hover transition text-left"
+                style="color:var(--md-text)">
+                <span class="w-4 h-4 shrink-0 flex items-center justify-center mono font-bold text-sm" style="color:var(--md-primary)">/</span>
+                <span>Perintah</span>
+              </button>
+            </div>
+            <input type="file" id="chat-fileinput" multiple onclick="this.value=''" onchange="onChatFilesPicked(this)" class="hidden" aria-label="Lampirkan file" />
+
+            <!-- Gemini-style Compact Pill Composer Box -->
+            <div id="chat-composer" class="rounded-[28px] px-2 py-1.5 sm:px-2.5 sm:py-2 transition-colors flex items-end gap-1"
               style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)"
               ondragover="event.preventDefault();this.style.borderColor='var(--md-primary)'"
               ondragleave="this.style.borderColor='var(--md-outline)'"
               ondrop="onChatDrop(event, this)">
+              <button id="btn-chat-plus" type="button" onclick="toggleChatPlusMenu(event)"
+                class="w-9 h-9 rounded-full flex items-center justify-center m3-hover transition shrink-0"
+                style="color:var(--md-text)" title="Lampiran & perintah" aria-label="Menu lampiran dan perintah">
+                <i data-lucide="plus" class="w-5 h-5"></i>
+              </button>
+
               <textarea id="chat-input" rows="1" placeholder="Apa yang perlu diselesaikan?"
                 oninput="onChatInput(this)" onkeydown="onChatKeyDown(event)" onpaste="onChatPaste(event)"
-                class="w-full bg-transparent px-2 pt-0.5 pb-2 text-[14.5px] sm:text-sm focus:outline-none resize-none max-h-40 leading-relaxed"
+                class="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-[15px] sm:text-sm focus:outline-none resize-none max-h-40 leading-snug self-center"
                 style="color:var(--md-text)"></textarea>
 
-              <div class="flex items-center justify-between gap-2 pt-1">
-                <div class="flex items-center gap-1 flex-wrap">
-                  <div class="relative w-8 h-8 rounded-full flex items-center justify-center m3-hover transition overflow-hidden shrink-0" style="color:var(--md-subtext)" title="Lampirkan file">
-                    <i data-lucide="paperclip" class="w-4 h-4 pointer-events-none"></i>
-                    <input type="file" id="chat-fileinput" multiple onclick="this.value=''" onchange="onChatFilesPicked(this)"
-                      class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" aria-label="Lampirkan file" />
-                  </div>
-                  <button type="button" onclick="toggleSlashMenu()"
-                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition mono font-bold text-sm" style="color:var(--md-primary)" title="Perintah">/</button>
-                  <button id="btn-chat-mic" type="button" onclick="toggleVnRecording()"
-                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Rekam & kirim Voice Note (VN)" aria-label="Rekam Voice Note">
-                    <i data-lucide="mic" class="w-4 h-4"></i>
-                  </button>
-                  <button id="btn-chat-call" type="button" onclick="openCallMode()"
-                    class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Mode Telepon (Ngobrol suara)" aria-label="Mode Telepon">
-                    <i data-lucide="phone" class="w-4 h-4"></i>
-                  </button>
-                </div>
-
+              <div class="flex items-center gap-1 shrink-0">
+                <button id="btn-chat-mic" type="button" onclick="toggleVnRecording()"
+                  class="w-9 h-9 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Rekam & kirim Voice Note (VN)" aria-label="Rekam Voice Note">
+                  <i data-lucide="mic" class="w-[18px] h-[18px]"></i>
+                </button>
                 <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
-                  class="m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0" title="Kirim pesan">
-                  <i data-lucide="arrow-up" class="w-4 h-4"></i>
+                  class="m3-btn w-9 h-9 flex items-center justify-center shrink-0"
+                  style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)"
+                  title="Mode Telepon (Ngobrol suara)" aria-label="Mode Telepon">
+                  <i data-lucide="audio-lines" class="w-[18px] h-[18px]"></i>
                 </button>
               </div>
             </div>
 
-            <!-- Micro Caption Footer -->
-            <div id="chat-footer-meta" class="flex items-center justify-between px-3 text-[11px]" style="color:var(--md-subtext)">
-              <span class="mono inline-flex items-center gap-1.5 truncate max-w-[70%]">
+            <!-- Micro Caption Footer (Workspace only; session name/id already shown in sidebar) -->
+            <div id="chat-footer-meta" class="flex items-center justify-start px-3 text-[11px]" style="color:var(--md-subtext)">
+              <span class="mono inline-flex items-center gap-1.5 truncate max-w-full">
                 <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0"></i>
                 <span id="footer-workspace" class="truncate">...</span>
               </span>
-              <span id="footer-session-badge" class="mono truncate">Sesi Baru</span>
+              <span id="footer-session-badge" class="hidden" aria-hidden="true">Sesi Baru</span>
             </div>
           </div>
         </div>
@@ -4698,11 +4710,42 @@
       `).join("");
     }
 
+    function toggleChatPlusMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const menu = document.getElementById("chat-plus-menu");
+      if (!menu) return;
+      const slash = document.getElementById("chat-slashmenu");
+      if (slash) slash.classList.add("hidden");
+      menu.classList.toggle("hidden");
+      if (!menu.classList.contains("hidden") && window.lucide) lucide.createIcons();
+    }
+
+    function closeChatPlusMenu() {
+      const menu = document.getElementById("chat-plus-menu");
+      if (menu) menu.classList.add("hidden");
+    }
+
+    function triggerChatFileInput() {
+      closeChatPlusMenu();
+      const fi = document.getElementById("chat-fileinput");
+      if (fi) { fi.value = ""; fi.click(); }
+    }
+
+    document.addEventListener("click", (ev) => {
+      const menu = document.getElementById("chat-plus-menu");
+      const btn = document.getElementById("btn-chat-plus");
+      if (!menu || menu.classList.contains("hidden")) return;
+      if (!menu.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+        menu.classList.add("hidden");
+      }
+    });
+
     function toggleSlashMenu() {
+      closeChatPlusMenu();
       const inp = document.getElementById("chat-input");
       const menu = document.getElementById("chat-slashmenu");
       if (!menu.classList.contains("hidden")) { menu.classList.add("hidden"); return; }
-      if (!inp.value.startsWith("/")) inp.value = "/";
+      if (!inp.value.startsWith("/")) { inp.value = "/"; onChatInput(inp); }
       inp.focus();
       CHAT_STATE.slashIdx = 0;
       renderSlashMenu(SLASH_COMMANDS.filter(c => !c.alias));
@@ -4711,8 +4754,8 @@
     function pickSlashCmd(cmd, autoRun) {
       const inp = document.getElementById("chat-input");
       document.getElementById("chat-slashmenu").classList.add("hidden");
-      if (autoRun) { inp.value = cmd; sendAgyChat(); }
-      else { inp.value = cmd + " "; inp.focus(); }
+      if (autoRun) { inp.value = cmd; onChatInput(inp); sendAgyChat(); }
+      else { inp.value = cmd + " "; onChatInput(inp); inp.focus(); }
     }
 
     function onChatInput(el) {
@@ -4726,6 +4769,7 @@
       } else {
         document.getElementById("chat-slashmenu").classList.add("hidden");
       }
+      setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
     }
 
     function onChatKeyDown(event) {
@@ -4763,14 +4807,33 @@
 
     function setSendButtonState(streaming) {
       const btn = document.getElementById("btn-chat-send");
-      if (streaming) {
+      if (!btn) return;
+      const inp = document.getElementById("chat-input");
+      const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
+      const mode = streaming ? "stop" : (hasContent ? "send" : "call");
+      if (btn.dataset.mode === mode) return;
+      btn.dataset.mode = mode;
+      if (mode === "stop") {
         btn.className = "m3-btn m3-btn-err w-9 h-9 flex items-center justify-center shrink-0";
+        btn.style.background = "";
+        btn.style.color = "";
         btn.title = "Hentikan";
+        btn.setAttribute("aria-label", "Hentikan");
         btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>`;
-      } else {
+      } else if (mode === "send") {
         btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
+        btn.style.background = "";
+        btn.style.color = "";
         btn.title = "Kirim pesan";
+        btn.setAttribute("aria-label", "Kirim pesan");
         btn.innerHTML = `<i data-lucide="arrow-up" class="w-4 h-4"></i>`;
+      } else {
+        btn.className = "m3-btn w-9 h-9 flex items-center justify-center shrink-0";
+        btn.style.background = "var(--md-pri-cont)";
+        btn.style.color = "var(--md-on-pri-cont)";
+        btn.title = "Mode Telepon (Ngobrol suara)";
+        btn.setAttribute("aria-label", "Mode Telepon");
+        btn.innerHTML = `<i data-lucide="audio-lines" class="w-[18px] h-[18px]"></i>`;
       }
       lucide.createIcons();
     }
@@ -4794,6 +4857,12 @@
         document.getElementById("chat-status").textContent = "Dihentikan";
         setSendButtonState(false);
         renderChatMessages();
+        return;
+      }
+      const inp = document.getElementById("chat-input");
+      const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
+      if (!hasContent) {
+        openCallMode();
         return;
       }
       sendAgyChat();
@@ -6361,7 +6430,12 @@
 
     function renderPendingFiles() {
       const box = document.getElementById("chat-files");
-      if (!CHAT_STATE.pendingFiles.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+      if (!CHAT_STATE.pendingFiles.length) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        if (typeof setSendButtonState === "function") setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
+        return;
+      }
       box.classList.remove("hidden");
       box.innerHTML = CHAT_STATE.pendingFiles.map((it, i) => {
         const isErr = it.status === "error";
@@ -6380,6 +6454,7 @@
           <button type="button" onclick="removePendingFile(${i})" class="ml-0.5 font-bold hover:opacity-70">✕</button>
         </div>`;
       }).join("");
+      if (typeof setSendButtonState === "function") setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
     }
 
     async function sendAgyChat() {
