@@ -940,7 +940,7 @@
       <!-- Sidebar Top -->
       <div class="px-4 md:px-3 pt-4 md:pt-3 pb-2 space-y-2.5 shrink-0">
         <div class="flex items-center justify-between px-0.5 md:px-1">
-          <button type="button" onclick="setMainView('chat')" class="flex items-center gap-2.5 md:gap-2 min-w-0 text-left">
+          <button type="button" onclick="setMainView('chat'); if(window.innerWidth<768) toggleSidebar(false);" class="flex items-center gap-2.5 md:gap-2 min-w-0 text-left">
             <span class="w-8 h-8 md:w-7 md:h-7 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">✦</span>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
@@ -1067,7 +1067,7 @@
             <span class="truncate">Gelap</span>
           </button>
         </div>
-        <button onclick="openVaultModal('quota')" class="w-full flex items-center gap-2.5 p-2 rounded-2xl text-left m3-hover transition"
+        <button onclick="openVaultModal('quota'); if(window.innerWidth<768) toggleSidebar(false);" class="w-full flex items-center gap-2.5 p-2 rounded-2xl text-left m3-hover transition"
           style="background:var(--md-surf);border:1px solid var(--md-outline)">
           <div class="relative shrink-0">
             <span id="sb-acct-avatar" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">A</span>
@@ -1093,7 +1093,7 @@
             </div>
           </a>
           <div class="flex items-center gap-1 shrink-0">
-            <button type="button" id="btn-update-history" onclick="openUpdateModal('history')"
+            <button type="button" id="btn-update-history" onclick="openUpdateModal('history'); if(window.innerWidth<768) toggleSidebar(false);"
               class="w-7 h-7 rounded-lg flex items-center justify-center border m3-hover transition shrink-0"
               style="border-color:var(--md-outline-variant);color:var(--md-subtext)" title="Lihat riwayat update">
               <i data-lucide="history" class="w-3.5 h-3.5"></i>
