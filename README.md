@@ -7,6 +7,9 @@
 
 Open-source **Web UI** for the official **Google Antigravity CLI (`agy`)** — zero external npm dependencies on the backend, clean white emoji-free interface, and cross-platform across **Termux (Android)**, **Linux**, **macOS**, and **Windows**.
 
+> [!IMPORTANT]
+> **Prerequisite — Official `agy` CLI Required:** AGY Web does **not** bundle or install the Google Antigravity CLI automatically. Before using AGY Web, you must already have the official **`agy` CLI** installed and accessible in your `PATH` (or set via `AGY_BIN`). You do **not** need the Antigravity Desktop IDE — only the `agy` CLI binary.
+
 ## Why Official CLI Wrapper?
 
 Instead of extracting raw OAuth tokens and routing them through third-party proxies into external harnesses (which can break client integrity or risk account bans), **AGY Web** spawns and talks directly to the **official `agy` CLI binary** installed on your machine (`agy -p ... --output-format stream-json`, `agy login`, `agy models`, `/usage`).
