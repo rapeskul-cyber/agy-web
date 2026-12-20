@@ -26,6 +26,19 @@ AGY Web has a zero-dependency Node.js backend, so it runs smoothly even on small
 | **Recommended** (Multi-task, Cron, Uploads) | 2 vCPU | 1–2 GB | 5–10 GB | Comfortable headroom for concurrent CLI runs & uploads (up to 95 MB/file) |
 | **Optional Desktop VNC** (`/vnc/`) | 2+ vCPU | 2–4 GB | 10+ GB | Needed only if enabling the built-in Linux X11 desktop (`Xtigervnc` / `noVNC`) |
 
+### Typical Idle Footprint (`agy-web` Server Only)
+Measured on Linux (Node.js `>= 18`, 2 vCPU VPS, ~7 hours uptime — excluding active `agy` CLI child runs, uploads, and optional Desktop VNC):
+
+| Resource | Idle Usage | Notes |
+| --- | --- | --- |
+| **RAM (RSS)** | **~70–90 MB** | Baseline Node.js V8 runtime + HTTP/SSE server & gateway state (`71 MB` measured idle) |
+| **CPU** | **0.0%** (`< 1%`) | Spikes only when serving requests or spawning `agy` CLI / tools |
+| **Source Code (Disk)** | **~1.04 MB** | Zero-dependency tracked files (`public/` 632 KB, `src/` 448 KB, `bin/` 8 KB) |
+| **Git History (`.git/`)** | **~8–9 MB** | Only present when cloned via `git` |
+| **Optional WA Engine** | **~38 MB** | `data/gateway-wa/` is installed only if you enable the WhatsApp Gateway |
+
+*(Active agent runs spawn the official `agy` CLI binary and any tools/commands it invokes, so peak RAM/CPU during active tasks depends on the workload.)*
+
 ### Required Software
 - **Node.js `>= 18.0.0`**
 - **Official Google Antigravity CLI (`agy`)** installed and accessible in `PATH` (or configured via `AGY_BIN`)
