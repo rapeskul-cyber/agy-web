@@ -77,8 +77,10 @@ function normalizeMarkdownForChat(raw) {
       out.push(`*${hm[1].replace(/\*\*/g, "").trim()}*`);
       continue;
     }
+    // Convert [label](file:///...) markdown links to clean inline code for chat apps
+    let normalizedLine = lines[i].replace(/\[([^\]]+)\]\(file:\/\/[^)]+\)/g, "`$1`");
     // Normalize **bold** to *bold* for WA/chat consistency
-    out.push(lines[i].replace(/\*\*([^*\n]+)\*\*/g, "*$1*"));
+    out.push(normalizedLine.replace(/\*\*([^*\n]+)\*\*/g, "*$1*"));
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -289,6 +291,8 @@ function createGatewayManager(cfg) {
     const existing = chCfg.sessions[sessKey] || {};
     const convId = typeof existing === "string" ? existing : String(existing.convId || "");
     const model = normalizeModel(existing.model || chCfg.defaultModel);
+    const mode = ["auto", "accept-edits", "plan"].includes(String(existing.mode || "")) ? String(existing.mode) : "";
+    const effort = ["none", "low", "medium", "high", "xhigh", "max"].includes(String(existing.effort || "")) ? String(existing.effort) : "";
 
     const jobKey = `${channel}:${sessKey}`;
     if (activeJobs.has(jobKey)) {
@@ -309,6 +313,8 @@ function createGatewayManager(cfg) {
         "• `/resume` — Daftar sesi tersimpan",
         "• `/rename <judul>` — Ganti nama sesi aktif",
         "• `/model [nama]` — Lihat atau ganti model",
+        "• `/mode [auto|accept-edits|plan]` — Ganti mode eksekusi",
+        "• `/effort [low|medium|high|xhigh]` — Ganti level effort",
         "• `/context` — Cek konteks sesi aktif",
         "",
         "*Kuota & CLI:*",
@@ -323,7 +329,7 @@ function createGatewayManager(cfg) {
         "",
         "*Workspace:*",
         "• `/diff [folder]` — Git diff / file terbaru diubah",
-        "• `/tasks` — Stream aktif & proses host",
+        "• `/tasks` (alias `/task`) — Stream aktif & proses host",
         "",
         "*Reasoning & Skill (diteruskan ke AGY):*",
         "• `/plan`, `/grill-me`, `/goal`, `/boost`, `/swarm`, `/teamwork`, `/btw`, `/compact`, `/schedule`, `/learn`, `/agy-customizations`, `/antigravity-guide`"
@@ -341,6 +347,7 @@ function createGatewayManager(cfg) {
       return [
         `📡 Channel: ${channel === "telegram" ? "Telegram" : "WhatsApp"}`,
         `🤖 Model: ${model || "(default CLI)"}`,
+        `⚙️ Mode: ${mode || "(default)"} · Effort: ${effort || "(default)"}`,
         `💬 Sesi: ${convId ? convId.slice(0, 12) : "(baru)"}`,
         `📁 Workspace: ${cfg.workspaceDir}`
       ].join("\n");
@@ -372,19 +379,55 @@ function createGatewayManager(cfg) {
     if (lower.startsWith("/model ")) {
       const nextModel = normalizeModel(trimmed.slice(7));
       if (!nextModel) return "❌ Nama model tidak valid.";
-      chCfg.sessions[sessKey] = { convId, model: nextModel };
+      chCfg.sessions[sessKey] = { convId, model: nextModel, mode, effort };
       saveDb(db);
       return `✅ Model untuk chat ini diubah ke: \`${nextModel}\``;
+    }
+    if (lower === "/mode") {
+      return `⚙️ Mode aktif: \`${mode || "(default CLI)"}\`\nPilihan: \`/mode auto\`, \`/mode accept-edits\`, \`/mode plan\`, atau \`/mode default\``;
+    }
+    if (lower.startsWith("/mode ")) {
+      const rawMode = trimmed.slice(6).trim().toLowerCase();
+      if (rawMode === "default" || rawMode === "reset") {
+        chCfg.sessions[sessKey] = { convId, model, mode: "", effort };
+        saveDb(db);
+        return "✅ Mode dikembalikan ke default CLI.";
+      }
+      if (!["auto", "accept-edits", "plan"].includes(rawMode)) {
+        return "❌ Mode tidak valid. Pilih: `auto`, `accept-edits`, `plan`, atau `default`.";
+      }
+      chCfg.sessions[sessKey] = { convId, model, mode: rawMode, effort };
+      saveDb(db);
+      return `✅ Mode untuk chat ini diubah ke: \`${rawMode}\``;
+    }
+    if (lower === "/effort") {
+      return `🧠 Effort aktif: \`${effort || "(default CLI)"}\`\nPilihan: \`/effort low\`, \`medium\`, \`high\`, \`xhigh\`, \`max\`, \`none\`, atau \`default\``;
+    }
+    if (lower.startsWith("/effort ")) {
+      const rawEffort = trimmed.slice(8).trim().toLowerCase();
+      if (rawEffort === "default" || rawEffort === "reset") {
+        chCfg.sessions[sessKey] = { convId, model, mode, effort: "" };
+        saveDb(db);
+        return "✅ Effort dikembalikan ke default CLI.";
+      }
+      if (!["none", "low", "medium", "high", "xhigh", "max"].includes(rawEffort)) {
+        return "❌ Effort tidak valid. Pilih: `none`, `low`, `medium`, `high`, `xhigh`, `max`, atau `default`.";
+      }
+      chCfg.sessions[sessKey] = { convId, model, mode, effort: rawEffort };
+      saveDb(db);
+      return `✅ Effort untuk chat ini diubah ke: \`${rawEffort}\``;
     }
 
     // Delegasikan semua slash command bawaan AGY CLI ke agy.runSlashCommand()
     const slashMatch = trimmed.match(/^\/([a-zA-Z0-9_-]+)(?:\s+([\s\S]*))?$/);
+    const cliSlashAliases = { task: "tasks", plugin: "plugin", plugins: "plugins", quota: "usage" };
     const cliSlashCmds = new Set([
       "usage", "quota", "credits", "skills", "agents", "hooks",
-      "permissions", "plugin", "plugins", "changelog", "diff", "tasks", "context"
+      "permissions", "plugin", "plugins", "changelog", "diff", "tasks", "task", "context"
     ]);
     if (slashMatch && cliSlashCmds.has(slashMatch[1].toLowerCase())) {
-      const cmd = slashMatch[1].toLowerCase();
+      const rawCmd = slashMatch[1].toLowerCase();
+      const cmd = cliSlashAliases[rawCmd] || rawCmd;
       const cmdArgs = (slashMatch[2] || "").trim();
       activeJobs.add(jobKey);
       let busyTimer = null;
@@ -419,6 +462,8 @@ function createGatewayManager(cfg) {
     try {
       const args = ["--dangerously-skip-permissions", "--output-format", "json"];
       if (model) args.push("--model", model);
+      if (mode) args.push("--mode", mode);
+      if (effort) args.push("--effort", effort);
       if (convId && /^[a-zA-Z0-9_-]+$/.test(convId)) args.push("--conversation", convId);
       args.push("-p", trimmed);
 
@@ -435,7 +480,7 @@ function createGatewayManager(cfg) {
       if (res.ok) {
         const dbAfter = loadDb();
         const target = channel === "telegram" ? dbAfter.telegram : dbAfter.whatsapp;
-        target.sessions[sessKey] = { convId: savedConvId || "", model };
+        target.sessions[sessKey] = { convId: savedConvId || "", model, mode, effort };
         saveDb(dbAfter);
         appendSessionHistory(channel === "telegram" ? "tg" : "wa", sessKey, savedConvId, trimmed, reply, model);
       }
