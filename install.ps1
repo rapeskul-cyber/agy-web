@@ -41,7 +41,23 @@ try {
 
 if (-not (Get-Command agy -ErrorAction SilentlyContinue)) {
   Write-Host "`nCatatan: Binary 'agy' CLI resmi belum ditemukan di PATH." -ForegroundColor Yellow
-  Write-Host "Pastikan Antigravity CLI ('agy') sudah terpasang sebelum menjalankan."
+  Write-Host "Perintah resmi (PowerShell): irm https://antigravity.google/cli/install.ps1 | iex"
+  $InstallAgy = Read-Host "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]"
+  if ($InstallAgy -match '^(y|yes|ya)$') {
+    Write-Host "==> Menginstall 'agy' CLI resmi..." -ForegroundColor Cyan
+    try {
+      Invoke-Expression (Invoke-RestMethod -Uri "https://antigravity.google/cli/install.ps1")
+      if (Get-Command agy -ErrorAction SilentlyContinue) {
+        Write-Host "==> OK! 'agy' CLI terpasang." -ForegroundColor Green
+      } else {
+        Write-Host "    Buka terminal baru agar PATH 'agy' termuat." -ForegroundColor Yellow
+      }
+    } catch {
+      Write-Host "Warning: Gagal menginstall 'agy' CLI: $($_.Exception.Message)" -ForegroundColor Red
+    }
+  } else {
+    Write-Host "    Dilewati. Pastikan 'agy' CLI sudah terpasang sebelum menjalankan agy-web."
+  }
 }
 
 Write-Host "`nSelesai! Sekarang bisa jalankan dari CMD atau PowerShell:" -ForegroundColor Green

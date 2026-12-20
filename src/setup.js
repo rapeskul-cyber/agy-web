@@ -67,12 +67,54 @@ async function runSetupWizard(cfg) {
     console.log(`  Node.js   : ${process.version}`);
     console.log(`  AGY CLI   : ${cfg.agyBin}`);
 
-    const agyVer = await agy.getAgyVersion(cfg);
+    let agyVer = await agy.getAgyVersion(cfg);
     if (agyVer && agyVer !== "unknown") {
       console.log(`  AGY Ver   : ${agyVer}`);
     } else {
       console.log("  Warning   : Binary 'agy' belum terdeteksi / tidak bisa dijalankan.");
-      console.log("              Pastikan Antigravity CLI resmi ('agy') sudah terpasang.");
+      const isTermux = Boolean(process.env.TERMUX_VERSION || fs.existsSync("/data/data/com.termux"));
+      const isWin = process.platform === "win32";
+      if (isTermux) {
+        console.log("  Info      : Termux terdeteksi (installer resmi Google belum mendukung Bionic/VA39).");
+        console.log("              [1] Install native Termux (komunitas non-resmi: wallentx/antigravity-cli-termux)");
+        console.log("              [2] Tampilkan panduan proot-distro (Ubuntu/Debian + installer resmi)");
+        console.log("              [Enter] Lewati");
+        const choice = await prompt.ask("Pilih opsi install agy CLI (1/2)", "");
+        if (choice === "1") {
+          prompt.pause();
+          spawnSync("bash", ["-c", "curl -fsSL https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh | bash"], {
+            stdio: "inherit",
+            env: process.env
+          });
+          prompt.resume();
+          agyVer = await agy.getAgyVersion(cfg);
+          console.log(agyVer && agyVer !== "unknown" ? `  OK: AGY CLI terpasang (${agyVer})` : "  Catatan: Buka ulang terminal Termux jika PATH 'agy' belum aktif.");
+        } else if (choice === "2") {
+          console.log("  pkg install -y proot-distro && proot-distro install ubuntu && proot-distro login ubuntu");
+          console.log("  curl -fsSL https://antigravity.google/cli/install.sh | bash");
+        }
+      } else {
+        const doInstall = await prompt.ask("Download & install 'agy' CLI resmi versi terbaru sekarang? (y/N)", "N");
+        if (/^y(es|a)?$/i.test(doInstall)) {
+          prompt.pause();
+          if (isWin) {
+            spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://antigravity.google/cli/install.ps1 | iex"], {
+              stdio: "inherit",
+              env: process.env
+            });
+          } else {
+            spawnSync("bash", ["-c", "curl -fsSL https://antigravity.google/cli/install.sh | bash"], {
+              stdio: "inherit",
+              env: process.env
+            });
+          }
+          prompt.resume();
+          agyVer = await agy.getAgyVersion(cfg);
+          console.log(agyVer && agyVer !== "unknown" ? `  OK: AGY CLI terpasang (${agyVer})` : "  Catatan: Buka terminal baru jika PATH 'agy' belum termuat.");
+        } else {
+          console.log("              Pastikan Antigravity CLI resmi ('agy') sudah terpasang.");
+        }
+      }
     }
 
     const vaultInfo = agy.getVaultStatus(cfg);

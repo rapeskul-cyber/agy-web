@@ -72,8 +72,79 @@ fi
 
 if ! command -v agy >/dev/null 2>&1; then
   echo ""
-  echo "Catatan: Binary 'agy' CLI resmi belum ditemukan di PATH."
-  echo "Pastikan Antigravity CLI ('agy') sudah terpasang sebelum menjalankan."
+  echo "Catatan: Binary 'agy' CLI belum ditemukan di PATH."
+  CAN_PROMPT=0
+  if [ -t 0 ]; then
+    CAN_PROMPT=1
+  elif [ -r /dev/tty ]; then
+    CAN_PROMPT=2
+  fi
+
+  IS_TERMUX=0
+  if [ -n "${TERMUX_VERSION:-}" ] || [ -d "/data/data/com.termux" ]; then
+    IS_TERMUX=1
+  fi
+
+  if [ "$IS_TERMUX" -eq 1 ]; then
+    echo "Termux terdeteksi: installer resmi Google belum mendukung Bionic/VA39 Android secara langsung."
+    echo "  [1] Install native Termux via script komunitas (non-resmi: wallentx/antigravity-cli-termux)"
+    echo "  [2] Tampilkan panduan proot-distro (Ubuntu/Debian + installer resmi Google)"
+    echo "  [Enter] Lewati"
+    if [ "$CAN_PROMPT" -ne 0 ]; then
+      TERMUX_CHOICE=""
+      if [ "$CAN_PROMPT" -eq 1 ]; then
+        read -r -p "Pilih [1/2/Enter]: " TERMUX_CHOICE || true
+      else
+        read -r -p "Pilih [1/2/Enter]: " TERMUX_CHOICE </dev/tty || true
+      fi
+      case "$TERMUX_CHOICE" in
+        1)
+          echo "==> Menginstall 'agy' CLI native Termux (komunitas)..."
+          echo "    Sumber: https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh"
+          curl -fsSL https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh | bash || {
+            echo "Warning: Install native Termux gagal. Silakan cek log di atas atau gunakan proot-distro."
+          }
+          ;;
+        2)
+          echo ""
+          echo "Panduan proot-distro:"
+          echo "  pkg install -y proot-distro"
+          echo "  proot-distro install ubuntu"
+          echo "  proot-distro login ubuntu"
+          echo "  curl -fsSL https://antigravity.google/cli/install.sh | bash"
+          ;;
+        *)
+          echo "    Dilewati. Kamu bisa install 'agy' nanti sebelum menjalankan agy-web."
+          ;;
+      esac
+    else
+      echo "  Install native Termux (komunitas): curl -fsSL https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh | bash"
+    fi
+  else
+    echo "Perintah resmi (Linux/macOS): curl -fsSL https://antigravity.google/cli/install.sh | bash"
+    if [ "$CAN_PROMPT" -ne 0 ]; then
+      INSTALL_AGY=""
+      if [ "$CAN_PROMPT" -eq 1 ]; then
+        read -r -p "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]: " INSTALL_AGY || true
+      else
+        read -r -p "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]: " INSTALL_AGY </dev/tty || true
+      fi
+      if [[ "$INSTALL_AGY" =~ ^[Yy]([Ee][Ss]|[Aa])?$ ]]; then
+        echo "==> Menginstall 'agy' CLI resmi..."
+        curl -fsSL https://antigravity.google/cli/install.sh | bash || {
+          echo "Warning: Gagal menginstall 'agy' CLI. Silakan jalankan manual:"
+          echo "  curl -fsSL https://antigravity.google/cli/install.sh | bash"
+        }
+        export PATH="$HOME/.local/bin:$PATH"
+      else
+        echo "    Dilewati. Pastikan 'agy' CLI sudah terpasang sebelum menjalankan agy-web."
+      fi
+    fi
+  fi
+
+  if command -v agy >/dev/null 2>&1; then
+    echo "==> OK! 'agy' CLI terpasang: $(agy --version 2>/dev/null || command -v agy)"
+  fi
 fi
 
 # Optional systemd setup if invoked as root on Linux with --systemd
