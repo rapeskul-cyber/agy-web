@@ -2210,7 +2210,8 @@
                 <p id="gw-wa-meta" class="text-[11.5px]" style="color:var(--md-subtext)">Menggunakan engine opsional Baileys di folder <code>data/gateway-wa</code> (core AGY Web tetap zero-dependency).</p>
               </div>
               <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                <button type="button" id="gw-wa-stop-btn" onclick="stopWhatsAppGateway(false)" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Putuskan</button>
+                <button type="button" id="gw-wa-start-btn" onclick="startWhatsAppGateway('qr')" class="hidden m3-btn m3-btn-pri px-3.5 py-2 text-xs">Nyalakan</button>
+                <button type="button" id="gw-wa-stop-btn" onclick="stopWhatsAppGateway(false)" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Matikan</button>
                 <button type="button" id="gw-wa-logout-btn" onclick="stopWhatsAppGateway(true)" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs" style="color:var(--md-err-text)">Logout</button>
               </div>
             </div>
@@ -9293,14 +9294,15 @@
         const installLog = document.getElementById("gw-wa-install-log");
         const installBtn = document.getElementById("gw-wa-install-btn");
         if (installBox) installBox.classList.toggle("hidden", Boolean(wa.engineInstalled));
-        if (connectBox) connectBox.classList.toggle("hidden", !wa.engineInstalled || wa.status === "connected");
+        if (connectBox) connectBox.classList.toggle("hidden", !wa.engineInstalled || wa.status === "connected" || wa.hasSession);
         if (installLog) installLog.textContent = wa.installLog || "";
         if (installBtn) {
           installBtn.disabled = wa.status === "installing";
           installBtn.textContent = wa.status === "installing" ? "Memasang..." : "Pasang Engine WA";
         }
+        document.getElementById("gw-wa-start-btn")?.classList.toggle("hidden", !wa.engineInstalled || !wa.hasSession || wa.status !== "stopped");
         document.getElementById("gw-wa-stop-btn")?.classList.toggle("hidden", wa.status === "stopped" || wa.status === "installing");
-        document.getElementById("gw-wa-logout-btn")?.classList.toggle("hidden", wa.status === "stopped" && !wa.userPhone);
+        document.getElementById("gw-wa-logout-btn")?.classList.toggle("hidden", !wa.hasSession && wa.status === "stopped" && !wa.userPhone);
 
         const qrBox = document.getElementById("gw-wa-qr-box");
         const qrImg = document.getElementById("gw-wa-qr-img");
@@ -9416,7 +9418,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logout })
       });
-      showToast(logout ? "WhatsApp logout" : "WhatsApp diputuskan");
+      showToast(logout ? "WhatsApp logout (sesi dihapus)" : "WhatsApp dimatikan");
       loadGatewayStatus(true);
     }
 

@@ -894,6 +894,7 @@ function createGatewayManager(cfg) {
       whatsapp: {
         enabled: db.whatsapp.enabled,
         engineInstalled: isWaEngineInstalled(),
+        hasSession: fs.existsSync(path.join(waAuthDir, "creds.json")),
         allowedNumbers: db.whatsapp.allowedNumbers,
         defaultModel: db.whatsapp.defaultModel,
         phoneNumber: db.whatsapp.phoneNumber,
