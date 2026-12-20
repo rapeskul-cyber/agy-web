@@ -15,6 +15,7 @@ const settings = require("./settings");
 const filesMgr = require("./files");
 const gallery = require("./gallery");
 const cron = require("./cron");
+const gatewayMod = require("./gateway");
 const vncMod = require("./vnc");
 const terminalMod = require("./terminal");
 const updaterMod = require("./updater");
@@ -232,6 +233,7 @@ function startServer(cfg) {
   const runRegistry = new Map();
   const idAliases = new Map();
   const cronMgr = cron.createCronManager(cfg);
+  const gatewayMgr = gatewayMod.createGatewayManager(cfg);
   const vncMgr = vncMod.createVncManager(cfg);
   const terminalMgr = terminalMod.createTerminalManager(cfg);
   const updater = updaterMod.createUpdater(cfg);
@@ -859,6 +861,51 @@ function copyCode(btn) {
     if (url.pathname === "/api/cron/history/clear" && req.method === "POST") {
       const { jobId } = await readJsonBody(req);
       const d = cronMgr.clearHistory(jobId || "");
+      return sendJson(res, 200, d);
+    }
+
+    if (url.pathname === "/api/gateway/status" && req.method === "GET") {
+      return sendJson(res, 200, gatewayMgr.getStatus());
+    }
+
+    if (url.pathname === "/api/gateway/config" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, gatewayMgr.saveConfig(body || {}));
+    }
+
+    if (url.pathname === "/api/gateway/telegram/test" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = await gatewayMgr.testTelegramToken(body?.token || "");
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/gateway/telegram/start" && req.method === "POST") {
+      const d = gatewayMgr.startTelegram();
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/gateway/telegram/stop" && req.method === "POST") {
+      const d = gatewayMgr.stopTelegram();
+      return sendJson(res, 200, d);
+    }
+
+    if (url.pathname === "/api/gateway/whatsapp/install" && req.method === "POST") {
+      gatewayMgr.installWaEngine();
+      return sendJson(res, 200, { ok: true, installing: true });
+    }
+
+    if (url.pathname === "/api/gateway/whatsapp/start" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = await gatewayMgr.startWhatsApp({
+        mode: body?.mode === "pairing" ? "pairing" : "qr",
+        phoneNumber: body?.phoneNumber || ""
+      });
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/gateway/whatsapp/stop" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = gatewayMgr.stopWhatsApp(Boolean(body?.logout));
       return sendJson(res, 200, d);
     }
 
@@ -2350,6 +2397,7 @@ function copyCode(btn) {
   server.headersTimeout = 0;
   server.stopAllStreams = () => {
     try { cronMgr.stop(); } catch (e) {}
+    try { gatewayMgr.shutdown(); } catch (e) {}
     try { terminalMgr.stopAll(); } catch (e) {}
     for (const ch of activeStreams.values()) {
       ch._abortedByUser = true;
@@ -2359,10 +2407,12 @@ function copyCode(btn) {
   };
   server.on("close", () => {
     try { cronMgr.stop(); } catch (e) {}
+    try { gatewayMgr.shutdown(); } catch (e) {}
     try { terminalMgr.stopAll(); } catch (e) {}
   });
 
   server.listen(cfg.port, cfg.host, () => {
+    try { gatewayMgr.autoStart(); } catch (e) {}
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;
     console.log("");
     console.log(`  AGY Web running at http://${shownHost}:${cfg.port}`);

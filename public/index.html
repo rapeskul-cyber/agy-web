@@ -974,6 +974,14 @@
             <i data-lucide="clock" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
             <span class="flex-1 truncate">Tugas Terjadwal</span>
           </button>
+          <button type="button" data-nav="gateway" onclick="openGatewayView(); if(window.innerWidth<768) toggleSidebar(false);"
+            class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="radio" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="truncate">Saluran Gateway</span>
+            </span>
+            <span id="sb-gw-dot" class="hidden w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Gateway aktif"></span>
+          </button>
           <button type="button" data-nav="brain" onclick="openBrainModal(BRAIN_TAB || 'soul'); if(window.innerWidth<768) toggleSidebar(false);"
             class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -2116,6 +2124,149 @@
     </div>
   </div>
 
+  <!-- IN-PAGE VIEW: CHANNEL GATEWAY (TELEGRAM & WHATSAPP) -->
+  <div id="gateway-view" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden" style="background:var(--md-surf-low)">
+    <div class="w-full max-w-5xl mx-auto flex-1 flex flex-col min-h-0 p-3 sm:p-6 overflow-hidden">
+      <div class="w-full flex-1 flex flex-col rounded-2xl overflow-hidden min-h-0"
+        style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+        <div class="px-5 py-2.5 flex items-center gap-1.5 flex-wrap shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
+          <button type="button" id="gw-tab-telegram" onclick="setGatewayTab('telegram')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Telegram</span>
+          </button>
+          <button type="button" id="gw-tab-whatsapp" onclick="setGatewayTab('whatsapp')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>WhatsApp</span>
+          </button>
+          <button type="button" onclick="loadGatewayStatus()" class="ml-auto text-[11px] px-3 py-1.5 rounded-full m3-hover" style="color:var(--md-subtext)">Segarkan</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs">
+          <!-- TELEGRAM PANEL -->
+          <div id="gw-panel-telegram" class="space-y-4">
+            <div class="flex items-center justify-between gap-3 flex-wrap p-4 rounded-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-sm">Telegram Bot Gateway</span>
+                  <span id="gw-tg-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-subtext)">Berhenti</span>
+                </div>
+                <p id="gw-tg-meta" class="text-[11.5px]" style="color:var(--md-subtext)">Long polling via API resmi Telegram — tanpa perlu webhook/domain publik.</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="gw-tg-start-btn" onclick="startTelegramGateway()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Aktifkan</button>
+                <button type="button" id="gw-tg-stop-btn" onclick="stopTelegramGateway()" class="hidden m3-btn m3-btn-tonal px-4 py-2 text-xs" style="color:var(--md-err-text)">Hentikan</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <label class="text-[11.5px] font-semibold block">Bot Token (@BotFather)</label>
+                <div class="flex items-center gap-2">
+                  <input id="gw-tg-token" type="password" placeholder="123456:ABC-DEF..." class="m3-input px-3 py-2 text-xs flex-1 mono" />
+                  <button type="button" onclick="testTelegramGateway()" class="m3-btn m3-btn-tonal px-3 py-2 text-xs shrink-0">Tes</button>
+                </div>
+                <div id="gw-tg-token-hint" class="text-[11px]" style="color:var(--md-subtext)">Biarkan kosong jika tidak ingin mengganti token tersimpan.</div>
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="text-[11.5px] font-semibold block">Model Default (opsional)</label>
+                <input id="gw-tg-model" type="text" placeholder="Kosong = default CLI" class="m3-input px-3 py-2 text-xs w-full mono" />
+                <div class="text-[11px]" style="color:var(--md-subtext)">Bisa juga diubah langsung di chat dengan <code>/model nama-model</code>.</div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-[11.5px] font-semibold block">Whitelist Chat ID Telegram</label>
+              <input id="gw-tg-allow" type="text" placeholder="Contoh: 123456789, 987654321" class="m3-input px-3 py-2 text-xs w-full mono" />
+              <div class="text-[11px]" style="color:var(--md-subtext)">Kirim <code>/id</code> ke bot untuk melihat Chat ID kamu. Kosongkan = tolak semua &amp; tampilkan ID pengirim.</div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" onclick="saveTelegramGateway()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Simpan Pengaturan Telegram</button>
+            </div>
+          </div>
+
+          <!-- WHATSAPP PANEL -->
+          <div id="gw-panel-whatsapp" class="hidden space-y-4">
+            <div class="flex items-center justify-between gap-3 flex-wrap p-4 rounded-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-sm">WhatsApp Gateway (QR &amp; Pairing Code)</span>
+                  <span id="gw-wa-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-subtext)">Berhenti</span>
+                </div>
+                <p id="gw-wa-meta" class="text-[11.5px]" style="color:var(--md-subtext)">Menggunakan engine opsional Baileys di folder <code>data/gateway-wa</code> (core AGY Web tetap zero-dependency).</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                <button type="button" id="gw-wa-stop-btn" onclick="stopWhatsAppGateway(false)" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Putuskan</button>
+                <button type="button" id="gw-wa-logout-btn" onclick="stopWhatsAppGateway(true)" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs" style="color:var(--md-err-text)">Logout</button>
+              </div>
+            </div>
+
+            <!-- Install Banner (if engine not installed yet) -->
+            <div id="gw-wa-install-box" class="hidden p-4 rounded-2xl space-y-2.5" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+              <div class="font-semibold text-xs">Engine WhatsApp (<code>@whiskeysockets/baileys</code> &amp; <code>qrcode</code>) belum terpasang.</div>
+              <p class="text-[11.5px] opacity-90">Klik tombol di bawah untuk menginstal otomatis ke <code>data/gateway-wa</code> tanpa mengubah <code>package.json</code> utama.</p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" id="gw-wa-install-btn" onclick="installWaEngine()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Pasang Engine WA</button>
+                <span id="gw-wa-install-log" class="text-[11px] mono opacity-85 truncate"></span>
+              </div>
+            </div>
+
+            <!-- Connect Controls -->
+            <div id="gw-wa-connect-box" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+                <div class="font-semibold text-xs flex items-center gap-1.5"><i data-lucide="qr-code" class="w-4 h-4" style="color:var(--md-primary)"></i> Hubungkan lewat QR Code</div>
+                <p class="text-[11px]" style="color:var(--md-subtext)">Buka WhatsApp → Perangkat Tertaut → Tautkan Perangkat, lalu pindai QR.</p>
+                <button type="button" onclick="startWhatsAppGateway('qr')" class="m3-btn m3-btn-pri px-4 py-2 text-xs w-full justify-center">Tampilkan QR Code</button>
+              </div>
+
+              <div class="p-4 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+                <div class="font-semibold text-xs flex items-center gap-1.5"><i data-lucide="smartphone" class="w-4 h-4" style="color:var(--md-primary)"></i> Hubungkan lewat Pairing Code</div>
+                <input id="gw-wa-phone" type="text" placeholder="6281234567890" class="m3-input px-3 py-2 text-xs w-full mono" />
+                <button type="button" onclick="startWhatsAppGateway('pairing')" class="m3-btn m3-btn-tonal px-4 py-2 text-xs w-full justify-center">Minta Pairing Code</button>
+              </div>
+            </div>
+
+            <!-- Live QR / Pairing Output -->
+            <div id="gw-wa-qr-box" class="hidden flex flex-col items-center gap-2 p-5 rounded-2xl text-center" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+              <img id="gw-wa-qr-img" src="" alt="QR Code WhatsApp" class="w-56 h-56 rounded-xl bg-white p-2 border" />
+              <div class="text-[11.5px]" style="color:var(--md-subtext)">Pindai dengan WhatsApp → Perangkat Tertaut.</div>
+            </div>
+
+            <div id="gw-wa-pair-box" class="hidden flex flex-col items-center gap-2.5 p-5 rounded-2xl text-center" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+              <div class="text-[11.5px] font-medium">Masukkan kode ini di WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon:</div>
+              <div id="gw-wa-pair-code" class="text-2xl sm:text-3xl font-bold mono tracking-widest select-all">----</div>
+              <button type="button" onclick="copyWaPairingCode()" class="m3-btn m3-btn-pri px-4 py-1.5 text-xs">Salin Kode</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <label class="text-[11.5px] font-semibold block">Whitelist Nomor WhatsApp</label>
+                <input id="gw-wa-allow" type="text" placeholder="Contoh: 6281234567890, 628987654321" class="m3-input px-3 py-2 text-xs w-full mono" />
+                <div class="text-[11px]" style="color:var(--md-subtext)">Format internasional tanpa <code>+</code>. Kirim <code>/id</code> untuk cek nomor.</div>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-[11.5px] font-semibold block">Model Default (opsional)</label>
+                <input id="gw-wa-model" type="text" placeholder="Kosong = default CLI" class="m3-input px-3 py-2 text-xs w-full mono" />
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" onclick="saveWhatsAppGateway()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Simpan Pengaturan WhatsApp</button>
+            </div>
+          </div>
+
+          <!-- LOGS -->
+          <div class="space-y-2 pt-3 border-t" style="border-color:var(--md-outline)">
+            <div class="text-[11px] font-semibold uppercase tracking-wide" style="color:var(--md-subtext)">Log Aktivitas Gateway</div>
+            <div id="gw-logs" class="rounded-2xl p-3 text-[11px] mono space-y-1 max-h-48 overflow-y-auto"
+              style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)">
+              Belum ada aktivitas.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- IN-PAGE VIEW: SCHEDULED CRON -->
   <div id="cron-modal" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden" style="background:var(--md-surf-low)">
     <div class="w-full max-w-5xl mx-auto flex-1 flex flex-col min-h-0 p-3 sm:p-6 overflow-hidden">
@@ -2620,11 +2771,15 @@
     let MAIN_VIEW = "chat";
     let vaultRefreshTimer = null;
     function setMainView(view = "chat", subTab = "") {
-      const valid = ["chat", "cloud", "files", "gallery", "cron", "brain", "vault"];
+      const valid = ["chat", "cloud", "files", "gallery", "cron", "gateway", "brain", "vault"];
       MAIN_VIEW = valid.includes(view) ? view : "chat";
       if (MAIN_VIEW !== "vault" && vaultRefreshTimer) {
         clearInterval(vaultRefreshTimer);
         vaultRefreshTimer = null;
+      }
+      if (MAIN_VIEW !== "gateway" && typeof gwPollTimer !== "undefined" && gwPollTimer) {
+        clearInterval(gwPollTimer);
+        gwPollTimer = null;
       }
       const viewMap = {
         chat: "view-chat",
@@ -2632,6 +2787,7 @@
         files: "fm-modal",
         gallery: "gallery-view",
         cron: "cron-modal",
+        gateway: "gateway-view",
         brain: "brain-modal",
         vault: "vault-modal"
       };
@@ -2660,6 +2816,7 @@
       else if (MAIN_VIEW === "files") pageTitle = "File Manager";
       else if (MAIN_VIEW === "gallery") pageTitle = "Galeri";
       else if (MAIN_VIEW === "cron") pageTitle = "Tugas Terjadwal";
+      else if (MAIN_VIEW === "gateway") pageTitle = "Saluran Gateway";
       else if (MAIN_VIEW === "brain") {
         const bt = subTab || BRAIN_TAB || "soul";
         pageTitle = { soul: "Soul Agent", memory: "Memori Persisten", user: "Profil User", skills: "Keterampilan" }[bt] || "Brain & Skills";
@@ -8983,6 +9140,244 @@
         showToast("Gagal menghapus riwayat", true);
       }
     }
+    // ==================== GATEWAY (TELEGRAM & WHATSAPP) ====================
+    let GW_TAB = "telegram";
+    let gwPollTimer = null;
+    let GW_LAST_STATUS = null;
+
+    function openGatewayView(tab = "") {
+      if (tab) GW_TAB = tab;
+      setMainView("gateway");
+      setGatewayTab(GW_TAB);
+      loadGatewayStatus();
+      if (gwPollTimer) clearInterval(gwPollTimer);
+      gwPollTimer = setInterval(() => {
+        if (MAIN_VIEW === "gateway") loadGatewayStatus(true);
+      }, 2500);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function setGatewayTab(tab) {
+      GW_TAB = tab === "whatsapp" ? "whatsapp" : "telegram";
+      const tgPanel = document.getElementById("gw-panel-telegram");
+      const waPanel = document.getElementById("gw-panel-whatsapp");
+      const tgBtn = document.getElementById("gw-tab-telegram");
+      const waBtn = document.getElementById("gw-tab-whatsapp");
+      if (tgPanel) tgPanel.classList.toggle("hidden", GW_TAB !== "telegram");
+      if (waPanel) waPanel.classList.toggle("hidden", GW_TAB !== "whatsapp");
+      const setBtnStyle = (btn, active) => {
+        if (!btn) return;
+        btn.style.background = active ? "var(--md-pri-cont)" : "transparent";
+        btn.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+      };
+      setBtnStyle(tgBtn, GW_TAB === "telegram");
+      setBtnStyle(waBtn, GW_TAB === "whatsapp");
+    }
+
+    function setGwBadge(el, status) {
+      if (!el) return;
+      const map = {
+        running: { label: "Aktif", bg: "var(--md-pri-cont)", color: "var(--md-on-pri-cont)" },
+        connected: { label: "Terhubung", bg: "var(--md-pri-cont)", color: "var(--md-on-pri-cont)" },
+        qr: { label: "Scan QR", bg: "var(--md-pri-cont)", color: "var(--md-on-pri-cont)" },
+        pairing: { label: "Pairing Code", bg: "var(--md-pri-cont)", color: "var(--md-on-pri-cont)" },
+        installing: { label: "Memasang...", bg: "var(--md-surf-high)", color: "var(--md-text)" },
+        starting: { label: "Menghubungkan...", bg: "var(--md-surf-high)", color: "var(--md-text)" },
+        error: { label: "Error", bg: "var(--md-err-cont)", color: "var(--md-on-err-cont)" },
+        stopped: { label: "Berhenti", bg: "var(--md-surf-high)", color: "var(--md-subtext)" }
+      };
+      const cfg = map[status] || map.stopped;
+      el.textContent = cfg.label;
+      el.style.background = cfg.bg;
+      el.style.color = cfg.color;
+    }
+
+    async function loadGatewayStatus(silent = false) {
+      try {
+        const r = await fetch("/api/gateway/status");
+        const d = await r.json();
+        if (!r.ok || !d.ok) return;
+        GW_LAST_STATUS = d;
+        const tg = d.telegram || {};
+        const wa = d.whatsapp || {};
+
+        const sbDot = document.getElementById("sb-gw-dot");
+        if (sbDot) sbDot.classList.toggle("hidden", !(tg.status === "running" || wa.status === "connected"));
+
+        // Telegram UI
+        setGwBadge(document.getElementById("gw-tg-badge"), tg.status);
+        const tgMeta = document.getElementById("gw-tg-meta");
+        if (tgMeta) {
+          if (tg.lastError) tgMeta.textContent = `Error: ${tg.lastError}`;
+          else if (tg.status === "running") tgMeta.textContent = `Bot @${tg.botUsername || "?"} aktif (${tg.sessionCount || 0} sesi).`;
+          else tgMeta.textContent = "Long polling via API resmi Telegram — tanpa perlu webhook/domain publik.";
+        }
+        const tgHint = document.getElementById("gw-tg-token-hint");
+        if (tgHint) {
+          tgHint.textContent = tg.tokenConfigured
+            ? `Token tersimpan: ${tg.tokenMasked} (biarkan kosong jika tidak ingin mengganti).`
+            : "Belum ada Bot Token tersimpan.";
+        }
+        if (!silent) {
+          const allowInp = document.getElementById("gw-tg-allow");
+          const modelInp = document.getElementById("gw-tg-model");
+          if (allowInp) allowInp.value = (tg.allowedChatIds || []).join(", ");
+          if (modelInp) modelInp.value = tg.defaultModel || "";
+        }
+        const tgRunning = tg.status === "running" || tg.enabled;
+        document.getElementById("gw-tg-start-btn")?.classList.toggle("hidden", tg.status === "running");
+        document.getElementById("gw-tg-stop-btn")?.classList.toggle("hidden", !tgRunning);
+
+        // WhatsApp UI
+        setGwBadge(document.getElementById("gw-wa-badge"), wa.status);
+        const waMeta = document.getElementById("gw-wa-meta");
+        if (waMeta) {
+          if (wa.lastError) waMeta.textContent = `Error: ${wa.lastError}`;
+          else if (wa.status === "connected") waMeta.textContent = `Terhubung sebagai +${wa.userPhone || "?"} ${wa.userName ? `(${wa.userName})` : ""} · ${wa.sessionCount || 0} sesi.`;
+          else waMeta.textContent = "Engine opsional Baileys di data/gateway-wa — mendukung QR Code & Pairing Code.";
+        }
+        const installBox = document.getElementById("gw-wa-install-box");
+        const connectBox = document.getElementById("gw-wa-connect-box");
+        const installLog = document.getElementById("gw-wa-install-log");
+        const installBtn = document.getElementById("gw-wa-install-btn");
+        if (installBox) installBox.classList.toggle("hidden", Boolean(wa.engineInstalled));
+        if (connectBox) connectBox.classList.toggle("hidden", !wa.engineInstalled || wa.status === "connected");
+        if (installLog) installLog.textContent = wa.installLog || "";
+        if (installBtn) {
+          installBtn.disabled = wa.status === "installing";
+          installBtn.textContent = wa.status === "installing" ? "Memasang..." : "Pasang Engine WA";
+        }
+        document.getElementById("gw-wa-stop-btn")?.classList.toggle("hidden", wa.status === "stopped" || wa.status === "installing");
+        document.getElementById("gw-wa-logout-btn")?.classList.toggle("hidden", wa.status === "stopped" && !wa.userPhone);
+
+        const qrBox = document.getElementById("gw-wa-qr-box");
+        const qrImg = document.getElementById("gw-wa-qr-img");
+        if (qrBox && qrImg) {
+          const showQr = wa.status === "qr" && Boolean(wa.qrDataUrl);
+          qrBox.classList.toggle("hidden", !showQr);
+          if (showQr) qrImg.src = wa.qrDataUrl;
+        }
+        const pairBox = document.getElementById("gw-wa-pair-box");
+        const pairCode = document.getElementById("gw-wa-pair-code");
+        if (pairBox && pairCode) {
+          const showPair = wa.status === "pairing" && Boolean(wa.pairingCode);
+          pairBox.classList.toggle("hidden", !showPair);
+          if (showPair) pairCode.textContent = wa.pairingCode;
+        }
+        if (!silent) {
+          const waAllow = document.getElementById("gw-wa-allow");
+          const waModel = document.getElementById("gw-wa-model");
+          const waPhone = document.getElementById("gw-wa-phone");
+          if (waAllow) waAllow.value = (wa.allowedNumbers || []).join(", ");
+          if (waModel) waModel.value = wa.defaultModel || "";
+          if (waPhone && wa.phoneNumber) waPhone.value = wa.phoneNumber;
+        }
+
+        // Logs
+        const logBox = document.getElementById("gw-logs");
+        if (logBox) {
+          const items = d.logs || [];
+          logBox.innerHTML = items.length
+            ? items.map(l => `<div><span class="opacity-60">${esc(String(l.ts || "").slice(11, 19))}</span> <span class="font-semibold">[${esc(l.channel)}]</span> <span style="color:${l.level === "error" ? "var(--md-err-text)" : "var(--md-text)"}">${esc(l.msg)}</span></div>`).join("")
+            : "Belum ada aktivitas.";
+        }
+      } catch (e) {}
+    }
+
+    async function saveTelegramGateway() {
+      const token = (document.getElementById("gw-tg-token")?.value || "").trim();
+      const allowedChatIds = document.getElementById("gw-tg-allow")?.value || "";
+      const defaultModel = document.getElementById("gw-tg-model")?.value || "";
+      const body = { telegram: { allowedChatIds, defaultModel } };
+      if (token) body.telegram.token = token;
+      const r = await fetch("/api/gateway/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) {
+        if (token) document.getElementById("gw-tg-token").value = "";
+        showToast("Pengaturan Telegram disimpan");
+        loadGatewayStatus();
+      } else showToast("Gagal menyimpan pengaturan Telegram", true);
+    }
+
+    async function testTelegramGateway() {
+      const token = (document.getElementById("gw-tg-token")?.value || "").trim();
+      const r = await fetch("/api/gateway/telegram/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+      const d = await r.json();
+      if (r.ok && d.ok) showToast(`Token valid: @${d.bot.username}`);
+      else showToast(d.error || "Token tidak valid", true);
+    }
+
+    async function startTelegramGateway() {
+      await saveTelegramGateway();
+      const r = await fetch("/api/gateway/telegram/start", { method: "POST" });
+      const d = await r.json();
+      if (r.ok && d.ok) { showToast("Telegram gateway diaktifkan"); loadGatewayStatus(true); }
+      else showToast(d.error || "Gagal mengaktifkan Telegram", true);
+    }
+
+    async function stopTelegramGateway() {
+      await fetch("/api/gateway/telegram/stop", { method: "POST" });
+      showToast("Telegram gateway dihentikan");
+      loadGatewayStatus(true);
+    }
+
+    async function saveWhatsAppGateway() {
+      const allowedNumbers = document.getElementById("gw-wa-allow")?.value || "";
+      const defaultModel = document.getElementById("gw-wa-model")?.value || "";
+      const phoneNumber = document.getElementById("gw-wa-phone")?.value || "";
+      const r = await fetch("/api/gateway/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ whatsapp: { allowedNumbers, defaultModel, phoneNumber } })
+      });
+      if (r.ok) { showToast("Pengaturan WhatsApp disimpan"); loadGatewayStatus(); }
+      else showToast("Gagal menyimpan pengaturan WhatsApp", true);
+    }
+
+    async function installWaEngine() {
+      const r = await fetch("/api/gateway/whatsapp/install", { method: "POST" });
+      if (r.ok) { showToast("Memasang engine WhatsApp di latar belakang..."); loadGatewayStatus(true); }
+      else showToast("Gagal memulai instalasi", true);
+    }
+
+    async function startWhatsAppGateway(mode) {
+      const phoneNumber = (document.getElementById("gw-wa-phone")?.value || "").trim();
+      if (mode === "pairing" && !phoneNumber) {
+        return showToast("Masukkan nomor WhatsApp (contoh: 6281234567890)", true);
+      }
+      await saveWhatsAppGateway();
+      const r = await fetch("/api/gateway/whatsapp/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, phoneNumber })
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        showToast(mode === "pairing" ? "Meminta pairing code..." : "Menyiapkan QR Code...");
+        loadGatewayStatus(true);
+      } else showToast(d.error || "Gagal memulai WhatsApp", true);
+    }
+
+    async function stopWhatsAppGateway(logout = false) {
+      if (logout && !await m3Confirm("Logout WhatsApp?", "Sesi WhatsApp akan dihapus dan perlu scan QR / pairing code ulang.", "Logout", true)) return;
+      await fetch("/api/gateway/whatsapp/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logout })
+      });
+      showToast(logout ? "WhatsApp logout" : "WhatsApp diputuskan");
+      loadGatewayStatus(true);
+    }
+
+    function copyWaPairingCode() {
+      const code = (document.getElementById("gw-wa-pair-code")?.textContent || "").trim();
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast("Pairing code disalin!")).catch(() => fallbackCopyText(code, "Pairing code disalin!"));
+      } else {
+        fallbackCopyText(code, "Pairing code disalin!");
+      }
+    }
+
     async function clearCronHistory() {
       if (!await m3Confirm("Hapus Semua Riwayat?", "Semua log output hasil Tugas Terjadwal akan dibersihkan.", "Hapus Semua", true)) return;
       try {
