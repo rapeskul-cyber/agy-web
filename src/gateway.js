@@ -469,6 +469,18 @@ function createGatewayManager(cfg) {
       }
     }
 
+    // Khusus gateway: pesan yang diawali "/" selalu dianggap command.
+    // Jika bukan handler lokal, CLI slash, atau command reasoning/skill yang didukung,
+    // jangan diteruskan ke AGY sebagai teks biasa.
+    const passthroughSlashCmds = new Set([
+      "plan", "grill-me", "goal", "boost", "swarm", "teamwork",
+      "btw", "compact", "schedule", "learn", "agy-customizations", "antigravity-guide"
+    ]);
+    if (trimmed.startsWith("/") && (!cmdName || !passthroughSlashCmds.has(cmdName))) {
+      const label = cmdName ? `/${cmdName}` : trimmed.split(/\s+/)[0];
+      return `❌ Perintah \`${label}\` tidak ada.\n\nKirim \`/help\` untuk melihat daftar perintah yang tersedia.`;
+    }
+
     activeJobs.add(jobKey);
     let busyTimer = null;
     if (typeof onBusy === "function") {
