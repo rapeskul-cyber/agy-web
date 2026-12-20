@@ -2288,6 +2288,37 @@
     </button>
   </div>
 
+  <!-- Floating Assistant Message Action Popover (Gemini-style: Ekspor ke Dokumen) -->
+  <div id="ai-msg-popover" class="hidden fixed z-50 min-w-[210px] rounded-2xl p-1.5 shadow-xl space-y-0.5 select-none"
+    style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)">
+    <button type="button" id="ai-msg-pop-doc"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="file-text" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+      <span>Ekspor ke Dokumen (.doc)</span>
+    </button>
+    <button type="button" id="ai-msg-pop-pdf"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="printer" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+      <span>Ekspor ke PDF / Cetak</span>
+    </button>
+    <button type="button" id="ai-msg-pop-md"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="file-code" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+      <span>Unduh Markdown (.md)</span>
+    </button>
+    <div id="ai-msg-pop-fork-wrap" class="pt-1 mt-1" style="border-top:1px solid var(--md-outline)">
+      <button type="button" id="ai-msg-pop-fork"
+        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="git-branch" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Buat cabang (Fork)</span>
+      </button>
+    </div>
+  </div>
+
   <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col bg-black/92 backdrop-blur-sm select-none">
     <div class="w-full px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-black/60">
       <span id="m3-lb-title" class="text-xs mono truncate text-white/85 min-w-0"></span>
@@ -5626,6 +5657,158 @@
       if (scroller) scroller.addEventListener("scroll", closeUserMsgMenu, { passive: true });
     })();
 
+    let AI_MSG_POP_IDX = -1;
+
+    function closeAiMsgMenu() {
+      const pop = document.getElementById("ai-msg-popover");
+      if (pop) pop.classList.add("hidden");
+      AI_MSG_POP_IDX = -1;
+    }
+
+    function openAiMsgMenu(ev, idx, btnEl) {
+      if (ev) ev.stopPropagation();
+      closeUserMsgMenu();
+      const pop = document.getElementById("ai-msg-popover");
+      const msg = CHAT_STATE.messages[idx];
+      if (!pop || !msg) return;
+      if (!pop.classList.contains("hidden") && AI_MSG_POP_IDX === idx) {
+        closeAiMsgMenu();
+        return;
+      }
+      AI_MSG_POP_IDX = idx;
+      const forkWrap = document.getElementById("ai-msg-pop-fork-wrap");
+      if (forkWrap) forkWrap.classList.toggle("hidden", !CHAT_STATE.convId);
+      pop.classList.remove("hidden");
+      pop.style.visibility = "hidden";
+      pop.style.left = "0px";
+      pop.style.top = "0px";
+      if (window.lucide) lucide.createIcons();
+
+      const anchor = (btnEl && btnEl.getBoundingClientRect) ? btnEl.getBoundingClientRect() : null;
+      const pw = pop.offsetWidth || 215;
+      const ph = pop.offsetHeight || 160;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left = anchor ? anchor.left : 16;
+      let top = anchor ? (anchor.bottom + 6) : 16;
+      if (left + pw > vw - 12) left = Math.max(12, vw - pw - 12);
+      if (left < 12) left = 12;
+      if (top + ph > vh - 16 && anchor && anchor.top - ph - 6 >= 12) {
+        top = anchor.top - ph - 6;
+      } else if (top + ph > vh - 16) {
+        top = Math.max(12, vh - ph - 16);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+      pop.style.visibility = "";
+    }
+
+    function buildExportDocHtml(rawMd, title) {
+      const legacy = extractLegacyReasoning(rawMd || "", { streaming: false });
+      const bodyHtml = renderMd(legacy.text || rawMd || "", { streaming: false });
+      return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<title>${esc(title)}</title>
+<style>
+  body { font-family: "Inter", "Segoe UI", Arial, sans-serif; color: #111827; line-height: 1.6; max-width: 780px; margin: 28px auto; padding: 0 20px; font-size: 11.5pt; }
+  h1, h2, h3, h4 { color: #0f172a; margin-top: 1.25em; margin-bottom: 0.4em; line-height: 1.3; }
+  h1 { font-size: 19pt; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+  h2 { font-size: 14.5pt; }
+  h3 { font-size: 12.5pt; }
+  p { margin: 0.55em 0; }
+  ul, ol { margin: 0.5em 0 0.5em 1.4em; }
+  li { margin: 0.2em 0; }
+  pre { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 9.5pt; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 9.5pt; }
+  pre code { background: transparent; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 0.8em 0; font-size: 10.5pt; }
+  th, td { border: 1px solid #d1d5db; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; font-weight: 600; }
+  blockquote { border-left: 3px solid #2563eb; margin: 0.7em 0; padding: 4px 12px; color: #374151; background: #f8fafc; }
+  a { color: #2563eb; text-decoration: underline; }
+  .export-meta { color: #6b7280; font-size: 9pt; margin-bottom: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+  .code-wrap button, .code-wrap iframe { display: none !important; }
+  @media print { body { margin: 12mm auto; max-width: none; } }
+</style>
+</head>
+<body>
+  <div class="export-meta">Diekspor dari AGY Web · ${esc(new Date().toLocaleString("id-ID"))}</div>
+  ${bodyHtml}
+</body>
+</html>`;
+    }
+
+    function exportAiMsg(idx, format) {
+      const msg = CHAT_STATE.messages[idx];
+      closeAiMsgMenu();
+      if (!msg || !msg.text) return showToast("Tidak ada isi pesan untuk diekspor", true);
+      const legacy = extractLegacyReasoning(msg.text || "", { streaming: false });
+      const cleanMd = (legacy.text || msg.text || "").trim();
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      const firstLine = cleanMd.split("\n").find(l => l.trim()) || "dokumen-agy";
+      const slug = firstLine.replace(/^#+\s*/, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "dokumen-agy";
+      const filenameBase = `${slug}-${stamp}`;
+
+      if (format === "md") {
+        const blob = new Blob([cleanMd], { type: "text/markdown;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${filenameBase}.md`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast("Markdown (.md) diunduh");
+        return;
+      }
+
+      const html = buildExportDocHtml(cleanMd, firstLine.slice(0, 80));
+      if (format === "doc") {
+        const wordHtml = `\ufeff${html}`;
+        const blob = new Blob([wordHtml], { type: "application/msword;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${filenameBase}.doc`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast("Dokumen (.doc) diunduh");
+        return;
+      }
+
+      if (format === "pdf") {
+        const w = window.open("", "_blank", "width=880,height=720");
+        if (!w) {
+          showToast("Popup diblokir — izinkan popup untuk cetak/PDF", true);
+          return;
+        }
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+        setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 250);
+      }
+    }
+
+    (function bindAiMsgPopover() {
+      const docBtn = document.getElementById("ai-msg-pop-doc");
+      const pdfBtn = document.getElementById("ai-msg-pop-pdf");
+      const mdBtn = document.getElementById("ai-msg-pop-md");
+      const forkBtn = document.getElementById("ai-msg-pop-fork");
+      if (docBtn) docBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "doc"); });
+      if (pdfBtn) pdfBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "pdf"); });
+      if (mdBtn) mdBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "md"); });
+      if (forkBtn) forkBtn.addEventListener("click", (e) => { e.stopPropagation(); closeAiMsgMenu(); quickPrompt("/fork"); });
+      document.addEventListener("click", (e) => {
+        const pop = document.getElementById("ai-msg-popover");
+        if (!pop || pop.classList.contains("hidden")) return;
+        if (!pop.contains(e.target)) closeAiMsgMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeAiMsgMenu();
+      });
+      const scroller = document.getElementById("chat-scroll");
+      if (scroller) scroller.addEventListener("scroll", closeAiMsgMenu, { passive: true });
+    })();
+
     function copyMsgText(idx) {
       const msg = CHAT_STATE.messages[idx];
       if (!msg || !msg.text) return;
@@ -6192,7 +6375,9 @@
                 <button type="button" onclick="copyMsgText(${realIdx})" class="px-2 py-1 rounded-lg m3-hover flex items-center gap-1 transition" title="Salin teks">
                   <span>Salin</span>
                 </button>
-                ${CHAT_STATE.convId ? `<button type="button" onclick="quickPrompt('/fork')" class="px-2 py-1 rounded-lg m3-hover transition" title="Cabangkan sesi">Fork</button>` : ""}
+                <button type="button" onclick="openAiMsgMenu(event, ${realIdx}, this)" class="w-7 h-7 rounded-lg m3-hover flex items-center justify-center transition" title="Menu lainnya (Ekspor ke Dokumen, Fork)" aria-label="Menu lainnya">
+                  <i data-lucide="more-horizontal" class="w-4 h-4"></i>
+                </button>
               </div>
               ${m.meta ? `<span class="mono text-[10.5px] opacity-80">${esc(m.meta)}</span>` : ""}
             </div>`
