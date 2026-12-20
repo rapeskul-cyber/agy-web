@@ -6705,7 +6705,7 @@
       const aiMsg = { role: "assistant", text: "", toolCalls: [], streaming: true, statusText: "Menghubungi AGY..." };
       CHAT_STATE.messages.push(aiMsg);
       renderChatMessages({ forceScroll: true });
-      st.textContent = `Memanggil ${model}...`;
+      st.textContent = "Siap";
 
       const myGen = ++CHAT_STATE.runGen;
       if (CHAT_STATE.abortCtrl) { try { CHAT_STATE.abortCtrl.abort(); } catch (e) {} }
@@ -6773,11 +6773,9 @@
                 showToast("Konteks diringkas");
               } else if (ev.type === "status") {
                 aiMsg.statusText = ev.text;
-                st.textContent = ev.text;
               } else if (ev.type === "tool_start") {
                 aiMsg.toolCalls.push(ev.tool);
                 aiMsg.statusText = `Menjalankan ${ev.tool.name}...`;
-                st.textContent = `Tool: ${ev.tool.name}...`;
               } else if (ev.type === "tool_done") {
                 const idx = aiMsg.toolCalls.findIndex(t => t.index === ev.tool.index);
                 if (idx >= 0) aiMsg.toolCalls[idx] = ev.tool;
@@ -6786,11 +6784,9 @@
               } else if (ev.type === "thinking") {
                 aiMsg.thinking = ev.replace ? ev.text : ((aiMsg.thinking || "") + ev.text);
                 aiMsg.statusText = "Sedang berpikir...";
-                st.textContent = "Berpikir...";
               } else if (ev.type === "delta") {
                 aiMsg.text += ev.text;
                 aiMsg.statusText = "Mengetik...";
-                st.textContent = "Mengetik...";
               } else if (ev.type === "error") {
                 receivedDone = true;
                 aiMsg.text = "Error: " + ev.error;
