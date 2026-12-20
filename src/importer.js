@@ -785,8 +785,35 @@ function deleteHarnessSession(cfg, { source, sourceId }) {
   return { ok: true, deletedFromDb, deletedFiles, removedWebSession };
 }
 
+function deleteHarnessSessionsBulk(cfg, items) {
+  const list = Array.isArray(items) ? items.slice(0, 200) : [];
+  if (!list.length) {
+    return { ok: false, status: 400, error: "Tidak ada sesi yang dipilih untuk dihapus." };
+  }
+  const deleted = [];
+  const failed = [];
+  for (const it of list) {
+    const source = String(it?.source || "").trim();
+    const sourceId = String(it?.sourceId || "").trim();
+    const res = deleteHarnessSession(cfg, { source, sourceId });
+    if (res && res.ok) {
+      deleted.push({ source, sourceId, ...res });
+    } else {
+      failed.push({ source, sourceId, error: res?.error || "Gagal hapus" });
+    }
+  }
+  return {
+    ok: deleted.length > 0 || failed.length === 0,
+    deletedCount: deleted.length,
+    failedCount: failed.length,
+    deleted,
+    failed
+  };
+}
+
 module.exports = {
   discoverAllSessions,
   importSession,
-  deleteHarnessSession
+  deleteHarnessSession,
+  deleteHarnessSessionsBulk
 };

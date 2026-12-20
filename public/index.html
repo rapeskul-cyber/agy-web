@@ -2394,6 +2394,20 @@
             class="m3-input flex-1 px-3 py-2 text-xs" />
           <button onclick="loadImportDiscover()" class="m3-btn m3-btn-tonal px-3 py-2 text-xs shrink-0">Segarkan</button>
         </div>
+        <div id="import-bulk-bar" class="hidden flex items-center justify-between gap-2 flex-wrap px-2.5 py-1.5 rounded-xl text-[11px]"
+          style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none font-medium" style="color:var(--md-text)">
+            <input id="import-select-all" type="checkbox" onchange="toggleSelectAllImport(this.checked)" class="w-3.5 h-3.5 rounded accent-current" />
+            <span id="import-select-label">Pilih semua (AGY CLI/IDE)</span>
+          </label>
+          <div class="flex items-center gap-1.5 ml-auto">
+            <span id="import-selected-count" class="mono font-semibold" style="color:var(--md-subtext)">0 dipilih</span>
+            <button type="button" id="btn-import-clear-sel" onclick="clearImportSelection()" class="hidden px-2 py-1 rounded-lg font-medium m3-hover transition" style="color:var(--md-subtext)">Batal</button>
+            <button type="button" id="btn-import-delete-bulk" onclick="deleteSelectedImportSessions()" disabled
+              class="px-2.5 py-1 rounded-lg font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
+              style="background:var(--md-err-cont);color:var(--md-on-err-cont)">Hapus Terpilih</button>
+          </div>
+        </div>
       </div>
 
       <div class="flex-1 overflow-y-auto p-4 sm:p-5">
@@ -7932,12 +7946,122 @@
     }
 
     let IMPORT_VISIBLE_ITEMS = [];
+    const IMPORT_SELECTED = new Set();
+
+    function importSelKey(source, sourceId) {
+      return `${source}:${sourceId}`;
+    }
+
+    function updateImportBulkBar() {
+      const bar = document.getElementById("import-bulk-bar");
+      const selAll = document.getElementById("import-select-all");
+      const cntEl = document.getElementById("import-selected-count");
+      const clearBtn = document.getElementById("btn-import-clear-sel");
+      const delBtn = document.getElementById("btn-import-delete-bulk");
+      const lblEl = document.getElementById("import-select-label");
+      if (!bar) return;
+
+      const isPaste = IMPORT_FILTER === "paste";
+      const deletable = IMPORT_VISIBLE_ITEMS.filter(s => s.source === "agy-cli" || s.source === "agy-ide");
+      if (isPaste || !deletable.length) {
+        bar.classList.add("hidden");
+        return;
+      }
+      bar.classList.remove("hidden");
+
+      const visibleKeys = deletable.map(s => importSelKey(s.source, s.sourceId));
+      const selectedVisible = visibleKeys.filter(k => IMPORT_SELECTED.has(k)).length;
+      const totalSelected = IMPORT_SELECTED.size;
+
+      if (selAll) {
+        selAll.checked = visibleKeys.length > 0 && selectedVisible === visibleKeys.length;
+        selAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleKeys.length;
+      }
+      if (lblEl) {
+        lblEl.textContent = `Pilih semua (${deletable.length})`;
+      }
+      if (cntEl) cntEl.textContent = `${totalSelected} dipilih`;
+      if (clearBtn) clearBtn.classList.toggle("hidden", totalSelected === 0);
+      if (delBtn) {
+        delBtn.disabled = totalSelected === 0;
+        delBtn.textContent = totalSelected > 0 ? `Hapus Terpilih (${totalSelected})` : "Hapus Terpilih";
+      }
+    }
+
+    function toggleImportSelect(idx, checked) {
+      const item = IMPORT_VISIBLE_ITEMS[idx];
+      if (!item || (item.source !== "agy-cli" && item.source !== "agy-ide")) return;
+      const key = importSelKey(item.source, item.sourceId);
+      if (checked) IMPORT_SELECTED.add(key);
+      else IMPORT_SELECTED.delete(key);
+      updateImportBulkBar();
+    }
+
+    function toggleSelectAllImport(checked) {
+      const deletable = IMPORT_VISIBLE_ITEMS.filter(s => s.source === "agy-cli" || s.source === "agy-ide");
+      for (const s of deletable) {
+        const key = importSelKey(s.source, s.sourceId);
+        if (checked) IMPORT_SELECTED.add(key);
+        else IMPORT_SELECTED.delete(key);
+      }
+      renderImportList();
+    }
+
+    function clearImportSelection() {
+      IMPORT_SELECTED.clear();
+      renderImportList();
+    }
+
+    async function deleteSelectedImportSessions() {
+      const items = Array.from(IMPORT_SELECTED).map((k) => {
+        const idx = k.indexOf(":");
+        return { source: k.slice(0, idx), sourceId: k.slice(idx + 1) };
+      }).filter(it => it.source && it.sourceId);
+      if (!items.length) return;
+      const ok = await m3Confirm(
+        `Hapus ${items.length} Sesi dari Server?`,
+        `${items.length} sesi AGY CLI/IDE yang dipilih akan dihapus permanen dari disk server beserta riwayat impornya di web.`,
+        `Hapus ${items.length} Sesi`,
+        true
+      );
+      if (!ok) return;
+      const delBtn = document.getElementById("btn-import-delete-bulk");
+      if (delBtn) { delBtn.disabled = true; delBtn.textContent = "Menghapus..."; }
+      try {
+        const r = await fetch("/api/agy/chat/import/delete-bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || (!d.ok && !d.deletedCount)) {
+          return showToast(d.error || "Gagal hapus sesi massal (klik Restart jika server belum dimuat ulang)", true);
+        }
+        const deletedIds = new Set((d.deleted || []).map(x => x.sourceId));
+        if (CHAT_STATE.convId && deletedIds.has(CHAT_STATE.convId)) resetAgyChat();
+        for (const x of (d.deleted || [])) IMPORT_SELECTED.delete(importSelKey(x.source, x.sourceId));
+        const msg = d.failedCount
+          ? `${d.deletedCount} sesi dihapus, ${d.failedCount} gagal.`
+          : `${d.deletedCount} sesi berhasil dihapus dari server!`;
+        showToast(msg, Boolean(d.failedCount));
+        await loadImportDiscover();
+        loadChatSessionsList();
+      } catch (e) {
+        showToast("Gagal menghapus sesi massal", true);
+      } finally {
+        updateImportBulkBar();
+      }
+    }
+
     function renderImportList() {
       const isPaste = IMPORT_FILTER === "paste";
       document.getElementById("import-paste-box").classList.toggle("hidden", !isPaste);
       document.getElementById("import-list-box").classList.toggle("hidden", isPaste);
       document.getElementById("import-search-row").classList.toggle("hidden", isPaste);
-      if (isPaste) return;
+      if (isPaste) {
+        updateImportBulkBar();
+        return;
+      }
 
       const listBox = document.getElementById("import-list-box");
       const q = (document.getElementById("import-search").value || "").trim().toLowerCase();
@@ -7950,30 +8074,38 @@
 
       if (items.length === 0) {
         listBox.innerHTML = `<div class="p-5 rounded-2xl text-xs text-center" style="background:var(--md-surf);color:var(--md-subtext)">Tidak ada sesi ditemukan di kategori ini. Kamu juga bisa pakai tab <b>Paste / File</b>.</div>`;
+        updateImportBulkBar();
         return;
       }
 
-      listBox.innerHTML = items.map((s, idx) => `
-        <div class="p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline)">
-          <div class="min-w-0 space-y-1">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:var(--md-surf-high);color:var(--md-primary)">${esc(s.sourceLabel)}</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] mono" style="background:${s.nativeResume ? "var(--md-pri-cont)" : "var(--md-sec-cont)"};color:${s.nativeResume ? "var(--md-on-pri-cont)" : "var(--md-on-sec-cont)"}">${s.nativeResume ? "Native Resume" : "Context Seed"}</span>
-              ${s.alreadyImported ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">Sudah di Web</span>` : ""}
-              <span class="text-[10px] mono" style="color:var(--md-subtext)">${new Date(s.updatedAt).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+      listBox.innerHTML = items.map((s, idx) => {
+        const canDel = s.source === "agy-cli" || s.source === "agy-ide";
+        const isChecked = canDel && IMPORT_SELECTED.has(importSelKey(s.source, s.sourceId));
+        return `
+        <div class="p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" style="background:var(--md-surf);border:1px solid ${isChecked ? "var(--md-primary)" : "var(--md-outline)"}">
+          <div class="flex items-start gap-2.5 min-w-0">
+            ${canDel ? `<input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleImportSelect(${idx}, this.checked)" class="w-4 h-4 mt-0.5 shrink-0 cursor-pointer accent-current" aria-label="Pilih sesi" />` : ""}
+            <div class="min-w-0 space-y-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:var(--md-surf-high);color:var(--md-primary)">${esc(s.sourceLabel)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] mono" style="background:${s.nativeResume ? "var(--md-pri-cont)" : "var(--md-sec-cont)"};color:${s.nativeResume ? "var(--md-on-pri-cont)" : "var(--md-on-sec-cont)"}">${s.nativeResume ? "Native Resume" : "Context Seed"}</span>
+                ${s.alreadyImported ? `<span class="px-2 py-0.5 rounded-full text-[10px]" style="background:var(--md-tert-cont);color:var(--md-on-tert-cont)">Sudah di Web</span>` : ""}
+                <span class="text-[10px] mono" style="color:var(--md-subtext)">${new Date(s.updatedAt).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+              </div>
+              <div class="font-semibold text-xs truncate" title="${esc(s.title)}">${esc(s.title)}</div>
+              <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.preview || s.sourceId)}</div>
+              ${s.workspace ? `<div class="text-[10.5px] mono inline-flex items-center gap-1 truncate opacity-80" style="color:var(--md-subtext)">${UI_SVG.folder} <span class="truncate">${esc(s.workspace)}</span></div>` : ""}
             </div>
-            <div class="font-semibold text-xs truncate" title="${esc(s.title)}">${esc(s.title)}</div>
-            <div class="text-[11px] truncate" style="color:var(--md-subtext)">${esc(s.preview || s.sourceId)}</div>
-            ${s.workspace ? `<div class="text-[10.5px] mono inline-flex items-center gap-1 truncate opacity-80" style="color:var(--md-subtext)">${UI_SVG.folder} <span class="truncate">${esc(s.workspace)}</span></div>` : ""}
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button onclick="runImportByIdx(${idx})" class="m3-btn ${s.alreadyImported ? "m3-btn-tonal" : "m3-btn-pri"} px-3.5 py-2 text-[11px] shrink-0">
               ${s.alreadyImported ? "Buka Sesi" : "Import & Buka"}
             </button>
-            ${(s.source === "agy-cli" || s.source === "agy-ide") ? `<button type="button" onclick="deleteImportSessionByIdx(${idx})" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover shrink-0" style="color:var(--md-err-text)" title="Hapus sesi ini dari server">${UI_SVG.trash}</button>` : ""}
+            ${canDel ? `<button type="button" onclick="deleteImportSessionByIdx(${idx})" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover shrink-0" style="color:var(--md-err-text)" title="Hapus sesi ini dari server">${UI_SVG.trash}</button>` : ""}
           </div>
-        </div>
-      `).join("");
+        </div>`;
+      }).join("");
+      updateImportBulkBar();
     }
 
     async function runImportByIdx(idx) {

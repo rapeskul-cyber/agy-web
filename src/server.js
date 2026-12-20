@@ -1369,6 +1369,12 @@ function copyCode(btn) {
       return sendJson(res, d.ok ? 200 : (d.status || 400), d);
     }
 
+    if (url.pathname === "/api/agy/chat/import/delete-bulk" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = importer.deleteHarnessSessionsBulk(cfg, body?.items);
+      return sendJson(res, d.ok ? 200 : (d.status || 400), d);
+    }
+
     if (url.pathname === "/api/agy/slash" && req.method === "POST") {
       const body = await readJsonBody(req);
       const d = await agy.runSlashCommand(cfg, { ...body, activeStreamsCount: activeStreams.size });
