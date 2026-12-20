@@ -237,28 +237,74 @@ function createGatewayManager(cfg) {
 
     if (lower === "/help" || lower === "/start") {
       return [
-        "🤖 *Perintah AGY Gateway*",
+        "🤖 *Daftar Lengkap Slash Command AGY Gateway*",
+        "",
+        "*Sesi & Gateway:*",
         "• `/id` — Lihat ID chat / nomor kamu",
-        "• `/status` — Lihat channel, model, dan sesi aktif",
-        "• `/model <nama>` — Ganti model untuk chat ini",
-        "• `/new` atau `/reset` — Mulai sesi baru",
-        "• `/help` — Tampilkan daftar perintah ini"
+        "• `/status` — Channel, model, & sesi aktif",
+        "• `/new` / `/clear` / `/reset` — Mulai sesi baru",
+        "• `/resume` — Daftar sesi tersimpan",
+        "• `/rename <judul>` — Ganti nama sesi aktif",
+        "• `/model [nama]` — Lihat atau ganti model",
+        "• `/context` — Cek konteks sesi aktif",
+        "",
+        "*Kuota & CLI:*",
+        "• `/usage` / `/quota` — Sisa kuota 5 jam & mingguan",
+        "• `/credits` — Cek sisa AI credits",
+        "• `/skills` — Daftar Agent Skills",
+        "• `/agents` — Daftar custom agents",
+        "• `/hooks` — Daftar hook event aktif",
+        "• `/permissions` — Aturan izin tool CLI",
+        "• `/plugin [list|enable|disable|install]` — Kelola plugin",
+        "• `/changelog` — Catatan rilis AGY CLI",
+        "",
+        "*Workspace:*",
+        "• `/diff [folder]` — Git diff / file terbaru diubah",
+        "• `/tasks` — Stream aktif & proses host",
+        "",
+        "*Reasoning & Skill (diteruskan ke AGY):*",
+        "• `/plan`, `/grill-me`, `/goal`, `/boost`, `/swarm`, `/teamwork`, `/btw`, `/compact`, `/schedule`, `/learn`, `/agy-customizations`, `/antigravity-guide`"
       ].join("\n");
     }
     if (lower === "/id") {
       return `ID ${channel === "telegram" ? "Chat Telegram" : "WhatsApp"} kamu: \`${sessKey}\``;
     }
-    if (lower === "/new" || lower === "/reset") {
+    if (lower === "/new" || lower === "/reset" || lower === "/clear") {
       delete chCfg.sessions[sessKey];
       saveDb(db);
       return "✅ Sesi baru dimulai. Silakan kirim pertanyaan berikutnya.";
     }
-    if (lower === "/status") {
+    if (lower === "/status" || lower === "/config") {
       return [
         `📡 Channel: ${channel === "telegram" ? "Telegram" : "WhatsApp"}`,
         `🤖 Model: ${model || "(default CLI)"}`,
-        `💬 Sesi: ${convId ? convId.slice(0, 12) : "(baru)"}`
+        `💬 Sesi: ${convId ? convId.slice(0, 12) : "(baru)"}`,
+        `📁 Workspace: ${cfg.workspaceDir}`
       ].join("\n");
+    }
+    if (lower === "/resume") {
+      const sdb = agy.loadChatSessions(cfg);
+      const list = (sdb.sessions || []).slice(0, 10);
+      if (!list.length) return "ℹ️ Belum ada sesi tersimpan.";
+      return [
+        "📚 *Sesi Tersimpan (10 terbaru):*",
+        ...list.map((s, i) => `${i + 1}. ${s.title || "(tanpa judul)"} — \`${String(s.id || "").slice(0, 8)}\``)
+      ].join("\n");
+    }
+    if (lower.startsWith("/rename ")) {
+      const newTitle = trimmed.slice(8).trim();
+      if (!convId) return "ℹ️ Belum ada sesi aktif. Kirim pesan dulu.";
+      if (!newTitle) return "❌ Masukkan judul baru: `/rename Judul Baru`";
+      const sdb = agy.loadChatSessions(cfg);
+      const sess = (sdb.sessions || []).find(s => s.id === convId);
+      if (!sess) return "ℹ️ Sesi aktif belum tersimpan di riwayat web.";
+      sess.title = newTitle.slice(0, 120);
+      sess.updatedAt = new Date().toISOString();
+      agy.saveChatSessions(cfg, sdb);
+      return `✅ Nama sesi diubah menjadi: *${sess.title}*`;
+    }
+    if (lower === "/model") {
+      return `🤖 Model aktif: \`${model || "(default CLI)"}\`\nGanti dengan: \`/model nama-model\``;
     }
     if (lower.startsWith("/model ")) {
       const nextModel = normalizeModel(trimmed.slice(7));
@@ -266,6 +312,38 @@ function createGatewayManager(cfg) {
       chCfg.sessions[sessKey] = { convId, model: nextModel };
       saveDb(db);
       return `✅ Model untuk chat ini diubah ke: \`${nextModel}\``;
+    }
+
+    // Delegasikan semua slash command bawaan AGY CLI ke agy.runSlashCommand()
+    const slashMatch = trimmed.match(/^\/([a-zA-Z0-9_-]+)(?:\s+([\s\S]*))?$/);
+    const cliSlashCmds = new Set([
+      "usage", "quota", "credits", "skills", "agents", "hooks",
+      "permissions", "plugin", "plugins", "changelog", "diff", "tasks", "context"
+    ]);
+    if (slashMatch && cliSlashCmds.has(slashMatch[1].toLowerCase())) {
+      const cmd = slashMatch[1].toLowerCase();
+      const cmdArgs = (slashMatch[2] || "").trim();
+      activeJobs.add(jobKey);
+      let busyTimer = null;
+      if (typeof onBusy === "function") {
+        onBusy();
+        busyTimer = setInterval(() => { try { onBusy(); } catch (e) {} }, 4000);
+      }
+      try {
+        const res = await agy.runSlashCommand(cfg, {
+          command: cmd,
+          args: cmdArgs,
+          conversationId: convId,
+          activeStreamsCount: activeJobs.size
+        });
+        if (res && res.ok) return String(res.markdown || res.output || "✅ Selesai.");
+        return `❌ ${res?.error || `Gagal menjalankan /${cmd}`}`;
+      } catch (e) {
+        return `❌ Error menjalankan /${cmd}: ${e.message}`;
+      } finally {
+        if (busyTimer) clearInterval(busyTimer);
+        activeJobs.delete(jobKey);
+      }
     }
 
     activeJobs.add(jobKey);
