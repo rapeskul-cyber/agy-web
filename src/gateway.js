@@ -285,7 +285,143 @@ function createGatewayManager(cfg) {
     }
   }
 
-  async function runPromptForChannel(channel, senderKey, promptText, onBusy) {
+  function summarizeToolParam(name, params) {
+    if (!params || typeof params !== "object") return "";
+    const pick = params.toolSummary || params.Path || params.path || params.CommandLine || params.query || params.Url || params.url || "";
+    const clean = String(pick || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    const base = (name === "read_file" || name === "edit_file" || name === "write_file")
+      ? path.basename(clean)
+      : clean;
+    return base.length > 42 ? base.slice(0, 39) + "..." : base;
+  }
+
+  function execAgyStream(args, { cwd, env, timeout = 180000 }, onProgress) {
+    return new Promise((resolve) => {
+      let stdoutBuf = "";
+      let stderrText = "";
+      let rawStdout = "";
+      let convId = "";
+      let streamText = "";
+      let finalResponse = "";
+      let errorText = "";
+      let statusLabel = "Memproses...";
+      const toolMap = new Map();
+      const toolOrder = [];
+      let timedOut = false;
+
+      const emit = () => {
+        if (typeof onProgress !== "function") return;
+        const tools = toolOrder.map(idx => toolMap.get(idx)).filter(Boolean);
+        onProgress({
+          status: statusLabel,
+          tools,
+          text: streamText,
+          convId
+        });
+      };
+
+      const processLine = (rawLine) => {
+        const line = agy.stripNoise(rawLine || "").trim();
+        if (!line) return;
+        let ev;
+        try {
+          ev = JSON.parse(line);
+        } catch (e) {
+          return;
+        }
+        if (ev.conversation_id) convId = String(ev.conversation_id);
+        else if (ev.conversationId) convId = String(ev.conversationId);
+        else if (ev.session_id) convId = String(ev.session_id);
+
+        if (ev.event === "step_update" && ev.step_update) {
+          const su = ev.step_update;
+          if (su.conversation_id) convId = String(su.conversation_id);
+          if (su.step_type === "tool") {
+            const ti = su.tool_info || {};
+            const name = su.tool_name || ti.name || "tool";
+            const idx = su.step_index != null ? su.step_index : `t-${toolOrder.length}`;
+            const prev = toolMap.get(idx);
+            const params = ti.parameters || (prev && prev.params) || {};
+            const detail = summarizeToolParam(name, params);
+            if (!toolMap.has(idx)) toolOrder.push(idx);
+            if (su.state === "ACTIVE") {
+              toolMap.set(idx, { index: idx, name, detail, state: "ACTIVE", duration: 0 });
+              statusLabel = `Menjalankan ${name}...`;
+            } else if (su.state === "DONE") {
+              const dur = Number(su.duration_seconds || 0);
+              toolMap.set(idx, { index: idx, name, detail, state: "DONE", duration: dur });
+              statusLabel = "Menyusun jawaban...";
+            }
+            emit();
+          } else if (su.step_type === "thinking" || typeof su.thinking_delta === "string" || typeof su.thought_delta === "string") {
+            const td = su.thinking_delta || su.thought_delta || su.text_delta || "";
+            if (td && statusLabel !== "Berpikir...") {
+              statusLabel = "Berpikir...";
+              emit();
+            }
+          } else if (su.step_type === "agent_response" && typeof su.text_delta === "string") {
+            streamText += su.text_delta;
+            statusLabel = "Mengetik...";
+            emit();
+          }
+          return;
+        }
+
+        if (ev.response) finalResponse = String(ev.response);
+        else if (ev.text && !streamText) finalResponse = String(ev.text);
+        if (ev.error) errorText = String(ev.error);
+      };
+
+      let child;
+      try {
+        child = spawn(cfg.agyBin, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      } catch (e) {
+        return resolve({ ok: false, code: -1, convId: "", text: `❌ ${e.message}`, error: e.message });
+      }
+
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try { child.kill("SIGTERM"); } catch (e) {}
+      }, timeout);
+
+      child.stdout.on("data", (chunk) => {
+        const str = chunk.toString("utf8");
+        rawStdout += str;
+        stdoutBuf += str;
+        const lines = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = lines.pop() || "";
+        for (const l of lines) processLine(l);
+      });
+
+      child.stderr.on("data", (chunk) => {
+        stderrText += chunk.toString("utf8");
+      });
+
+      child.on("error", (err) => {
+        clearTimeout(timer);
+        resolve({ ok: false, code: -1, convId, text: `❌ ${err.message}`, error: err.message });
+      });
+
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        if (stdoutBuf.trim()) processLine(stdoutBuf);
+        if (timedOut) {
+          return resolve({ ok: false, code: code ?? -1, convId, text: "❌ Timeout memproses pesan (melebihi 180 detik).", error: "timeout" });
+        }
+        let text = String(finalResponse || streamText || "").trim();
+        if (!text && errorText) text = `❌ ${errorText}`;
+        if (!text) {
+          const parsed = extractAgyResponse(rawStdout, stderrText);
+          text = parsed.text;
+          if (!convId && parsed.convId) convId = parsed.convId;
+        }
+        resolve({ ok: code === 0, code: code ?? 0, convId, text, error: errorText });
+      });
+    });
+  }
+
+  async function runPromptForChannel(channel, senderKey, promptText, onBusy, onProgress) {
     const db = loadDb();
     const chCfg = channel === "telegram" ? db.telegram : db.whatsapp;
     const sessKey = String(senderKey);
@@ -496,24 +632,40 @@ function createGatewayManager(cfg) {
     }
 
     try {
-      const args = ["--dangerously-skip-permissions", "--output-format", "json"];
+      const useStream = typeof onProgress === "function";
+      const args = ["--dangerously-skip-permissions", "--output-format", useStream ? "stream-json" : "json"];
       if (model) args.push("--model", model);
       if (mode) args.push("--mode", mode);
       if (effort) args.push("--effort", effort);
       if (convId && /^[a-zA-Z0-9_-]+$/.test(convId)) args.push("--conversation", convId);
       args.push("-p", trimmed);
 
-      const res = await agy.execAsync(cfg.agyBin, args, {
-        cwd: cfg.workspaceDir,
-        timeout: 180000,
-        env: agy.buildChildEnv(cfg)
-      });
+      let resOk = false;
+      let reply = "";
+      let savedConvId = convId;
 
-      const parsed = extractAgyResponse(res.stdout, res.stderr);
-      const reply = parsed.text || (res.ok ? "(Respons kosong)" : `❌ Gagal menjalankan AGY (exit ${res.code})`);
-      const savedConvId = parsed.convId || convId;
+      if (useStream) {
+        const sres = await execAgyStream(
+          args,
+          { cwd: cfg.workspaceDir, timeout: 180000, env: agy.buildChildEnv(cfg) },
+          onProgress
+        );
+        resOk = sres.ok;
+        reply = sres.text || (sres.ok ? "(Respons kosong)" : `❌ Gagal menjalankan AGY (exit ${sres.code})`);
+        savedConvId = sres.convId || convId;
+      } else {
+        const res = await agy.execAsync(cfg.agyBin, args, {
+          cwd: cfg.workspaceDir,
+          timeout: 180000,
+          env: agy.buildChildEnv(cfg)
+        });
+        const parsed = extractAgyResponse(res.stdout, res.stderr);
+        resOk = res.ok;
+        reply = parsed.text || (res.ok ? "(Respons kosong)" : `❌ Gagal menjalankan AGY (exit ${res.code})`);
+        savedConvId = parsed.convId || convId;
+      }
 
-      if (res.ok) {
+      if (resOk) {
         const dbAfter = loadDb();
         const target = channel === "telegram" ? dbAfter.telegram : dbAfter.whatsapp;
         target.sessions[sessKey] = { convId: savedConvId || "", model, mode, effort };
@@ -558,10 +710,81 @@ function createGatewayManager(cfg) {
     }
   }
 
-  async function sendTelegramText(token, chatId, text) {
+  async function editTelegramText(token, chatId, messageId, text) {
+    const clean = normalizeMarkdownForChat(text);
+    const trimmedChunk = clean.length > 3600 ? clean.slice(0, 3590) + "\n…" : clean;
+    const html = markdownToTelegramHtml(trimmedChunk);
+    try {
+      await tgApi(token, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: html,
+        parse_mode: "HTML"
+      });
+    } catch (e) {
+      if (/message is not modified/i.test(e.message || "")) return;
+      try {
+        await tgApi(token, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text: trimmedChunk
+        });
+      } catch (e2) {
+        if (/message is not modified/i.test(e2.message || "")) return;
+        throw e2;
+      }
+    }
+  }
+
+  function formatTelegramProgress(state) {
+    const lines = [];
+    const status = String(state?.status || "Memproses...");
+    const icon = status.startsWith("Berpikir")
+      ? "💭"
+      : status.startsWith("Menjalankan")
+        ? "🔧"
+        : status.startsWith("Mengetik")
+          ? "✍️"
+          : "⏳";
+    lines.push(`${icon} *${status}*`);
+
+    const tools = Array.isArray(state?.tools) ? state.tools : [];
+    if (tools.length) {
+      const shown = tools.slice(-6);
+      lines.push("");
+      if (tools.length > shown.length) {
+        lines.push(`_(+${tools.length - shown.length} langkah sebelumnya)_`);
+      }
+      for (const t of shown) {
+        const mark = t.state === "DONE" ? "✅" : "⏳";
+        const detail = t.detail ? ` — \`${t.detail}\`` : "";
+        const dur = t.state === "DONE" && t.duration > 0 ? ` (${Number(t.duration).toFixed(1)}s)` : "";
+        lines.push(`${mark} \`${t.name}\`${detail}${dur}`);
+      }
+    }
+
+    const preview = String(state?.text || "").trim();
+    if (preview) {
+      lines.push("");
+      const maxPrev = Math.max(400, 3200 - lines.join("\n").length);
+      lines.push(preview.length > maxPrev ? "…" + preview.slice(-maxPrev) : preview);
+    }
+    return lines.join("\n");
+  }
+
+  async function sendTelegramText(token, chatId, text, replaceMessageId = null) {
     const clean = normalizeMarkdownForChat(text);
     const chunks = splitMessage(clean, 3600);
-    for (const chunk of chunks) {
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      if (i === 0 && replaceMessageId) {
+        try {
+          await editTelegramText(token, chatId, replaceMessageId, chunk);
+          continue;
+        } catch (e) {
+          // fallback kirim pesan baru jika edit gagal
+        }
+      }
       const html = markdownToTelegramHtml(chunk);
       try {
         await tgApi(token, "sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML" });
@@ -624,13 +847,97 @@ function createGatewayManager(cfg) {
             }
 
             addLog("telegram", "info", `Pesan masuk dari ${chatId}: ${text.slice(0, 60)}`);
-            runPromptForChannel("telegram", chatId, text, () => {
-              tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
-            }).then(async (reply) => {
-              await sendTelegramText(token, chatId, reply).catch((err) => {
+            (async () => {
+              let liveMsgId = null;
+              let lastSentAt = 0;
+              let lastRendered = "";
+              let editInFlight = false;
+              let pendingState = null;
+              let flushTimer = null;
+              let streamFinished = false;
+
+              const flushProgress = async () => {
+                if (streamFinished || !pendingState || editInFlight) return;
+                const rendered = formatTelegramProgress(pendingState);
+                if (!rendered || rendered === lastRendered) return;
+                editInFlight = true;
+                lastSentAt = Date.now();
+                lastRendered = rendered;
+                const snapshot = rendered;
+                pendingState = null;
+                try {
+                  if (!liveMsgId) {
+                    const sent = await tgApi(token, "sendMessage", {
+                      chat_id: chatId,
+                      text: markdownToTelegramHtml(normalizeMarkdownForChat(snapshot)),
+                      parse_mode: "HTML"
+                    }).catch(() => tgApi(token, "sendMessage", { chat_id: chatId, text: normalizeMarkdownForChat(snapshot) }));
+                    liveMsgId = sent?.message_id || null;
+                  } else {
+                    await editTelegramText(token, chatId, liveMsgId, snapshot);
+                  }
+                } catch (e) {
+                  // abaikan error edit sementara agar stream tidak terputus
+                } finally {
+                  editInFlight = false;
+                  if (!streamFinished && pendingState && !flushTimer) {
+                    const wait = Math.max(250, 1250 - (Date.now() - lastSentAt));
+                    flushTimer = setTimeout(() => {
+                      flushTimer = null;
+                      flushProgress();
+                    }, wait);
+                  }
+                }
+              };
+
+              const onProgress = (state) => {
+                if (streamFinished) return;
+                pendingState = state;
+                const elapsed = Date.now() - lastSentAt;
+                if (!liveMsgId || elapsed >= 1250) {
+                  if (flushTimer) {
+                    clearTimeout(flushTimer);
+                    flushTimer = null;
+                  }
+                  flushProgress();
+                } else if (!flushTimer) {
+                  flushTimer = setTimeout(() => {
+                    flushTimer = null;
+                    flushProgress();
+                  }, Math.max(250, 1250 - elapsed));
+                }
+              };
+
+              const reply = await runPromptForChannel(
+                "telegram",
+                chatId,
+                text,
+                () => {
+                  tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+                },
+                onProgress
+              );
+
+              streamFinished = true;
+              if (flushTimer) {
+                clearTimeout(flushTimer);
+                flushTimer = null;
+              }
+              if (editInFlight) {
+                await new Promise((r) => {
+                  const iv = setInterval(() => {
+                    if (!editInFlight) {
+                      clearInterval(iv);
+                      r();
+                    }
+                  }, 50);
+                  setTimeout(() => { clearInterval(iv); r(); }, 2000);
+                });
+              }
+              await sendTelegramText(token, chatId, reply, liveMsgId).catch((err) => {
                 addLog("telegram", "error", `Gagal kirim balasan: ${err.message}`);
               });
-            });
+            })();
           }
         } catch (e) {
           if (tgState.stopRequested || e.name === "AbortError") break;
