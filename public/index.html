@@ -766,7 +766,7 @@
       }
     }
 
-    /* Galaxy Waiting Indicator (First Streaming Token) */
+    /* Galaxy Waiting Indicator (First Streaming Token) — theme-aware */
     .agy-galaxy-wait {
       position: relative;
       display: inline-flex;
@@ -774,8 +774,9 @@
       gap: 8px;
       padding: 6px 12px;
       border-radius: 9999px;
-      background: #0d0e14;
-      border: 1px solid rgba(167, 139, 250, 0.28);
+      background: var(--md-pri-cont);
+      border: 1px solid color-mix(in srgb, var(--md-primary) 22%, var(--md-outline));
+      color: var(--md-on-pri-cont);
       overflow: hidden;
       max-width: 100%;
     }
@@ -783,10 +784,16 @@
       content: "";
       position: absolute;
       inset: 0;
-      background: linear-gradient(95deg, rgba(59,130,246,0.18) 0%, rgba(139,92,246,0.34) 45%, rgba(236,72,153,0.22) 72%, rgba(59,130,246,0.18) 100%);
+      background: linear-gradient(95deg, rgba(37,99,235,0.06) 0%, rgba(99,102,241,0.14) 45%, rgba(59,130,246,0.08) 72%, rgba(37,99,235,0.06) 100%);
       background-size: 220% 100%;
       animation: agyGalaxyWaitSweep 2.4s linear infinite;
       pointer-events: none;
+    }
+    .agy-galaxy-wait-label {
+      position: relative;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--md-on-pri-cont);
     }
     .agy-galaxy-wait-dots {
       position: relative;
@@ -798,19 +805,43 @@
       width: 5px;
       height: 5px;
       border-radius: 9999px;
-      background: #c084fc;
-      box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+      background: var(--md-primary);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--md-primary) 45%, transparent);
       animation: agyGalaxyDotPulse 1.15s ease-in-out infinite;
     }
     .agy-galaxy-wait-dots span:nth-child(2) {
-      background: #818cf8;
-      box-shadow: 0 0 8px rgba(129, 140, 248, 0.85);
+      background: #4f46e5;
+      box-shadow: 0 0 6px rgba(79, 70, 229, 0.4);
       animation-delay: 0.18s;
     }
     .agy-galaxy-wait-dots span:nth-child(3) {
+      background: #38bdf8;
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.45);
+      animation-delay: 0.36s;
+    }
+    [data-theme] .agy-galaxy-wait {
+      background: #0d0e14;
+      border-color: rgba(167, 139, 250, 0.28);
+      color: #e9d5ff;
+    }
+    [data-theme] .agy-galaxy-wait::before {
+      background: linear-gradient(95deg, rgba(59,130,246,0.18) 0%, rgba(139,92,246,0.34) 45%, rgba(236,72,153,0.22) 72%, rgba(59,130,246,0.18) 100%);
+      background-size: 220% 100%;
+    }
+    [data-theme] .agy-galaxy-wait-label {
+      color: #e9d5ff;
+    }
+    [data-theme] .agy-galaxy-wait-dots span {
+      background: #c084fc;
+      box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+    }
+    [data-theme] .agy-galaxy-wait-dots span:nth-child(2) {
+      background: #818cf8;
+      box-shadow: 0 0 8px rgba(129, 140, 248, 0.85);
+    }
+    [data-theme] .agy-galaxy-wait-dots span:nth-child(3) {
       background: #60a5fa;
       box-shadow: 0 0 8px rgba(96, 165, 250, 0.85);
-      animation-delay: 0.36s;
     }
     @keyframes agyGalaxyWaitSweep {
       0% { background-position: 0% 50%; }
@@ -5968,7 +5999,7 @@
 
         const typingHtml = m.streaming
           ? (!displayText.trim()
-            ? `<div class="mt-1.5"><div class="agy-galaxy-wait"><span class="agy-galaxy-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="relative text-[11px] font-medium truncate" style="color:#e9d5ff">${esc(m.statusText || "Memproses...")}</span></div></div>`
+            ? `<div class="mt-1.5"><div class="agy-galaxy-wait"><span class="agy-galaxy-wait-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="agy-galaxy-wait-label truncate">${esc(m.statusText || "Memproses...")}</span></div></div>`
             : `<div class="text-xs mono flex items-center gap-2 mt-2" style="color:var(--md-primary)"><span class="inline-block w-2 h-2 rounded-full animate-ping" style="background:var(--md-primary)"></span> ${esc(m.statusText || "Mengetik...")}</div>`)
           : "";
 
