@@ -42,9 +42,15 @@ Works on Linux, macOS, Termux, and Windows once Node.js `>= 18` and `git` are in
 # Install globally so `agy-web` works anywhere:
 npm install -g git+https://github.com/rapeskul-cyber/agy-web.git
 
+# On npm 12+ (if you see EALLOWGIT, pass --allow-git=all):
+npm install -g --allow-git=all git+https://github.com/rapeskul-cyber/agy-web.git
+
 # Or run directly without permanent global install:
 npx --yes github:rapeskul-cyber/agy-web
 ```
+
+> [!NOTE]
+> Starting with **npm 12**, `allow-git` defaults to `none` and blocks `git+https://...` installs with `EALLOWGIT`. Pass `--allow-git=all` (or use `git clone` / `install.sh` below).
 
 ### 2. Termux (Android)
 ```bash
