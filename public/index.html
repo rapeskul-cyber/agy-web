@@ -1001,7 +1001,7 @@
                 <span>Import</span>
               </button>
               <button type="button" onclick="resetAgyChat(); if(window.innerWidth<768) toggleSidebar(false);"
-                class="hidden md:flex w-6 h-6 rounded-lg items-center justify-center m3-hover transition"
+                class="w-6 h-6 rounded-lg flex items-center justify-center m3-hover transition"
                 style="color:var(--md-text)" title="Chat Baru">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               </button>
@@ -1017,18 +1017,9 @@
         </div>
 
         <!-- Sidebar History List -->
-        <div id="sidebar-sessions" class="flex-1 overflow-y-auto px-2.5 md:px-2 pb-20 md:pb-3 space-y-2.5 md:space-y-3 text-xs select-none">
+        <div id="sidebar-sessions" class="flex-1 overflow-y-auto px-2.5 md:px-2 pb-3 space-y-2.5 md:space-y-3 text-xs select-none">
           <div class="px-2 py-4 text-center text-[11px]" style="color:var(--md-subtext)">Memuat riwayat...</div>
         </div>
-
-        <!-- Mobile Floating New Chat Button (Gemini-style "Percakapan") -->
-        <button type="button" onclick="resetAgyChat(); toggleSidebar(false);"
-          class="md:hidden fixed bottom-[108px] right-4 z-50 inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[13.5px] font-semibold shadow-xl active:scale-95 transition"
-          style="background:var(--md-btn-pri);color:var(--md-on-btn-pri);box-shadow:0 6px 20px rgba(0,0,0,0.28)"
-          title="Mulai percakapan baru">
-          <i data-lucide="square-pen" class="w-4 h-4 shrink-0"></i>
-          <span>Percakapan</span>
-        </button>
       </div>
 
       <!-- Sidebar Footer: Quick Actions (Terminal + VNC + Theme) & Account Card -->
