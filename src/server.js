@@ -235,6 +235,155 @@ function startServer(cfg) {
   const vncMgr = vncMod.createVncManager(cfg);
   const terminalMgr = terminalMod.createTerminalManager(cfg);
   const updater = updaterMod.createUpdater(cfg);
+  const sharesDir = path.join(cfg.dataDir || path.join(cfg.projectRoot, "data"), "shares");
+  const escShareHtml = (s) => String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  const renderShareMd = (raw) => {
+    let text = String(raw || "").replace(/\r\n/g, "\n");
+    const blocks = [];
+    text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = blocks.push(`<div class="code-box"><div class="code-head"><span>${escShareHtml(lang || "text")}</span><button type="button" onclick="copyCode(this)">Salin</button></div><pre><code>${escShareHtml(code.replace(/\n$/, ""))}</code></pre></div>`) - 1;
+      return `@@CODE_${idx}@@`;
+    });
+    const inline = (s) => {
+      let out = escShareHtml(s);
+      out = out.replace(/`([^`\n]+)`/g, (_, c) => `<code>${c}</code>`);
+      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, href) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+      return out;
+    };
+    const lines = text.split("\n");
+    const out = [];
+    let inUl = false;
+    let inOl = false;
+    const closeLists = () => {
+      if (inUl) { out.push("</ul>"); inUl = false; }
+      if (inOl) { out.push("</ol>"); inOl = false; }
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      const cbMatch = trimmed.match(/^@@CODE_(\d+)@@$/);
+      if (cbMatch) { closeLists(); out.push(blocks[Number(cbMatch[1])] || ""); continue; }
+      if (!trimmed) { closeLists(); continue; }
+      const h = line.match(/^(#{1,4})\s+(.+)$/);
+      if (h) { closeLists(); const lvl = h[1].length; out.push(`<h${lvl}>${inline(h[2])}</h${lvl}>`); continue; }
+      if (/^---+$/.test(trimmed)) { closeLists(); out.push("<hr/>"); continue; }
+      const bq = line.match(/^>\s?(.*)$/);
+      if (bq) { closeLists(); out.push(`<blockquote>${inline(bq[1])}</blockquote>`); continue; }
+      const ul = line.match(/^[-*]\s+(.+)$/);
+      if (ul) {
+        if (inOl) { out.push("</ol>"); inOl = false; }
+        if (!inUl) { out.push("<ul>"); inUl = true; }
+        out.push(`<li>${inline(ul[1])}</li>`);
+        continue;
+      }
+      const ol = line.match(/^\d+\.\s+(.+)$/);
+      if (ol) {
+        if (inUl) { out.push("</ul>"); inUl = false; }
+        if (!inOl) { out.push("<ol>"); inOl = true; }
+        out.push(`<li>${inline(ol[1])}</li>`);
+        continue;
+      }
+      closeLists();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+    closeLists();
+    return out.join("\n").replace(/@@CODE_(\d+)@@/g, (_, idx) => blocks[Number(idx)] || "");
+  };
+  const renderSharePageHtml = (item) => {
+    const title = item.title || "Respons AGY Web";
+    const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleString("id-ID") : "";
+    const modelStr = item.model ? String(item.model) : "";
+    const metaParts = ["Dibagikan dari AGY Web", modelStr, createdStr].filter(Boolean).join(" · ");
+    const rawJson = JSON.stringify(String(item.text || "")).replace(/</g, "\\u003c");
+    return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escShareHtml(title)} · AGY Web</title>
+<meta property="og:title" content="${escShareHtml(title)}" />
+<meta property="og:description" content="Respons yang dibagikan dari AGY Web" />
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #111827; --sub: #6b7280;
+    --line: #e5e7eb; --pri: #2563eb; --pri-soft: #eff6ff; --code-bg: #f3f4f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0f12; --card: #171a21; --text: #eceef2; --sub: #94a0b2;
+      --line: #262b35; --pri: #8ab4f8; --pri-soft: #1c2f50; --code-bg: #12151a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Inter", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 20px 14px 48px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--text); }
+  .spark { width: 26px; height: 26px; border-radius: 999px; background: var(--pri-soft); color: var(--pri); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .btn { appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--pri); color: var(--pri); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+  .meta { font-size: 11.5px; color: var(--sub); border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 16px; }
+  .content h1, .content h2, .content h3, .content h4 { margin: 1.15em 0 0.4em; line-height: 1.3; }
+  .content h1 { font-size: 1.4rem; }
+  .content h2 { font-size: 1.2rem; }
+  .content h3 { font-size: 1.05rem; }
+  .content p { margin: 0.55em 0; word-break: break-word; }
+  .content ul, .content ol { margin: 0.5em 0 0.5em 1.3em; padding: 0; }
+  .content li { margin: 0.25em 0; }
+  .content blockquote { margin: 0.7em 0; padding: 6px 12px; border-left: 3px solid var(--pri); background: var(--pri-soft); border-radius: 0 8px 8px 0; }
+  .content code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
+  .content a { color: var(--pri); }
+  .content hr { border: 0; border-top: 1px solid var(--line); margin: 1.1em 0; }
+  .code-box { margin: 0.85em 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--code-bg); }
+  .code-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-size: 11px; color: var(--sub); border-bottom: 1px solid var(--line); }
+  .code-head button { border: 0; background: transparent; color: var(--pri); font-weight: 600; font-size: 11px; cursor: pointer; }
+  .code-box pre { margin: 0; padding: 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .code-box pre code { background: transparent; padding: 0; }
+  .foot { margin-top: 16px; text-align: center; font-size: 11.5px; color: var(--sub); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><span class="spark">✦</span><span>AGY Web</span></div>
+      <button type="button" class="btn" id="copy-all">Salin Teks</button>
+    </div>
+    <article class="card">
+      <div class="meta">${escShareHtml(metaParts)}</div>
+      <div class="content">${renderShareMd(item.text || "")}</div>
+    </article>
+    <div class="foot">Tautan publik read-only · dibuat dengan AGY Web</div>
+  </div>
+<script>
+const RAW = ${rawJson};
+document.getElementById("copy-all").onclick = function () {
+  const btn = this;
+  const done = () => { btn.textContent = "Tersalin!"; setTimeout(() => btn.textContent = "Salin Teks", 1400); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(RAW).then(done).catch(() => {});
+  }
+};
+function copyCode(btn) {
+  const code = btn.closest(".code-box")?.querySelector("code")?.textContent || "";
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => {
+      btn.textContent = "Tersalin!";
+      setTimeout(() => btn.textContent = "Salin", 1200);
+    }).catch(() => {});
+  }
+}
+</script>
+</body>
+</html>`;
+  };
   const pruneRuns = () => {
     if (runRegistry.size <= 80) return;
     const cutoff = Date.now() - 30 * 60 * 1000;
@@ -277,8 +426,72 @@ function startServer(cfg) {
       return sendJson(res, 200, { authenticated: isAuthed(req), authEnabled: cfg.authEnabled, bootId });
     }
 
+    if (url.pathname.startsWith("/share/") && (req.method === "GET" || req.method === "HEAD")) {
+      const shareId = decodeURIComponent(url.pathname.slice("/share/".length)).replace(/\/+$/, "");
+      if (!/^[a-zA-Z0-9_-]{6,32}$/.test(shareId)) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end("Tautan tidak ditemukan.");
+      }
+      const sharePath = path.join(sharesDir, `${shareId}.json`);
+      if (!fs.existsSync(sharePath)) {
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Tautan Tidak Ditemukan</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827}div{text-align:center;padding:24px}</style></head><body><div><h2>Tautan tidak ditemukan atau sudah dicabut.</h2><p style="color:#6b7280">Minta pengirim membuat tautan baru dari AGY Web.</p></div></body></html>`);
+      }
+      try {
+        const item = JSON.parse(fs.readFileSync(sharePath, "utf8"));
+        const html = renderSharePageHtml(item);
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          "X-Content-Type-Options": "nosniff"
+        });
+        return res.end(req.method === "HEAD" ? undefined : html);
+      } catch (e) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Gagal memuat tautan.");
+      }
+    }
+
     if (url.pathname.startsWith("/api/") && !isAuthed(req)) {
       return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+    }
+
+    if (url.pathname === "/api/share" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const rawText = String(body.text || "").trim();
+      if (!rawText) return sendJson(res, 400, { ok: false, error: "Teks respons kosong." });
+      if (rawText.length > 500000) return sendJson(res, 413, { ok: false, error: "Teks terlalu panjang untuk dibagikan." });
+      const firstLine = rawText.split(/\r?\n/).find((l) => l.trim()) || "Respons AGY Web";
+      const title = String(body.title || firstLine).replace(/^#+\s*/, "").trim().slice(0, 100) || "Respons AGY Web";
+      const model = String(body.model || "").trim().slice(0, 80);
+      const id = crypto.randomBytes(6).toString("base64url").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 10);
+      try {
+        fs.mkdirSync(sharesDir, { recursive: true });
+        const payload = { id, title, model, text: rawText, createdAt: Date.now() };
+        fs.writeFileSync(path.join(sharesDir, `${id}.json`), JSON.stringify(payload), { encoding: "utf8", mode: 0o644 });
+        const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
+        const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+        const sharePath = `/share/${id}`;
+        const shareUrl = host ? `${proto}://${host}${sharePath}` : sharePath;
+        return sendJson(res, 200, { ok: true, id, title, path: sharePath, url: shareUrl, createdAt: payload.createdAt });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e.message || "Gagal membuat link publik." });
+      }
+    }
+
+    if (url.pathname === "/api/share/delete" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const shareId = String(body.id || "").trim();
+      if (!/^[a-zA-Z0-9_-]{6,32}$/.test(shareId)) {
+        return sendJson(res, 400, { ok: false, error: "ID tautan tidak valid." });
+      }
+      const sharePath = path.join(sharesDir, `${shareId}.json`);
+      try {
+        if (fs.existsSync(sharePath)) fs.unlinkSync(sharePath);
+        return sendJson(res, 200, { ok: true, id: shareId });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e.message || "Gagal mencabut link." });
+      }
     }
 
     if (url.pathname === "/api/server/restart" && req.method === "POST") {

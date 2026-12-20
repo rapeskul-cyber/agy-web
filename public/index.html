@@ -2288,9 +2288,16 @@
     </button>
   </div>
 
-  <!-- Floating Assistant Message Action Popover (Gemini-style: Ekspor ke Dokumen) -->
-  <div id="ai-msg-popover" class="hidden fixed z-50 min-w-[210px] rounded-2xl p-1.5 shadow-xl space-y-0.5 select-none"
+  <!-- Floating Assistant Message Action Popover (Gemini-style: Ekspor & Bagikan) -->
+  <div id="ai-msg-popover" class="hidden fixed z-50 min-w-[220px] rounded-2xl p-1.5 shadow-xl space-y-0.5 select-none"
     style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)">
+    <button type="button" id="ai-msg-pop-share"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="share-2" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+      <span>Bagikan link publik</span>
+    </button>
+    <div class="pt-1 mt-1" style="border-top:1px solid var(--md-outline)"></div>
     <button type="button" id="ai-msg-pop-doc"
       class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
       style="color:var(--md-text)">
@@ -2316,6 +2323,53 @@
         <i data-lucide="git-branch" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
         <span>Buat cabang (Fork)</span>
       </button>
+    </div>
+  </div>
+
+  <!-- Gemini-style Share Link Sheet / Modal -->
+  <div id="share-link-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" style="background:rgba(0,0,0,0.52)">
+    <div class="w-full sm:max-w-md rounded-t-[28px] sm:rounded-[24px] p-5 space-y-4 shadow-2xl"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="text-sm font-bold truncate" id="share-modal-title">Sedang Berbagi Tautan</h3>
+          <p class="text-[11.5px] truncate" style="color:var(--md-subtext)" id="share-modal-sub">Tautan publik read-only ke respons ini</p>
+        </div>
+        <button type="button" onclick="closeShareModal()" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover shrink-0" style="color:var(--md-subtext)" title="Tutup">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="share-modal-loading" class="hidden flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-xs"
+        style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+        <span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0"></span>
+        <span>Membuat link publik ke respons...</span>
+      </div>
+
+      <div id="share-modal-ready" class="hidden space-y-3">
+        <div class="flex items-center gap-2 p-2.5 rounded-2xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+          <i data-lucide="link-2" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
+          <input id="share-modal-url" type="text" readonly class="flex-1 min-w-0 bg-transparent text-xs mono focus:outline-none" style="color:var(--md-text)" />
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="copyShareModalUrl()" class="m3-btn m3-btn-pri px-4 py-2 text-xs inline-flex items-center gap-1.5 flex-1 justify-center">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin
+          </button>
+          <button type="button" id="share-modal-native-btn" onclick="nativeShareModalUrl()" class="m3-btn m3-btn-tonal px-4 py-2 text-xs inline-flex items-center gap-1.5 flex-1 justify-center">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Bagikan
+          </button>
+          <a id="share-modal-open-link" href="#" target="_blank" rel="noopener" class="m3-btn m3-btn-tonal px-3 py-2 text-xs inline-flex items-center justify-center" title="Buka tautan">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        </div>
+        <div class="flex items-center justify-between pt-1 text-[11px]" style="color:var(--md-subtext)">
+          <span>Siapa pun dengan link ini dapat membaca respons.</span>
+          <button type="button" onclick="revokeCurrentShareLink()" class="font-semibold hover:underline shrink-0" style="color:var(--md-err-text)">Cabut Link</button>
+        </div>
+      </div>
+
+      <div id="share-modal-error" class="hidden px-3.5 py-2.5 rounded-2xl text-xs"
+        style="background:var(--md-err-cont);color:var(--md-on-err-cont)"></div>
     </div>
   </div>
 
@@ -5788,22 +5842,124 @@
       }
     }
 
+    let CURRENT_SHARE_INFO = { id: "", url: "", title: "" };
+
+    function closeShareModal() {
+      const m = document.getElementById("share-link-modal");
+      if (m) m.classList.add("hidden");
+    }
+
+    async function shareAiMsg(idx) {
+      const msg = CHAT_STATE.messages[idx];
+      closeAiMsgMenu();
+      if (!msg || !msg.text) return showToast("Tidak ada isi pesan untuk dibagikan", true);
+      const legacy = extractLegacyReasoning(msg.text || "", { streaming: false });
+      const cleanMd = (legacy.text || msg.text || "").trim();
+      if (!cleanMd) return showToast("Teks respons kosong", true);
+
+      const modal = document.getElementById("share-link-modal");
+      const loadingEl = document.getElementById("share-modal-loading");
+      const readyEl = document.getElementById("share-modal-ready");
+      const errEl = document.getElementById("share-modal-error");
+      const urlInp = document.getElementById("share-modal-url");
+      const openLink = document.getElementById("share-modal-open-link");
+      const subEl = document.getElementById("share-modal-sub");
+      const nativeBtn = document.getElementById("share-modal-native-btn");
+      if (!modal) return;
+
+      modal.classList.remove("hidden");
+      loadingEl.classList.remove("hidden");
+      readyEl.classList.add("hidden");
+      errEl.classList.add("hidden");
+      if (nativeBtn) nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
+      if (window.lucide) lucide.createIcons();
+
+      try {
+        const modelLabel = document.getElementById("chat-model-label")?.textContent?.trim() || "";
+        const r = await fetch("/api/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: cleanMd, model: modelLabel })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "Gagal membuat link publik");
+        CURRENT_SHARE_INFO = { id: d.id, url: d.url, title: d.title || "Respons AGY Web" };
+        if (urlInp) urlInp.value = d.url;
+        if (openLink) openLink.href = d.url;
+        if (subEl) subEl.textContent = d.title || "Tautan publik read-only ke respons ini";
+        loadingEl.classList.add("hidden");
+        readyEl.classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {
+        loadingEl.classList.add("hidden");
+        errEl.textContent = e.message || "Gagal membuat link publik";
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    function copyShareModalUrl() {
+      const url = CURRENT_SHARE_INFO.url || document.getElementById("share-modal-url")?.value || "";
+      if (!url) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast("Link publik tersalin!")).catch(() => fallbackCopyText(url, "Link publik tersalin!"));
+      } else {
+        fallbackCopyText(url, "Link publik tersalin!");
+      }
+    }
+
+    async function nativeShareModalUrl() {
+      const url = CURRENT_SHARE_INFO.url || document.getElementById("share-modal-url")?.value || "";
+      if (!url) return;
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ title: CURRENT_SHARE_INFO.title || "AGY Web", url });
+        } catch (e) {}
+      } else {
+        copyShareModalUrl();
+      }
+    }
+
+    async function revokeCurrentShareLink() {
+      const id = CURRENT_SHARE_INFO.id;
+      if (!id) return;
+      try {
+        const r = await fetch("/api/share/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "Gagal mencabut link");
+        CURRENT_SHARE_INFO = { id: "", url: "", title: "" };
+        closeShareModal();
+        showToast("Link publik dicabut");
+      } catch (e) {
+        showToast(e.message || "Gagal mencabut link", true);
+      }
+    }
+
     (function bindAiMsgPopover() {
+      const shareBtn = document.getElementById("ai-msg-pop-share");
       const docBtn = document.getElementById("ai-msg-pop-doc");
       const pdfBtn = document.getElementById("ai-msg-pop-pdf");
       const mdBtn = document.getElementById("ai-msg-pop-md");
       const forkBtn = document.getElementById("ai-msg-pop-fork");
+      if (shareBtn) shareBtn.addEventListener("click", (e) => { e.stopPropagation(); shareAiMsg(AI_MSG_POP_IDX); });
       if (docBtn) docBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "doc"); });
       if (pdfBtn) pdfBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "pdf"); });
       if (mdBtn) mdBtn.addEventListener("click", (e) => { e.stopPropagation(); exportAiMsg(AI_MSG_POP_IDX, "md"); });
       if (forkBtn) forkBtn.addEventListener("click", (e) => { e.stopPropagation(); closeAiMsgMenu(); quickPrompt("/fork"); });
+      const shareModal = document.getElementById("share-link-modal");
+      if (shareModal) {
+        shareModal.addEventListener("click", (e) => { if (e.target === shareModal) closeShareModal(); });
+      }
       document.addEventListener("click", (e) => {
         const pop = document.getElementById("ai-msg-popover");
         if (!pop || pop.classList.contains("hidden")) return;
         if (!pop.contains(e.target)) closeAiMsgMenu();
       });
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeAiMsgMenu();
+        if (e.key === "Escape") { closeAiMsgMenu(); closeShareModal(); }
       });
       const scroller = document.getElementById("chat-scroll");
       if (scroller) scroller.addEventListener("scroll", closeAiMsgMenu, { passive: true });
@@ -6003,6 +6159,14 @@
       if (/\.(mp4|webm|mov|m4v|mkv|ogv|avi|3gp)(\?.*)?$/i.test(clean)) {
         const u = mediaUrl(clean);
         const dl = mediaUrl(clean, true);
+        if (opts && opts.compact) {
+          return `<button type="button" data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label,{type:'video'})" title="Putar ${esc(cleanLabel)}" class="relative w-[72px] h-[72px] sm:w-20 sm:h-20 shrink-0 rounded-xl overflow-hidden bg-black cursor-pointer group" style="border:1px solid var(--md-outline)">
+            <video muted playsinline preload="metadata" src="${esc(u)}#t=0.1" class="w-full h-full object-cover pointer-events-none"></video>
+            <span class="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/40 transition">
+              <span class="w-7 h-7 rounded-full bg-white/90 text-zinc-900 flex items-center justify-center shadow">${UI_SVG.play}</span>
+            </span>
+          </button>`;
+        }
         return `<div class="my-2.5"><video controls playsinline preload="metadata" src="${esc(u)}" class="max-w-full max-h-80 rounded-2xl bg-black" style="border:1px solid var(--md-outline)"></video><div class="flex items-center justify-between gap-2 mt-1 text-[11px] mono"><span class="truncate opacity-80">${esc(cleanLabel)}</span><div class="flex items-center gap-2 shrink-0"><button type="button" data-url="${esc(u)}" data-label="${esc(cleanLabel)}" onclick="openLightbox(this.dataset.url,this.dataset.label,{type:'video'})" class="underline cursor-pointer" style="color:var(--md-primary)">Zoom</button><a href="${esc(dl)}" download class="underline" style="color:var(--md-primary)">Unduh Video</a></div></div></div>`;
       }
       if (/\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i.test(clean)) {
