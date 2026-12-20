@@ -4953,22 +4953,34 @@
 
     function saveCurrentChatDraft() {
       const inp = document.getElementById("chat-input");
-      if (!inp) return;
       if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = {};
+      if (!CHAT_STATE.filesByConv) CHAT_STATE.filesByConv = {};
       const key = draftKeyFor(CHAT_STATE.convId);
-      const val = inp.value || "";
-      if (val) CHAT_STATE.draftsByConv[key] = val;
-      else delete CHAT_STATE.draftsByConv[key];
+      if (inp) {
+        const val = inp.value || "";
+        if (val) CHAT_STATE.draftsByConv[key] = val;
+        else delete CHAT_STATE.draftsByConv[key];
+      }
+      if (Array.isArray(CHAT_STATE.pendingFiles) && CHAT_STATE.pendingFiles.length > 0) {
+        CHAT_STATE.filesByConv[key] = CHAT_STATE.pendingFiles;
+      } else {
+        delete CHAT_STATE.filesByConv[key];
+      }
     }
 
     function restoreChatDraft(convId) {
       const inp = document.getElementById("chat-input");
-      if (!inp) return;
       if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = {};
-      const val = CHAT_STATE.draftsByConv[draftKeyFor(convId)] || "";
-      inp.value = val;
-      inp.style.height = "auto";
-      if (val) inp.style.height = Math.min(inp.scrollHeight, 160) + "px";
+      if (!CHAT_STATE.filesByConv) CHAT_STATE.filesByConv = {};
+      const key = draftKeyFor(convId);
+      if (inp) {
+        const val = CHAT_STATE.draftsByConv[key] || "";
+        inp.value = val;
+        inp.style.height = "auto";
+        if (val) inp.style.height = Math.min(inp.scrollHeight, 160) + "px";
+      }
+      CHAT_STATE.pendingFiles = Array.isArray(CHAT_STATE.filesByConv[key]) ? CHAT_STATE.filesByConv[key] : [];
+      if (typeof renderPendingFiles === "function") renderPendingFiles();
       const menu = document.getElementById("chat-slashmenu");
       if (menu) menu.classList.add("hidden");
     }
@@ -6023,7 +6035,7 @@
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", url, true);
-        xhr.timeout = 90000;
+        xhr.timeout = 180000;
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
         if (xhr.upload && onProgress) {
           xhr.upload.onprogress = (e) => {
@@ -6066,9 +6078,9 @@
     async function compressImageIfNeeded(file) {
       try {
         if (!file || !file.type || !/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) return file;
-        if ((file.size || 0) <= 1.5 * 1024 * 1024) return file;
+        if ((file.size || 0) <= 700 * 1024) return file;
         const bitmap = await createImageBitmap(file);
-        const maxDim = 1920;
+        const maxDim = 1600;
         let w = bitmap.width;
         let h = bitmap.height;
         if (w > maxDim || h > maxDim) {
@@ -6082,7 +6094,7 @@
         const ctx = canvas.getContext("2d");
         ctx.drawImage(bitmap, 0, 0, w, h);
         if (bitmap.close) bitmap.close();
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.8));
         if (!blob || blob.size >= file.size) return file;
         const baseName = (file.name || "image").replace(/\.[^.]+$/, "");
         return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
@@ -6092,10 +6104,10 @@
     }
 
     async function uploadPendingItem(item) {
-      const DIRECT_LIMIT = 2 * 1024 * 1024;
-      const FLOOR_CHUNK = 512 * 1024;
-      const MIN_CHUNK = 2 * 1024 * 1024;
-      const MAX_CHUNK = 4 * 1024 * 1024;
+      const DIRECT_LIMIT = 1024 * 1024;
+      const FLOOR_CHUNK = 256 * 1024;
+      const MIN_CHUNK = 512 * 1024;
+      const MAX_CHUNK = 2 * 1024 * 1024;
       let chunkSize = MIN_CHUNK;
       item.status = "uploading";
       item.error = "";
@@ -6220,6 +6232,7 @@
               if (res.status === 400 || res.status === 413) break;
             } catch (e) {
               lastErr = e.message || "Network error";
+              if (chunkSize > FLOOR_CHUNK) chunkSize = Math.max(FLOOR_CHUNK, Math.floor(chunkSize / 2));
             }
             if (attempt < 2) await new Promise(r => setTimeout(r, 1200));
           }
