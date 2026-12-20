@@ -2785,6 +2785,9 @@
 
     let MAIN_VIEW = "chat";
     let vaultRefreshTimer = null;
+    let GW_TAB = "telegram";
+    let gwPollTimer = null;
+    let GW_LAST_STATUS = null;
     function setMainView(view = "chat", subTab = "") {
       const valid = ["chat", "cloud", "files", "gallery", "cron", "gateway", "brain", "vault"];
       MAIN_VIEW = valid.includes(view) ? view : "chat";
@@ -2792,7 +2795,7 @@
         clearInterval(vaultRefreshTimer);
         vaultRefreshTimer = null;
       }
-      if (MAIN_VIEW !== "gateway" && typeof gwPollTimer !== "undefined" && gwPollTimer) {
+      if (MAIN_VIEW !== "gateway" && gwPollTimer) {
         clearInterval(gwPollTimer);
         gwPollTimer = null;
       }
@@ -9193,9 +9196,6 @@
       }
     }
     // ==================== GATEWAY (TELEGRAM & WHATSAPP) ====================
-    let GW_TAB = "telegram";
-    let gwPollTimer = null;
-    let GW_LAST_STATUS = null;
 
     function openGatewayView(tab = "") {
       if (tab) GW_TAB = tab;
