@@ -533,18 +533,12 @@ function createGatewayManager(cfg) {
             if (!text) continue;
 
             const allow = db.telegram.allowedChatIds || [];
-            if (allow.length > 0 && !allow.includes(chatId)) {
-              addLog("telegram", "warn", `Akses ditolak dari chat ID ${chatId}`);
-              await sendTelegramText(token, chatId, `⛔ Chat ID kamu (\`${chatId}\`) belum ada di whitelist AGY Web. Tambahkan di menu Gateway.`).catch(() => {});
-              continue;
-            }
-            if (allow.length === 0 && text.trim().toLowerCase() === "/id") {
-              await sendTelegramText(token, chatId, `ID Chat Telegram kamu: ${chatId}\nTambahkan ID ini ke whitelist AGY Web.`).catch(() => {});
-              continue;
-            }
             if (allow.length === 0) {
-              addLog("telegram", "info", `Pesan dari chat ID ${chatId} (whitelist kosong — diizinkan sementara? tidak, kirim ID)`);
-              await sendTelegramText(token, chatId, `🔐 Whitelist belum diisi.\nID Chat kamu: ${chatId}\nMasukkan ID ini ke "Whitelist Chat ID" di menu Gateway AGY Web lalu simpan.`).catch(() => {});
+              addLog("telegram", "warn", `Pesan dari chat ID ${chatId} diabaikan (whitelist kosong)`);
+              continue;
+            }
+            if (!allow.includes(chatId)) {
+              addLog("telegram", "warn", `Akses ditolak dari chat ID ${chatId}`);
               continue;
             }
 
