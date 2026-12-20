@@ -146,6 +146,12 @@
       border-bottom-right-radius: 6px;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
       padding: 10px 14px;
+      cursor: pointer;
+      transition: transform 90ms ease, filter 120ms ease;
+    }
+    .agy-msg-card-user:active {
+      transform: scale(0.985);
+      filter: brightness(0.97);
     }
     .agy-msg-chrome,
     .agy-msg-card button,
@@ -2265,6 +2271,23 @@
   </div>
 
   <!-- M3 Media Lightbox (Zoom & Pan Viewer) -->
+  <!-- Floating User Message Action Popover (Gemini-style: Salin / Edit on tap) -->
+  <div id="user-msg-popover" class="hidden fixed z-50 min-w-[148px] rounded-2xl p-1.5 shadow-xl space-y-0.5 select-none"
+    style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)">
+    <button type="button" id="user-msg-pop-copy"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="copy" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+      <span>Salin</span>
+    </button>
+    <button type="button" id="user-msg-pop-edit"
+      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium m3-hover transition text-left"
+      style="color:var(--md-text)">
+      <i data-lucide="pencil" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+      <span>Edit</span>
+    </button>
+  </div>
+
   <div id="m3-lightbox" class="hidden fixed inset-0 z-50 flex flex-col bg-black/92 backdrop-blur-sm select-none">
     <div class="w-full px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 border-b border-white/10 bg-black/60">
       <span id="m3-lb-title" class="text-xs mono truncate text-white/85 min-w-0"></span>
@@ -5512,6 +5535,97 @@
       });
     }
 
+    let USER_MSG_POP_IDX = -1;
+
+    function closeUserMsgMenu() {
+      const pop = document.getElementById("user-msg-popover");
+      if (pop) pop.classList.add("hidden");
+      USER_MSG_POP_IDX = -1;
+    }
+
+    function openUserMsgMenu(ev, idx, el) {
+      const sel = window.getSelection ? String(window.getSelection()).trim() : "";
+      if (sel && ev && ev.type === "click") return;
+      if (ev) {
+        if (ev.type === "contextmenu") ev.preventDefault();
+        ev.stopPropagation();
+      }
+      const pop = document.getElementById("user-msg-popover");
+      const msg = CHAT_STATE.messages[idx];
+      if (!pop || !msg) return;
+      if (!pop.classList.contains("hidden") && USER_MSG_POP_IDX === idx && (!ev || ev.type === "click")) {
+        closeUserMsgMenu();
+        return;
+      }
+      USER_MSG_POP_IDX = idx;
+      pop.classList.remove("hidden");
+      pop.style.visibility = "hidden";
+      pop.style.left = "0px";
+      pop.style.top = "0px";
+      if (window.lucide) lucide.createIcons();
+
+      const anchor = (el && el.getBoundingClientRect) ? el.getBoundingClientRect() : null;
+      const pw = pop.offsetWidth || 152;
+      const ph = pop.offsetHeight || 88;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left = anchor ? anchor.left : (ev ? ev.clientX : 16);
+      let top = anchor ? (anchor.bottom + 6) : (ev ? ev.clientY + 6 : 16);
+      if (left + pw > vw - 12) left = Math.max(12, vw - pw - 12);
+      if (left < 12) left = 12;
+      if (top + ph > vh - 16 && anchor && anchor.top - ph - 6 >= 12) {
+        top = anchor.top - ph - 6;
+      } else if (top + ph > vh - 16) {
+        top = Math.max(12, vh - ph - 16);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+      pop.style.visibility = "";
+    }
+
+    function editUserMsg(idx) {
+      const msg = CHAT_STATE.messages[idx];
+      closeUserMsgMenu();
+      if (!msg || !msg.text) return;
+      const inp = document.getElementById("chat-input");
+      if (!inp) return;
+      inp.value = String(msg.text);
+      onChatInput(inp);
+      inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+      showToast("Pesan dimuat ke kotak input");
+    }
+
+    (function bindUserMsgPopover() {
+      const copyBtn = document.getElementById("user-msg-pop-copy");
+      const editBtn = document.getElementById("user-msg-pop-edit");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const idx = USER_MSG_POP_IDX;
+          closeUserMsgMenu();
+          if (idx >= 0) copyMsgText(idx);
+        });
+      }
+      if (editBtn) {
+        editBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const idx = USER_MSG_POP_IDX;
+          if (idx >= 0) editUserMsg(idx);
+        });
+      }
+      document.addEventListener("click", (e) => {
+        const pop = document.getElementById("user-msg-popover");
+        if (!pop || pop.classList.contains("hidden")) return;
+        if (!pop.contains(e.target)) closeUserMsgMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeUserMsgMenu();
+      });
+      const scroller = document.getElementById("chat-scroll");
+      if (scroller) scroller.addEventListener("scroll", closeUserMsgMenu, { passive: true });
+    })();
+
     function copyMsgText(idx) {
       const msg = CHAT_STATE.messages[idx];
       if (!msg || !msg.text) return;
@@ -6021,11 +6135,11 @@
           return `
             <div class="flex flex-col items-end">
               ${attHtml}
-              ${displayUserText ? `<div class="agy-msg-card agy-msg-card-user max-w-[90%] sm:max-w-[80%]">
+              ${displayUserText ? `<div class="agy-msg-card agy-msg-card-user max-w-[90%] sm:max-w-[80%]"
+                onclick="openUserMsgMenu(event, ${realIdx}, this)"
+                oncontextmenu="openUserMsgMenu(event, ${realIdx}, this)"
+                title="Ketuk untuk Salin atau Edit">
                 <div class="agy-msg-selectable whitespace-pre-wrap break-words leading-relaxed">${esc(displayUserText)}</div>
-                <div class="agy-msg-chrome flex items-center justify-end mt-1.5 text-[10.5px] opacity-70">
-                  <button type="button" onclick="copyMsgText(${realIdx})" class="px-1.5 py-0.5 rounded-md hover:bg-black/10 transition" title="Salin pesan">Salin</button>
-                </div>
               </div>` : ""}
             </div>`;
         }
