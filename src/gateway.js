@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { pathToFileURL } = require("url");
 const { spawn } = require("child_process");
 const agy = require("./agy");
 
@@ -489,8 +490,19 @@ function createGatewayManager(cfg) {
     });
   }
 
-  function loadWaDeps() {
-    const baileys = require(path.join(waEngineDir, "node_modules", "@whiskeysockets", "baileys"));
+  async function loadWaDeps() {
+    const baileysDir = path.join(waEngineDir, "node_modules", "@whiskeysockets", "baileys");
+    let baileys;
+    try {
+      baileys = require(baileysDir);
+    } catch (reqErr) {
+      let entry = path.join(baileysDir, "lib", "index.js");
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(baileysDir, "package.json"), "utf8"));
+        if (pkg && pkg.main) entry = path.join(baileysDir, pkg.main);
+      } catch (e) {}
+      baileys = await import(pathToFileURL(entry).href);
+    }
     const QRCode = require(path.join(waEngineDir, "node_modules", "qrcode"));
     let pino = null;
     try { pino = require(path.join(waEngineDir, "node_modules", "pino")); } catch (e) {}
@@ -535,7 +547,7 @@ function createGatewayManager(cfg) {
     waState.status = "starting";
 
     try {
-      const { baileys, QRCode, pino } = loadWaDeps();
+      const { baileys, QRCode, pino } = await loadWaDeps();
       const makeWASocket = baileys.default || baileys.makeWASocket;
       const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = baileys;
 
