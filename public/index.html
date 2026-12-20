@@ -2288,31 +2288,6 @@
     </button>
   </div>
 
-  <!-- Compact Action Popover for AI Message: Dokumen / MD / Fork -->
-  <div id="ai-more-popover" class="hidden fixed z-50 min-w-[205px] rounded-2xl p-1.5 shadow-xl space-y-0.5 select-none"
-    style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-composer-shadow)">
-    <button type="button" id="ai-more-doc"
-      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
-      style="color:var(--md-text)">
-      <i data-lucide="file-text" class="w-4 h-4 shrink-0" style="color:var(--md-primary)"></i>
-      <span>Ekspor ke Dokumen (.doc)</span>
-    </button>
-    <button type="button" id="ai-more-md"
-      class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
-      style="color:var(--md-text)">
-      <i data-lucide="file-code" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-      <span>Unduh Markdown (.md)</span>
-    </button>
-    <div id="ai-more-fork-wrap" class="pt-1 mt-1" style="border-top:1px solid var(--md-outline)">
-      <button type="button" id="ai-more-fork"
-        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] font-medium m3-hover transition text-left"
-        style="color:var(--md-text)">
-        <i data-lucide="git-branch" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-        <span>Buat cabang (Fork)</span>
-      </button>
-    </div>
-  </div>
-
   <!-- Gemini-style Share Link Sheet / Modal -->
   <div id="share-link-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" style="background:rgba(0,0,0,0.52)">
     <div class="w-full sm:max-w-md rounded-t-[28px] sm:rounded-[24px] p-5 space-y-4 shadow-2xl"
@@ -5698,107 +5673,6 @@
       if (scroller) scroller.addEventListener("scroll", closeUserMsgMenu, { passive: true });
     })();
 
-    function sanitizeHtmlForWord(rawHtml) {
-      const box = document.createElement("div");
-      box.innerHTML = rawHtml || "";
-      box.querySelectorAll("script, style, iframe, button, svg, input, audio, video").forEach(el => el.remove());
-      box.querySelectorAll(".code-wrap").forEach(wrap => {
-        const pre = wrap.querySelector("pre");
-        if (pre) {
-          const cleanPre = document.createElement("pre");
-          cleanPre.textContent = pre.textContent || "";
-          wrap.replaceWith(cleanPre);
-        }
-      });
-      box.querySelectorAll("*").forEach(el => {
-        el.removeAttribute("class");
-        el.removeAttribute("onclick");
-        el.removeAttribute("oncontextmenu");
-        const st = el.getAttribute("style") || "";
-        if (st.includes("var(")) el.removeAttribute("style");
-      });
-      return box.innerHTML;
-    }
-
-    function buildExportDocHtml(rawMd, title) {
-      const legacy = extractLegacyReasoning(rawMd || "", { streaming: false });
-      const rendered = renderMd(legacy.text || rawMd || "", { streaming: false });
-      const cleanBody = sanitizeHtmlForWord(rendered);
-      return `<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<title>${esc(title)}</title>
-<!--[if gte mso 9]><xml>
-  <w:WordDocument>
-    <w:View>Print</w:View>
-    <w:Zoom>100</w:Zoom>
-    <w:DoNotOptimizeForBrowser/>
-  </w:WordDocument>
-</xml><![endif]-->
-<style>
-  @page { size: A4; margin: 2cm; }
-  body { font-family: Calibri, Arial, sans-serif; color: #111827; font-size: 11pt; line-height: 1.5; background: #ffffff; }
-  h1 { font-size: 18pt; color: #0f172a; border-bottom: 1pt solid #d1d5db; padding-bottom: 4pt; margin: 14pt 0 6pt; }
-  h2 { font-size: 14pt; color: #0f172a; margin: 12pt 0 5pt; }
-  h3 { font-size: 12pt; color: #1e293b; margin: 10pt 0 4pt; }
-  h4 { font-size: 11pt; color: #334155; margin: 8pt 0 3pt; }
-  p { margin: 5pt 0; }
-  ul, ol { margin: 4pt 0 6pt 18pt; }
-  li { margin: 2pt 0; }
-  pre { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #f3f4f6; border: 1pt solid #d1d5db; padding: 8pt; white-space: pre-wrap; word-wrap: break-word; }
-  code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #f3f4f6; padding: 1pt 3pt; }
-  pre code { background: transparent; padding: 0; }
-  table { border-collapse: collapse; width: 100%; margin: 8pt 0; font-size: 10pt; }
-  th, td { border: 1pt solid #9ca3af; padding: 5pt 7pt; text-align: left; vertical-align: top; }
-  th { background: #e5e7eb; font-weight: bold; }
-  blockquote { border-left: 3pt solid #2563eb; margin: 6pt 0; padding: 4pt 10pt; color: #374151; background: #f8fafc; }
-  a { color: #2563eb; text-decoration: underline; }
-  .export-meta { color: #6b7280; font-size: 9pt; border-bottom: 1pt solid #e5e7eb; padding-bottom: 6pt; margin-bottom: 14pt; }
-</style>
-</head>
-<body>
-  <div class="export-meta">Diekspor dari AGY Web &middot; ${esc(new Date().toLocaleString("id-ID"))}</div>
-  ${cleanBody}
-</body>
-</html>`;
-    }
-
-    function exportAiMsg(idx, format) {
-      const msg = CHAT_STATE.messages[idx];
-      if (!msg || !msg.text) return showToast("Tidak ada isi pesan untuk diekspor", true);
-      const legacy = extractLegacyReasoning(msg.text || "", { streaming: false });
-      const cleanMd = (legacy.text || msg.text || "").trim();
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-      const firstLine = cleanMd.split("\n").find(l => l.trim()) || "dokumen-agy";
-      const slug = firstLine.replace(/^#+\s*/, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "dokumen-agy";
-      const filenameBase = `${slug}-${stamp}`;
-
-      if (format === "md") {
-        const blob = new Blob([cleanMd], { type: "text/markdown;charset=utf-8" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${filenameBase}.md`;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-        showToast("Markdown (.md) diunduh");
-        return;
-      }
-
-      if (format === "doc") {
-        const html = buildExportDocHtml(cleanMd, firstLine.slice(0, 80));
-        const wordHtml = `\ufeff${html}`;
-        const blob = new Blob([wordHtml], { type: "application/msword;charset=utf-8" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${filenameBase}.doc`;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-        showToast("Dokumen (.doc) diunduh");
-      }
-    }
-
     let CURRENT_SHARE_INFO = { id: "", url: "", title: "" };
 
     function closeShareModal() {
@@ -5894,74 +5768,14 @@
       }
     }
 
-    let AI_MORE_POP_IDX = -1;
-
-    function closeAiMoreMenu() {
-      const pop = document.getElementById("ai-more-popover");
-      if (pop) pop.classList.add("hidden");
-      AI_MORE_POP_IDX = -1;
-    }
-
-    function openAiMoreMenu(ev, idx, btnEl) {
-      if (ev) ev.stopPropagation();
-      closeUserMsgMenu();
-      const pop = document.getElementById("ai-more-popover");
-      const msg = CHAT_STATE.messages[idx];
-      if (!pop || !msg) return;
-      if (!pop.classList.contains("hidden") && AI_MORE_POP_IDX === idx) {
-        closeAiMoreMenu();
-        return;
-      }
-      AI_MORE_POP_IDX = idx;
-      const forkWrap = document.getElementById("ai-more-fork-wrap");
-      if (forkWrap) forkWrap.classList.toggle("hidden", !CHAT_STATE.convId);
-      pop.classList.remove("hidden");
-      pop.style.visibility = "hidden";
-      pop.style.left = "0px";
-      pop.style.top = "0px";
-      if (window.lucide) lucide.createIcons();
-
-      const anchor = (btnEl && btnEl.getBoundingClientRect) ? btnEl.getBoundingClientRect() : null;
-      const pw = pop.offsetWidth || 205;
-      const ph = pop.offsetHeight || 130;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      let left = anchor ? anchor.left : 16;
-      let top = anchor ? (anchor.bottom + 6) : 16;
-      if (left + pw > vw - 12) left = Math.max(12, vw - pw - 12);
-      if (left < 12) left = 12;
-      if (top + ph > vh - 16 && anchor && anchor.top - ph - 6 >= 12) {
-        top = anchor.top - ph - 6;
-      } else if (top + ph > vh - 16) {
-        top = Math.max(12, vh - ph - 16);
-      }
-      pop.style.left = `${Math.round(left)}px`;
-      pop.style.top = `${Math.round(top)}px`;
-      pop.style.visibility = "";
-    }
-
-    (function bindAiMsgPopover() {
-      const docBtn = document.getElementById("ai-more-doc");
-      const mdBtn = document.getElementById("ai-more-md");
-      const forkBtn = document.getElementById("ai-more-fork");
-      if (docBtn) docBtn.addEventListener("click", (e) => { e.stopPropagation(); const i = AI_MORE_POP_IDX; closeAiMoreMenu(); if (i >= 0) exportAiMsg(i, "doc"); });
-      if (mdBtn) mdBtn.addEventListener("click", (e) => { e.stopPropagation(); const i = AI_MORE_POP_IDX; closeAiMoreMenu(); if (i >= 0) exportAiMsg(i, "md"); });
-      if (forkBtn) forkBtn.addEventListener("click", (e) => { e.stopPropagation(); closeAiMoreMenu(); quickPrompt("/fork"); });
-
+    (function bindShareModalEvents() {
       const shareModal = document.getElementById("share-link-modal");
       if (shareModal) {
         shareModal.addEventListener("click", (e) => { if (e.target === shareModal) closeShareModal(); });
       }
-      document.addEventListener("click", (e) => {
-        const pop = document.getElementById("ai-more-popover");
-        if (!pop || pop.classList.contains("hidden")) return;
-        if (!pop.contains(e.target)) closeAiMoreMenu();
-      });
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { closeShareModal(); closeAiMoreMenu(); }
+        if (e.key === "Escape") closeShareModal();
       });
-      const scroller = document.getElementById("chat-scroll");
-      if (scroller) scroller.addEventListener("scroll", closeAiMoreMenu, { passive: true });
     })();
 
     function copyMsgText(idx) {
@@ -6540,9 +6354,6 @@
                 </button>
                 <button type="button" onclick="shareAiMsg(${realIdx})" class="w-8 h-8 rounded-full m3-hover inline-flex items-center justify-center transition" title="Bagikan link publik" aria-label="Bagikan link publik">
                   <i data-lucide="share-2" class="w-4 h-4"></i>
-                </button>
-                <button type="button" onclick="openAiMoreMenu(event, ${realIdx}, this)" class="w-8 h-8 rounded-full m3-hover inline-flex items-center justify-center transition" title="Dokumen, Markdown & Fork" aria-label="Lainnya">
-                  <i data-lucide="more-vertical" class="w-4 h-4"></i>
                 </button>
               </div>
               ${m.meta ? `<span class="mono text-[10.5px] opacity-80">${esc(m.meta)}</span>` : ""}
