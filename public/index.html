@@ -918,25 +918,30 @@
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="hidden fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px] md:hidden"></div>
 
-    <!-- Left Navigation Sidebar (LightVela Clean Style) -->
-    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[264px] shrink-0 flex flex-col -translate-x-full md:translate-x-0 transition-all duration-200 overflow-hidden"
+    <!-- Left Navigation Sidebar (Gemini Fullscreen Mobile + Clean Desktop Style) -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-full md:w-[264px] shrink-0 flex flex-col -translate-x-full md:translate-x-0 transition-all duration-200 overflow-hidden"
       style="background:var(--md-surf-low);border-right:1px solid var(--md-outline)">
 
       <!-- Sidebar Top -->
-      <div class="px-3 pt-3 pb-2 space-y-2.5 shrink-0">
-        <div class="flex items-center justify-between px-1">
-          <button type="button" onclick="setMainView('chat')" class="flex items-center gap-2 min-w-0 text-left">
-            <span class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">✦</span>
+      <div class="px-4 md:px-3 pt-4 md:pt-3 pb-2 space-y-2.5 shrink-0">
+        <div class="flex items-center justify-between px-0.5 md:px-1">
+          <button type="button" onclick="setMainView('chat')" class="flex items-center gap-2.5 md:gap-2 min-w-0 text-left">
+            <span class="w-8 h-8 md:w-7 md:h-7 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold" style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">✦</span>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <span class="font-bold text-sm tracking-tight">AGY Web</span>
+                <span class="font-bold text-[17px] md:text-sm tracking-tight">AGY Web</span>
                 <span id="sb-agy-ver" class="text-[10px] mono px-1.5 py-0.5 rounded-md font-medium shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)" title="Versi Google Antigravity CLI (agy)">CLI</span>
               </div>
             </div>
           </button>
-          <button onclick="toggleSidebar(false)" class="md:hidden w-8 h-8 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-subtext)" title="Tutup sidebar">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
+          <div class="flex items-center gap-1 md:hidden">
+            <button type="button" id="sb-mobile-search-btn" onclick="toggleMobileSidebarSearch()" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Cari percakapan">
+              <i data-lucide="search" class="w-5 h-5"></i>
+            </button>
+            <button type="button" onclick="toggleSidebar(false)" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Tutup sidebar">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -985,9 +990,9 @@
         </div>
 
         <!-- Chat History Section -->
-        <div class="px-3 pt-2 pb-1.5 space-y-2 shrink-0" style="border-top:1px solid var(--md-outline)">
+        <div class="px-4 md:px-3 pt-2.5 md:pt-2 pb-1.5 space-y-2 shrink-0" style="border-top:1px solid var(--md-outline)">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold tracking-wide uppercase" style="color:var(--md-subtext)">Riwayat</span>
+            <span class="text-xs md:text-[11px] font-semibold tracking-wide" style="color:var(--md-subtext)">Semua</span>
             <div class="flex items-center gap-1">
               <button type="button" onclick="openImportModal(); if(window.innerWidth<768) toggleSidebar(false);"
                 class="h-6 px-2 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
@@ -996,25 +1001,34 @@
                 <span>Import</span>
               </button>
               <button type="button" onclick="resetAgyChat(); if(window.innerWidth<768) toggleSidebar(false);"
-                class="w-6 h-6 rounded-lg flex items-center justify-center m3-hover transition"
+                class="hidden md:flex w-6 h-6 rounded-lg items-center justify-center m3-hover transition"
                 style="color:var(--md-text)" title="Chat Baru">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               </button>
             </div>
           </div>
 
-          <div class="relative">
+          <div id="sb-search-wrap" class="relative hidden md:block">
             <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style="color:var(--md-subtext)"></i>
             <input id="session-search" type="text" oninput="renderSessionsSidebar()" placeholder="Cari percakapan..."
-              class="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs focus:outline-none"
+              class="w-full pl-8 pr-3 py-2 md:py-1.5 rounded-xl text-[13px] md:text-xs focus:outline-none"
               style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" />
           </div>
         </div>
 
         <!-- Sidebar History List -->
-        <div id="sidebar-sessions" class="flex-1 overflow-y-auto px-2 pb-3 space-y-3 text-xs">
+        <div id="sidebar-sessions" class="flex-1 overflow-y-auto px-2.5 md:px-2 pb-20 md:pb-3 space-y-2.5 md:space-y-3 text-xs select-none">
           <div class="px-2 py-4 text-center text-[11px]" style="color:var(--md-subtext)">Memuat riwayat...</div>
         </div>
+
+        <!-- Mobile Floating New Chat Button (Gemini-style "Percakapan") -->
+        <button type="button" onclick="resetAgyChat(); toggleSidebar(false);"
+          class="md:hidden fixed bottom-[108px] right-4 z-50 inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[13.5px] font-semibold shadow-xl active:scale-95 transition"
+          style="background:var(--md-btn-pri);color:var(--md-on-btn-pri);box-shadow:0 6px 20px rgba(0,0,0,0.28)"
+          title="Mulai percakapan baru">
+          <i data-lucide="square-pen" class="w-4 h-4 shrink-0"></i>
+          <span>Percakapan</span>
+        </button>
       </div>
 
       <!-- Sidebar Footer: Quick Actions (Terminal + VNC + Theme) & Account Card -->
@@ -2286,6 +2300,63 @@
       <i data-lucide="pencil" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
       <span>Edit</span>
     </button>
+  </div>
+
+  <!-- Gemini-style Session Action Bottom Sheet (long-press / contextmenu) -->
+  <div id="session-action-sheet" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
+    style="background:rgba(0,0,0,0.52)" onclick="if(event.target===this) closeSessionActionSheet()">
+    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[24px] px-3 pt-2.5 pb-5 sm:p-3 shadow-2xl space-y-1"
+      style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="w-9 h-1 rounded-full mx-auto mb-2 sm:hidden" style="background:var(--md-outline)"></div>
+      <div id="session-sheet-title" class="px-3 pb-2 text-[12px] font-semibold truncate border-b mb-1"
+        style="color:var(--md-subtext);border-color:var(--md-outline)">Percakapan</div>
+      <button type="button" id="session-sheet-share"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="upload" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Bagikan</span>
+      </button>
+      <button type="button" id="session-sheet-pin"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="pin" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span id="session-sheet-pin-label">Sematkan</span>
+      </button>
+      <button type="button" id="session-sheet-rename"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="pencil" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Ganti nama</span>
+      </button>
+      <button type="button" id="session-sheet-delete"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-err-text)">
+        <i data-lucide="trash-2" class="w-4.5 h-4.5 shrink-0"></i>
+        <span>Hapus</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Gemini-style Rename Conversation Dialog -->
+  <div id="session-rename-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+    style="background:rgba(0,0,0,0.52)" onclick="if(event.target===this) closeSessionRenameModal()">
+    <div class="w-full max-w-sm rounded-[24px] p-5 space-y-4 shadow-2xl"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <h3 class="text-[16px] font-semibold leading-snug">Ganti nama percakapan ini?</h3>
+      <input id="session-rename-input" type="text" maxlength="120"
+        class="w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none"
+        style="background:var(--md-surf-low);border:1.5px solid var(--md-primary);color:var(--md-text)"
+        placeholder="Judul percakapan..."
+        onkeydown="if(event.key==='Enter'){event.preventDefault();confirmSessionRename();}else if(event.key==='Escape'){closeSessionRenameModal();}" />
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeSessionRenameModal()"
+          class="px-4 py-2 rounded-full text-[13px] font-medium m3-hover transition"
+          style="color:var(--md-primary)">Batal</button>
+        <button type="button" onclick="confirmSessionRename()"
+          class="px-4 py-2 rounded-full text-[13px] font-semibold transition"
+          style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">Ganti nama</button>
+      </div>
+    </div>
   </div>
 
   <!-- Gemini-style Share Link Sheet / Modal -->
@@ -4951,6 +5022,189 @@
       return "Lebih Lama";
     }
 
+    let SESSION_SHEET_TARGET = null;
+    let SESSION_RENAME_TARGET_ID = "";
+    let SESSION_LP_TIMER = null;
+    let SESSION_LP_FIRED = false;
+    let SESSION_LP_START_X = 0;
+    let SESSION_LP_START_Y = 0;
+
+    function toggleMobileSidebarSearch() {
+      const wrap = document.getElementById("sb-search-wrap");
+      const inp = document.getElementById("session-search");
+      if (!wrap) return;
+      const isHidden = wrap.classList.contains("hidden");
+      wrap.classList.toggle("hidden", !isHidden);
+      if (isHidden && inp) setTimeout(() => inp.focus(), 60);
+    }
+
+    function onSessionTouchStart(ev, id) {
+      SESSION_LP_FIRED = false;
+      const t = ev.touches && ev.touches[0];
+      if (t) {
+        SESSION_LP_START_X = t.clientX;
+        SESSION_LP_START_Y = t.clientY;
+      }
+      clearTimeout(SESSION_LP_TIMER);
+      SESSION_LP_TIMER = setTimeout(() => {
+        SESSION_LP_FIRED = true;
+        if (navigator.vibrate) try { navigator.vibrate(18); } catch (e) {}
+        openSessionActionSheet(id);
+      }, 420);
+    }
+
+    function onSessionTouchMove(ev) {
+      if (!SESSION_LP_TIMER) return;
+      const t = ev.touches && ev.touches[0];
+      if (!t) return;
+      if (Math.abs(t.clientX - SESSION_LP_START_X) > 10 || Math.abs(t.clientY - SESSION_LP_START_Y) > 10) {
+        clearTimeout(SESSION_LP_TIMER);
+        SESSION_LP_TIMER = null;
+      }
+    }
+
+    function onSessionTouchEnd() {
+      clearTimeout(SESSION_LP_TIMER);
+      SESSION_LP_TIMER = null;
+    }
+
+    function onSessionRowClick(id) {
+      if (SESSION_LP_FIRED) {
+        SESSION_LP_FIRED = false;
+        return;
+      }
+      openChatSession(id);
+      if (window.innerWidth < 768) toggleSidebar(false);
+    }
+
+    function openSessionActionSheet(id) {
+      const s = SESSIONS_CACHE.find(x => x.id === id);
+      if (!s) return;
+      SESSION_SHEET_TARGET = s;
+      const sheet = document.getElementById("session-action-sheet");
+      const titleEl = document.getElementById("session-sheet-title");
+      const pinLbl = document.getElementById("session-sheet-pin-label");
+      const pinBtn = document.getElementById("session-sheet-pin");
+      const shareBtn = document.getElementById("session-sheet-share");
+      const renameBtn = document.getElementById("session-sheet-rename");
+      const delBtn = document.getElementById("session-sheet-delete");
+      if (!sheet) return;
+      if (titleEl) titleEl.textContent = s.title || "Percakapan";
+      if (pinLbl) pinLbl.textContent = s.pinned ? "Lepas sematan" : "Sematkan";
+      if (pinBtn) {
+        const ico = pinBtn.querySelector("svg,i");
+        if (ico) ico.outerHTML = `<i data-lucide="${s.pinned ? "pin-off" : "pin"}" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>`;
+        pinBtn.onclick = () => {
+          closeSessionActionSheet();
+          togglePinSession(s.id, !s.pinned);
+        };
+      }
+      if (shareBtn) {
+        shareBtn.onclick = () => {
+          closeSessionActionSheet();
+          shareChatSession(s.id, s.title);
+        };
+      }
+      if (renameBtn) {
+        renameBtn.onclick = () => {
+          closeSessionActionSheet();
+          openSessionRenameModal(s.id, s.title);
+        };
+      }
+      if (delBtn) {
+        delBtn.onclick = () => {
+          closeSessionActionSheet();
+          deleteChatSession(s.id);
+        };
+      }
+      sheet.classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeSessionActionSheet() {
+      const sheet = document.getElementById("session-action-sheet");
+      if (sheet) sheet.classList.add("hidden");
+    }
+
+    function openSessionRenameModal(id, oldTitle) {
+      SESSION_RENAME_TARGET_ID = id;
+      const modal = document.getElementById("session-rename-modal");
+      const inp = document.getElementById("session-rename-input");
+      if (!modal || !inp) return;
+      inp.value = oldTitle || "";
+      modal.classList.remove("hidden");
+      setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    }
+
+    function closeSessionRenameModal() {
+      const modal = document.getElementById("session-rename-modal");
+      if (modal) modal.classList.add("hidden");
+      SESSION_RENAME_TARGET_ID = "";
+    }
+
+    async function confirmSessionRename() {
+      const id = SESSION_RENAME_TARGET_ID;
+      const inp = document.getElementById("session-rename-input");
+      const next = (inp?.value || "").trim();
+      if (!id || !next) return;
+      closeSessionRenameModal();
+      const r = await fetch("/api/agy/chat/sessions/rename", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title: next })
+      });
+      if (r.ok) {
+        if (id === CHAT_STATE.convId) document.getElementById("footer-session-badge").textContent = `${next.slice(0, 22)} (${id.slice(0, 8)})`;
+        showToast("Nama percakapan diperbarui");
+        loadChatSessionsList();
+      } else {
+        showToast("Gagal mengganti nama percakapan", true);
+      }
+    }
+
+    async function shareChatSession(sessionId, title) {
+      const modal = document.getElementById("share-link-modal");
+      const loadingEl = document.getElementById("share-modal-loading");
+      const readyEl = document.getElementById("share-modal-ready");
+      const errEl = document.getElementById("share-modal-error");
+      const urlInp = document.getElementById("share-modal-url");
+      const openLink = document.getElementById("share-modal-open-link");
+      const subEl = document.getElementById("share-modal-sub");
+      const nativeBtn = document.getElementById("share-modal-native-btn");
+      if (!modal) return;
+
+      modal.classList.remove("hidden");
+      if (subEl) subEl.textContent = title || "Membuat link publik ke percakapan...";
+      loadingEl.classList.remove("hidden");
+      const loadSpan = loadingEl.querySelector("span:last-child");
+      if (loadSpan) loadSpan.textContent = "Membuat link publik ke percakapan...";
+      readyEl.classList.add("hidden");
+      errEl.classList.add("hidden");
+      if (nativeBtn) nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
+      if (window.lucide) lucide.createIcons();
+
+      try {
+        const r = await fetch("/api/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, title })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "Gagal membuat link publik");
+        CURRENT_SHARE_INFO = { id: d.id, url: d.url, title: d.title || title || "Percakapan AGY Web" };
+        if (urlInp) urlInp.value = d.url;
+        if (openLink) openLink.href = d.url;
+        if (subEl) subEl.textContent = `Link publik: ${d.title || title || "Percakapan"}`;
+        loadingEl.classList.add("hidden");
+        readyEl.classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {
+        loadingEl.classList.add("hidden");
+        errEl.textContent = e.message || "Gagal membuat link publik";
+        errEl.classList.remove("hidden");
+      } finally {
+        if (loadSpan) loadSpan.textContent = "Membuat link publik ke respons...";
+      }
+    }
+
     function renderSessionsSidebar() {
       const box = document.getElementById("sidebar-sessions");
       const q = (document.getElementById("session-search").value || "").trim().toLowerCase();
@@ -4967,19 +5221,22 @@
       }
       box.innerHTML = Object.entries(groups).map(([label, items]) => `
         <div class="space-y-0.5">
-          <div class="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider" style="color:var(--md-subtext)">${esc(label)}</div>
+          <div class="px-3 md:px-2.5 pt-2 md:pt-1.5 pb-1 text-[11px] md:text-[10px] font-semibold tracking-wide md:uppercase" style="color:var(--md-subtext)">${esc(label)}</div>
           ${items.map(s => {
             const active = s.id === CHAT_STATE.convId;
             return `
-              <div class="group flex items-center gap-1 px-2.5 py-2 rounded-xl transition cursor-pointer"
+              <div class="group flex items-center gap-2 px-3 md:px-2.5 py-2.5 md:py-2 rounded-xl transition cursor-pointer active:opacity-75"
                 style="background:${active ? "var(--md-pri-cont)" : "transparent"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}"
-                onclick="openChatSession('${esc(s.id)}'); if(window.innerWidth<768) toggleSidebar(false);">
-                <span class="flex-1 truncate text-[12px] font-medium flex items-center gap-1.5" title="${esc(s.title)}">${s.pinned ? `<span style="color:var(--md-primary)">${UI_SVG.pin}</span>` : ""}<span class="truncate">${esc(s.title)}</span></span>
-                <div class="flex items-center gap-0.5 shrink-0 ${s.pinned ? "opacity-90" : "opacity-75 md:opacity-0 md:group-hover:opacity-100"} transition" onclick="event.stopPropagation()">
-                  <button onclick="togglePinSession('${esc(s.id)}',${!s.pinned})" class="w-5 h-5 rounded-md flex items-center justify-center m3-hover-strong text-[12px]" title="${s.pinned ? "Lepas semat" : "Sematkan sesi"}">${s.pinned ? UI_SVG.pinOff : UI_SVG.pin}</button>
-                  <button onclick="renameChatSession('${esc(s.id)}','${esc(s.title)}')" class="w-5 h-5 rounded-md flex items-center justify-center m3-hover-strong text-[11px]" title="Ganti nama">${UI_SVG.pencil}</button>
-                  <button onclick="deleteChatSession('${esc(s.id)}')" class="w-5 h-5 rounded-md flex items-center justify-center m3-hover-strong text-[11px]" style="color:var(--md-err-text)" title="Hapus">✕</button>
-                </div>
+                onclick="onSessionRowClick('${esc(s.id)}')"
+                oncontextmenu="event.preventDefault(); openSessionActionSheet('${esc(s.id)}')"
+                ontouchstart="onSessionTouchStart(event,'${esc(s.id)}')"
+                ontouchmove="onSessionTouchMove(event)"
+                ontouchend="onSessionTouchEnd()"
+                ontouchcancel="onSessionTouchEnd()">
+                <span class="flex-1 truncate text-[13.5px] md:text-[12px] font-medium flex items-center gap-2 md:gap-1.5" title="${esc(s.title)}">${s.pinned ? `<span style="color:var(--md-primary)">${UI_SVG.pin}</span>` : ""}<span class="truncate">${esc(s.title)}</span></span>
+                <button type="button" onclick="event.stopPropagation(); openSessionActionSheet('${esc(s.id)}')"
+                  class="hidden md:flex w-6 h-6 rounded-full items-center justify-center opacity-0 group-hover:opacity-100 m3-hover-strong transition shrink-0"
+                  style="color:var(--md-subtext)" title="Aksi percakapan">⋮</button>
               </div>`;
           }).join("")}
         </div>

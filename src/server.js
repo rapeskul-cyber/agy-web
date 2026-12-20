@@ -458,22 +458,48 @@ function copyCode(btn) {
 
     if (url.pathname === "/api/share" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const rawText = String(body.text || "").trim();
-      if (!rawText) return sendJson(res, 400, { ok: false, error: "Teks respons kosong." });
+      let rawText = String(body.text || "").trim();
+      let defaultTitle = "";
+      let model = String(body.model || "").trim().slice(0, 80);
+      let kind = "response";
+
+      if (!rawText && body.sessionId) {
+        const reqId = String(body.sessionId || "").trim();
+        const resolvedId = idAliases.get(reqId) || reqId;
+        const db = agy.loadChatSessions(cfg);
+        const sess = db.sessions.find(x => x.id === resolvedId) || db.sessions.find(x => x.id === reqId);
+        if (!sess) return sendJson(res, 404, { ok: false, error: "Percakapan tidak ditemukan." });
+        defaultTitle = String(sess.title || "Percakapan AGY Web").trim();
+        if (!model && sess.model) model = String(sess.model).trim().slice(0, 80);
+        const parts = [];
+        for (const m of (sess.messages || [])) {
+          if (!m || !m.text) continue;
+          const t = String(m.text).trim();
+          if (!t) continue;
+          if (m.role === "user") {
+            parts.push(`### Anda\n\n${t}`);
+          } else if (m.role === "assistant") {
+            parts.push(`### AGY\n\n${t}`);
+          }
+        }
+        rawText = parts.join("\n\n---\n\n").trim();
+        kind = "conversation";
+      }
+
+      if (!rawText) return sendJson(res, 400, { ok: false, error: "Teks respons atau percakapan kosong." });
       if (rawText.length > 500000) return sendJson(res, 413, { ok: false, error: "Teks terlalu panjang untuk dibagikan." });
       const firstLine = rawText.split(/\r?\n/).find((l) => l.trim()) || "Respons AGY Web";
-      const title = String(body.title || firstLine).replace(/^#+\s*/, "").trim().slice(0, 100) || "Respons AGY Web";
-      const model = String(body.model || "").trim().slice(0, 80);
+      const title = String(body.title || defaultTitle || firstLine).replace(/^#+\s*/, "").trim().slice(0, 100) || "Respons AGY Web";
       const id = crypto.randomBytes(6).toString("base64url").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 10);
       try {
         fs.mkdirSync(sharesDir, { recursive: true });
-        const payload = { id, title, model, text: rawText, createdAt: Date.now() };
+        const payload = { id, title, model, kind, text: rawText, createdAt: Date.now() };
         fs.writeFileSync(path.join(sharesDir, `${id}.json`), JSON.stringify(payload), { encoding: "utf8", mode: 0o644 });
         const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
         const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
         const sharePath = `/share/${id}`;
         const shareUrl = host ? `${proto}://${host}${sharePath}` : sharePath;
-        return sendJson(res, 200, { ok: true, id, title, path: sharePath, url: shareUrl, createdAt: payload.createdAt });
+        return sendJson(res, 200, { ok: true, id, title, kind, path: sharePath, url: shareUrl, createdAt: payload.createdAt });
       } catch (e) {
         return sendJson(res, 500, { ok: false, error: e.message || "Gagal membuat link publik." });
       }
