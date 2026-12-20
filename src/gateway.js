@@ -365,16 +365,23 @@ function createGatewayManager(cfg) {
           "📚 *Sesi Tersimpan (10 terbaru):*",
           ...list.map((s, i) => `${i + 1}. ${s.title || "(tanpa judul)"} — \`${String(s.id || "").slice(0, 8)}\``),
           "",
-          "Gunakan `/resume <id>` untuk melanjutkan sesi."
+          "Gunakan `/resume <nomor>` atau `/resume <id>` untuk melanjutkan sesi."
         ].join("\n");
       }
       const query = cmdArg.toLowerCase();
-      const matched = sessions.find(s => {
-        const id = String(s.id || "").toLowerCase();
-        return id === query || id.startsWith(query);
-      });
+      let matched = null;
+      if (/^\d+$/.test(query)) {
+        const idx = parseInt(query, 10) - 1;
+        if (idx >= 0 && idx < sessions.length) matched = sessions[idx];
+      }
       if (!matched) {
-        return `❌ Sesi dengan ID \`${cmdArg}\` tidak ditemukan. Kirim \`/resume\` untuk melihat daftar sesi.`;
+        matched = sessions.find(s => {
+          const id = String(s.id || "").toLowerCase();
+          return id === query || id.startsWith(query);
+        });
+      }
+      if (!matched) {
+        return `❌ Sesi \`${cmdArg}\` tidak ditemukan. Kirim \`/resume\` untuk melihat daftar sesi.`;
       }
       const nextModel = normalizeModel(matched.model || model);
       chCfg.sessions[sessKey] = { convId: String(matched.id), model: nextModel, mode, effort };
