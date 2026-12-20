@@ -794,6 +794,103 @@ function createGatewayManager(cfg) {
     }
   }
 
+  function extractTelegramMedia(msg) {
+    if (!msg || typeof msg !== "object") return null;
+    if (msg.document && msg.document.file_id) {
+      return {
+        kind: "document",
+        fileId: msg.document.file_id,
+        fileName: msg.document.file_name || `document_${msg.document.file_unique_id || Date.now()}`,
+        mimeType: msg.document.mime_type || "",
+        fileSize: Number(msg.document.file_size || 0)
+      };
+    }
+    if (Array.isArray(msg.photo) && msg.photo.length) {
+      const best = msg.photo[msg.photo.length - 1];
+      return {
+        kind: "photo",
+        fileId: best.file_id,
+        fileName: `photo_${best.file_unique_id || Date.now()}.jpg`,
+        mimeType: "image/jpeg",
+        fileSize: Number(best.file_size || 0)
+      };
+    }
+    if (msg.video && msg.video.file_id) {
+      return {
+        kind: "video",
+        fileId: msg.video.file_id,
+        fileName: msg.video.file_name || `video_${msg.video.file_unique_id || Date.now()}.mp4`,
+        mimeType: msg.video.mime_type || "video/mp4",
+        fileSize: Number(msg.video.file_size || 0)
+      };
+    }
+    if (msg.video_note && msg.video_note.file_id) {
+      return {
+        kind: "video_note",
+        fileId: msg.video_note.file_id,
+        fileName: `video_note_${msg.video_note.file_unique_id || Date.now()}.mp4`,
+        mimeType: "video/mp4",
+        fileSize: Number(msg.video_note.file_size || 0)
+      };
+    }
+    if (msg.audio && msg.audio.file_id) {
+      return {
+        kind: "audio",
+        fileId: msg.audio.file_id,
+        fileName: msg.audio.file_name || `audio_${msg.audio.file_unique_id || Date.now()}.mp3`,
+        mimeType: msg.audio.mime_type || "audio/mpeg",
+        fileSize: Number(msg.audio.file_size || 0)
+      };
+    }
+    if (msg.voice && msg.voice.file_id) {
+      return {
+        kind: "voice",
+        fileId: msg.voice.file_id,
+        fileName: `voice_${msg.voice.file_unique_id || Date.now()}.ogg`,
+        mimeType: msg.voice.mime_type || "audio/ogg",
+        fileSize: Number(msg.voice.file_size || 0)
+      };
+    }
+    if (msg.animation && msg.animation.file_id) {
+      return {
+        kind: "animation",
+        fileId: msg.animation.file_id,
+        fileName: msg.animation.file_name || `animation_${msg.animation.file_unique_id || Date.now()}.mp4`,
+        mimeType: msg.animation.mime_type || "video/mp4",
+        fileSize: Number(msg.animation.file_size || 0)
+      };
+    }
+    return null;
+  }
+
+  async function downloadTelegramFile(token, media) {
+    const MAX_TG_FILE = 20 * 1024 * 1024;
+    if (media.fileSize && media.fileSize > MAX_TG_FILE) {
+      throw new Error(`Ukuran file terlalu besar (${(media.fileSize / 1024 / 1024).toFixed(1)} MB). Batas unduh Telegram Bot API adalah 20 MB.`);
+    }
+    const info = await tgApi(token, "getFile", { file_id: media.fileId });
+    const filePath = String(info?.file_path || "").trim();
+    if (!filePath) throw new Error("Telegram tidak mengembalikan file_path.");
+    const url = `https://api.telegram.org/file/bot${token}/${filePath}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`Gagal mengunduh file dari Telegram (${r.status}).`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const uploadDir = path.join(cfg.dataDir, "gateway-uploads");
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const ext = path.extname(media.fileName) || path.extname(filePath) || "";
+    const rawBase = path.basename(media.fileName, path.extname(media.fileName)).replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 60) || "file";
+    const safeName = `${rawBase}${ext}`;
+    const dest = path.join(uploadDir, `${Date.now()}_${safeName}`);
+    fs.writeFileSync(dest, buf);
+    return {
+      path: dest,
+      name: safeName,
+      size: buf.length,
+      kind: media.kind,
+      mimeType: media.mimeType || ""
+    };
+  }
+
   async function runTelegramLoop() {
     if (tgState.loopRunning) return;
     tgState.loopRunning = true;
@@ -834,7 +931,8 @@ function createGatewayManager(cfg) {
             if (!msg || !msg.chat) continue;
             const chatId = String(msg.chat.id);
             const text = String(msg.text || msg.caption || "").trim();
-            if (!text) continue;
+            const media = extractTelegramMedia(msg);
+            if (!text && !media) continue;
 
             const allow = db.telegram.allowedChatIds || [];
             if (allow.length === 0) {
@@ -846,8 +944,25 @@ function createGatewayManager(cfg) {
               continue;
             }
 
-            addLog("telegram", "info", `Pesan masuk dari ${chatId}: ${text.slice(0, 60)}`);
+            addLog("telegram", "info", `Pesan masuk dari ${chatId}: ${media ? `[${media.kind}:${media.fileName}] ` : ""}${text.slice(0, 60)}`);
             (async () => {
+              let promptToRun = text;
+              if (media) {
+                try {
+                  tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+                  const saved = await downloadTelegramFile(token, media);
+                  addLog("telegram", "info", `File Telegram tersimpan: ${saved.name} (${saved.size} bytes)`);
+                  const fileNote = `[File lampiran dari Telegram: ${saved.path} | nama: ${saved.name} | tipe: ${saved.kind}${saved.mimeType ? ` | mime: ${saved.mimeType}` : ""}]`;
+                  promptToRun = text
+                    ? `${text}\n\n${fileNote}`
+                    : `User mengirim file dari Telegram tanpa caption.\n${fileNote}\n\nSilakan periksa/baca file tersebut menggunakan tool yang sesuai lalu jelaskan isinya atau bantu tindak lanjutnya.`;
+                } catch (dlErr) {
+                  addLog("telegram", "error", `Gagal unduh file Telegram: ${dlErr.message}`);
+                  await sendTelegramText(token, chatId, `❌ Gagal mengunduh file dari Telegram: ${dlErr.message}`).catch(() => {});
+                  return;
+                }
+              }
+
               let liveMsgId = null;
               let lastSentAt = 0;
               let lastRendered = "";
@@ -911,7 +1026,7 @@ function createGatewayManager(cfg) {
               const reply = await runPromptForChannel(
                 "telegram",
                 chatId,
-                text,
+                promptToRun,
                 () => {
                   tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
                 },
