@@ -1244,9 +1244,20 @@ function createGatewayManager(cfg) {
               waState.status = "pairing";
               addLog("whatsapp", "info", `Pairing code dibuat untuk +${waState.pairingPhone}`);
             } catch (err) {
+              const rawMsg = String(err?.message || err || "");
+              const isRateLimit = /rate-overlimit|429|too many/i.test(rawMsg);
               waState.status = "error";
-              waState.lastError = `Gagal membuat pairing code: ${err.message}`;
+              waState.stopRequested = true;
+              if (waState.reconnectTimer) {
+                clearTimeout(waState.reconnectTimer);
+                waState.reconnectTimer = null;
+              }
+              waState.lastError = isRateLimit
+                ? "Terlalu sering meminta pairing code (rate-overlimit dari WhatsApp). Tunggu 10–30 menit lalu coba lagi, atau gunakan mode Scan QR Code."
+                : `Gagal membuat pairing code: ${rawMsg}`;
               addLog("whatsapp", "error", waState.lastError);
+              try { sock.end(); } catch (e) {}
+              if (waState.sock === sock) waState.sock = null;
             }
           } else if (waState.authMode !== "pairing") {
             try {
