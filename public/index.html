@@ -888,6 +888,21 @@
       </div>
     </div>
   </div>
+  <script>
+    // Failsafe: never leave splash screen stuck even if a script/CDN/API fails.
+    setTimeout(function () {
+      var el = document.getElementById("agy-splash");
+      if (el) {
+        el.classList.add("agy-splash-done");
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 460);
+      }
+      var app = document.getElementById("app");
+      var login = document.getElementById("login-screen");
+      if (app && login && app.classList.contains("hidden") && login.classList.contains("hidden")) {
+        login.classList.remove("hidden");
+      }
+    }, 3200);
+  </script>
 
   <!-- Login Screen -->
   <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:var(--md-surf-low)">
@@ -4120,41 +4135,78 @@
 
     let OVERVIEW_POLL_TIMER = null;
     async function checkSession() {
-      const r = await fetch("/api/session");
-      const d = await r.json();
-      if (d.bootId) checkBootId(d.bootId);
-      if (d.authenticated) {
-        document.getElementById("login-screen").classList.add("hidden");
-        document.getElementById("app").classList.remove("hidden");
-        await Promise.all([loadOverview(), loadChatSessionsList()]);
-        loadAgyModels(false);
-        loadBrainState().catch(() => {});
-        if (OVERVIEW_POLL_TIMER) clearInterval(OVERVIEW_POLL_TIMER);
-        OVERVIEW_POLL_TIMER = setInterval(() => {
-          if (!document.hidden) loadOverview().catch(() => {});
-        }, 15000);
-        const urlConv = new URLSearchParams(location.search).get("c");
-        if (urlConv && CHAT_STATE.convId !== urlConv) {
-          await openChatSession(urlConv, { silentMissing: true });
+      const loginEl = document.getElementById("login-screen");
+      const appEl = document.getElementById("app");
+      const errEl = document.getElementById("login-err");
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+      try {
+        const r = await fetch("/api/session", { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        if (d.bootId) checkBootId(d.bootId);
+        if (d.authenticated) {
+          if (loginEl) loginEl.classList.add("hidden");
+          if (appEl) appEl.classList.remove("hidden");
+          await Promise.allSettled([loadOverview(), loadChatSessionsList()]);
+          try { loadAgyModels(false); } catch (e) {}
+          try { loadBrainState().catch(() => {}); } catch (e) {}
+          if (OVERVIEW_POLL_TIMER) clearInterval(OVERVIEW_POLL_TIMER);
+          OVERVIEW_POLL_TIMER = setInterval(() => {
+            if (!document.hidden) loadOverview().catch(() => {});
+          }, 15000);
+          const urlConv = new URLSearchParams(location.search).get("c");
+          if (urlConv && CHAT_STATE.convId !== urlConv) {
+            await openChatSession(urlConv, { silentMissing: true }).catch(() => {});
+          }
+          if (new URLSearchParams(location.search).get("tab") === "vault") openVaultModal();
+        } else {
+          if (OVERVIEW_POLL_TIMER) { clearInterval(OVERVIEW_POLL_TIMER); OVERVIEW_POLL_TIMER = null; }
+          if (loginEl) loginEl.classList.remove("hidden");
+          if (appEl) appEl.classList.add("hidden");
         }
-        if (new URLSearchParams(location.search).get("tab") === "vault") openVaultModal();
-      } else {
+      } catch (e) {
         if (OVERVIEW_POLL_TIMER) { clearInterval(OVERVIEW_POLL_TIMER); OVERVIEW_POLL_TIMER = null; }
-        document.getElementById("login-screen").classList.remove("hidden");
-        document.getElementById("app").classList.add("hidden");
+        if (loginEl) loginEl.classList.remove("hidden");
+        if (appEl) appEl.classList.add("hidden");
+        if (errEl) {
+          errEl.textContent = "Gagal terhubung ke server. Pastikan server aktif lalu muat ulang.";
+          errEl.classList.remove("hidden");
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (window.lucide) {
+          try { lucide.createIcons(); } catch (e) {}
+        }
+        hideAgySplash();
       }
-      lucide.createIcons();
-      hideAgySplash();
     }
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const pw = document.getElementById("login-pw").value;
       const err = document.getElementById("login-err");
+      const btn = e.target.querySelector("button[type='submit']");
       err.classList.add("hidden");
-      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
-      if (r.ok) checkSession();
-      else { err.textContent = "Password salah!"; err.classList.remove("hidden"); }
+      if (btn) btn.disabled = true;
+      try {
+        const r = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pw })
+        });
+        if (r.ok) {
+          await checkSession();
+        } else {
+          err.textContent = r.status === 401 ? "Password salah!" : `Gagal masuk (HTTP ${r.status}).`;
+          err.classList.remove("hidden");
+        }
+      } catch (ex) {
+        err.textContent = "Koneksi ke server gagal. Coba lagi.";
+        err.classList.remove("hidden");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     });
 
     async function restartWebServer() {
