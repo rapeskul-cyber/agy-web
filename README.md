@@ -8,7 +8,7 @@
 Open-source **Web UI** for the official **Google Antigravity CLI (`agy`)** — zero external npm dependencies on the backend, clean white emoji-free interface, and cross-platform across **Termux (Android)**, **Linux**, **macOS**, and **Windows**.
 
 > [!IMPORTANT]
-> **Prerequisite — Official `agy` CLI Required:** AGY Web does **not** bundle or install the Google Antigravity CLI automatically. Before using AGY Web, you must already have the official **`agy` CLI** installed and accessible in your `PATH` (or set via `AGY_BIN`). You do **not** need the Antigravity Desktop IDE — only the `agy` CLI binary.
+> **Prerequisite — Official `agy` CLI Required:** AGY Web does **not** bundle the Google Antigravity CLI inside this repo and does **not** require the Antigravity Desktop IDE — only the `agy` CLI binary in your `PATH` (or `AGY_BIN`). If `agy` is missing, `install.sh`, `install.ps1`, `install.cmd`, and `agy-web setup` now **auto-detect it** and offer an interactive prompt to install the latest version for your OS (official installer on Linux/macOS/Windows, or native Termux community / `proot-distro` options on Android).
 
 ## Why Official CLI Wrapper?
 
@@ -70,7 +70,7 @@ npx --yes github:rapeskul-cyber/agy-web
 pkg update && pkg install -y nodejs git curl
 curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
 ```
-*(In Termux, `install.sh` automatically assists with installing `nodejs` and `git` if missing and registers the global `agy-web` command.)*
+*(In Termux, `install.sh` automatically installs `nodejs` and `git` if missing and registers the global `agy-web` command. If `agy` CLI is not found yet, it prompts you to choose **`[1]` native Termux** via the unofficial community installer `wallentx/antigravity-cli-termux` (VA39/Bionic compatibility) or **`[2]` `proot-distro` Ubuntu/Debian** with the official Google installer.)*
 
 ### 3. Ubuntu / Debian Linux
 ```bash
@@ -238,7 +238,7 @@ See [`.env.example`](./.env.example) for configuration keys (`HOST`, `PORT`, `WO
 - **Built-In Same-Origin Desktop VNC (`/vnc/`)**: Zero-external-domain WebSocket/RFB bridge & reverse proxy with 1-click start/stop for `Xtigervnc` / `noVNC`.
 - **Scheduled Tasks (Cron)**: Persistent scheduler for AGY prompts or bash commands with quick templates, search, formatted Markdown output rendering, and execution history management (view/copy/delete single/clear all).
 - **Multi-Account Vault & Quota Monitor**: Store multiple AGY accounts in local `data/agy_vault.json`, switch ON/OFF, OAuth login via CLI, and monitor 5-hour & weekly quota limits (`/usage`).
-- **Multi-Harness Session Import (`/import`)**: Import and continue sessions from **Antigravity CLI** (native `--conversation` resume), **Antigravity App/IDE**, **Hermes Agent**, **Claude Code**, **Codex CLI**, **Gemini CLI**, or `.json`/`.jsonl`/`.md` transcripts.
+- **Multi-Harness Session Import (`/import`)**: Import and continue sessions from **Antigravity CLI** (native `--conversation` resume), **Antigravity App/IDE**, **Hermes Agent**, **Claude Code**, **Codex CLI**, **Gemini CLI**, or `.json`/`.jsonl`/`.md` transcripts — plus **bulk multi-select delete** (`POST /api/agy/chat/import/delete-bulk`) to clean up multiple AGY CLI/IDE server sessions at once.
 - **Slash Commands (`/`)**: `/help`, `/usage`, `/quota`, `/credits`, `/context`, `/clear`, `/rename`, `/resume`, `/import`, `/fork`, `/rewind`, `/compact`, `/copy`, `/diff`, `/tasks`, `/add-dir`, `/cd`, `/model`, `/effort`, `/mode`, `/reasoning`, `/config`, `/skills`, `/agents`, `/hooks`, `/permissions`, `/plugin`, `/changelog`, `/plan`, `/btw`, `/logout`.
 - **Channel Gateway (Telegram & WhatsApp)** (`src/gateway.js`)
   - **Telegram Bot (zero-dependency long polling):** Works without a public webhook/domain. Enforces strict whitelist (silent drop when empty or unauthorized), full slash command parity (including `/resume <number|id>`, `/mode`, `/effort`, `/task` → `/tasks`, and rejecting unknown `/` commands instead of forwarding them as plain text).
