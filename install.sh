@@ -80,6 +80,22 @@ if ! command -v agy >/dev/null 2>&1; then
     CAN_PROMPT=2
   fi
 
+  prompt_tty() {
+    local prompt_text="$1"
+    local __var_name="$2"
+    local __input=""
+    if [ "$CAN_PROMPT" -eq 1 ]; then
+      # Buang newline/karakter sisa di buffer (mis. hasil paste atau Enter ganda di web terminal)
+      while read -r -t 0.01 -n 1 _ 2>/dev/null; do :; done
+      read -r -p "$prompt_text" __input || true
+    elif [ "$CAN_PROMPT" -eq 2 ]; then
+      while read -r -t 0.01 -n 1 _ </dev/tty 2>/dev/null; do :; done
+      read -r -p "$prompt_text" __input </dev/tty || true
+    fi
+    __input="${__input//$'\r'/}"
+    printf -v "$__var_name" '%s' "$__input"
+  }
+
   IS_TERMUX=0
   if [ -n "${TERMUX_VERSION:-}" ] || [ -d "/data/data/com.termux" ]; then
     IS_TERMUX=1
@@ -92,11 +108,7 @@ if ! command -v agy >/dev/null 2>&1; then
     echo "  [Enter] Lewati"
     if [ "$CAN_PROMPT" -ne 0 ]; then
       TERMUX_CHOICE=""
-      if [ "$CAN_PROMPT" -eq 1 ]; then
-        read -r -p "Pilih [1/2/Enter]: " TERMUX_CHOICE || true
-      else
-        read -r -p "Pilih [1/2/Enter]: " TERMUX_CHOICE </dev/tty || true
-      fi
+      prompt_tty "Pilih [1/2/Enter]: " TERMUX_CHOICE
       case "$TERMUX_CHOICE" in
         1)
           echo "==> Menginstall 'agy' CLI native Termux (komunitas)..."
@@ -124,11 +136,7 @@ if ! command -v agy >/dev/null 2>&1; then
     echo "Perintah resmi (Linux/macOS): curl -fsSL https://antigravity.google/cli/install.sh | bash"
     if [ "$CAN_PROMPT" -ne 0 ]; then
       INSTALL_AGY=""
-      if [ "$CAN_PROMPT" -eq 1 ]; then
-        read -r -p "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]: " INSTALL_AGY || true
-      else
-        read -r -p "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]: " INSTALL_AGY </dev/tty || true
-      fi
+      prompt_tty "Download & install 'agy' CLI resmi versi terbaru sekarang? [y/N]: " INSTALL_AGY
       if [[ "$INSTALL_AGY" =~ ^[Yy]([Ee][Ss]|[Aa])?$ ]]; then
         echo "==> Menginstall 'agy' CLI resmi..."
         curl -fsSL https://antigravity.google/cli/install.sh | bash || {
