@@ -1092,9 +1092,16 @@
               <div class="text-[10px] mono leading-tight" style="color:var(--md-subtext)"><span id="sb-repo-ver">GitHub</span> <span id="sb-repo-sha"></span></div>
             </div>
           </a>
-          <button type="button" id="btn-check-update" onclick="onUpdateButtonClick()"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border m3-hover transition shrink-0"
-            style="border-color:var(--md-outline-variant);color:var(--md-text)" title="Periksa pembaruan dari GitHub">Cek</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="btn-update-history" onclick="openUpdateModal('history')"
+              class="w-7 h-7 rounded-lg flex items-center justify-center border m3-hover transition shrink-0"
+              style="border-color:var(--md-outline-variant);color:var(--md-subtext)" title="Lihat riwayat update">
+              <i data-lucide="history" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" id="btn-check-update" onclick="onUpdateButtonClick()"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border m3-hover transition shrink-0"
+              style="border-color:var(--md-outline-variant);color:var(--md-text)" title="Periksa pembaruan dari GitHub">Cek</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -1144,6 +1151,14 @@
             <button type="button" onclick="closeUpdateModal()" class="p-1.5 rounded-lg m3-hover shrink-0" style="color:var(--md-subtext)" aria-label="Tutup">
               <i data-lucide="x" class="w-4 h-4"></i>
             </button>
+          </div>
+          <div id="upd-modal-tabs" class="px-4 pt-2 flex items-center gap-1 shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
+            <button type="button" id="upd-tab-latest" onclick="switchUpdateModalTab('latest')"
+              class="px-3 py-1.5 text-[11.5px] font-semibold rounded-t-lg border-b-2 transition"
+              style="border-color:var(--md-primary);color:var(--md-primary)">Update Baru</button>
+            <button type="button" id="upd-tab-history" onclick="switchUpdateModalTab('history')"
+              class="px-3 py-1.5 text-[11.5px] font-semibold rounded-t-lg border-b-2 transition"
+              style="border-color:transparent;color:var(--md-subtext)">Riwayat Update</button>
           </div>
           <div id="upd-modal-summary" class="px-4 py-2.5 flex items-center gap-2 flex-wrap shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)"></div>
           <div id="upd-modal-body" class="p-4 overflow-y-auto space-y-4 text-xs flex-1 min-h-0"></div>
@@ -3337,26 +3352,79 @@
       if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
       return `${Math.floor(diff / 86400)} hari lalu`;
     }
-    function openUpdateModal() {
+    let UPDATE_MODAL_TAB = "latest";
+    let UPDATE_HISTORY_CACHE = null;
+    let UPDATE_HISTORY_LOADING = false;
+    let UPDATE_HISTORY_FILTER = "all";
+
+    function openUpdateModal(tab) {
       const m = document.getElementById("update-modal");
       if (!m) return;
+      if (tab === "history" || tab === "latest") {
+        UPDATE_MODAL_TAB = tab;
+      } else {
+        UPDATE_MODAL_TAB = (UPDATE_INFO && UPDATE_INFO.updateAvailable) ? "latest" : "history";
+      }
       renderUpdateModal();
       m.classList.remove("hidden");
+      if (UPDATE_MODAL_TAB === "history" && !UPDATE_HISTORY_CACHE && !UPDATE_HISTORY_LOADING) {
+        loadUpdateHistory();
+      }
       lucide.createIcons();
     }
     function closeUpdateModal() {
       const m = document.getElementById("update-modal");
       if (m) m.classList.add("hidden");
     }
+    function switchUpdateModalTab(tab) {
+      UPDATE_MODAL_TAB = tab === "history" ? "history" : "latest";
+      renderUpdateModal();
+      if (UPDATE_MODAL_TAB === "history" && !UPDATE_HISTORY_CACHE && !UPDATE_HISTORY_LOADING) {
+        loadUpdateHistory();
+      }
+    }
+    function setUpdateHistoryFilter(filter) {
+      UPDATE_HISTORY_FILTER = filter || "all";
+      renderUpdateModal();
+    }
+    async function loadUpdateHistory(force = false) {
+      if (UPDATE_HISTORY_LOADING) return;
+      if (UPDATE_HISTORY_CACHE && !force) return;
+      UPDATE_HISTORY_LOADING = true;
+      renderUpdateModal();
+      try {
+        const r = await fetch("/api/update/history?limit=40");
+        if (r.ok) {
+          const d = await r.json();
+          if (d && Array.isArray(d.commits)) {
+            UPDATE_HISTORY_CACHE = d;
+          }
+        }
+      } catch (e) {
+        // fallback ke UPDATE_INFO.localChangelog di renderUpdateModal
+      } finally {
+        UPDATE_HISTORY_LOADING = false;
+        const m = document.getElementById("update-modal");
+        if (m && !m.classList.contains("hidden")) renderUpdateModal();
+      }
+    }
     function renderUpdateModal() {
       const d = UPDATE_INFO || {};
       const hasUpd = Boolean(d.updateAvailable);
       const localVer = d.version ? `v${d.version}` : "v1.0";
       const remoteVer = d.remoteVersion ? `v${d.remoteVersion}` : localVer;
-      const items = hasUpd
-        ? (Array.isArray(d.changelog) && d.changelog.length ? d.changelog : [])
-        : (Array.isArray(d.localChangelog) ? d.localChangelog : []);
-      const sum = d.summary || { total: items.length, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 };
+      const isHistory = UPDATE_MODAL_TAB === "history";
+
+      const tabLatest = document.getElementById("upd-tab-latest");
+      const tabHistory = document.getElementById("upd-tab-history");
+      if (tabLatest) {
+        tabLatest.style.borderColor = !isHistory ? "var(--md-primary)" : "transparent";
+        tabLatest.style.color = !isHistory ? "var(--md-primary)" : "var(--md-subtext)";
+      }
+      if (tabHistory) {
+        tabHistory.style.borderColor = isHistory ? "var(--md-primary)" : "transparent";
+        tabHistory.style.color = isHistory ? "var(--md-primary)" : "var(--md-subtext)";
+      }
 
       const titleEl = document.getElementById("upd-modal-title");
       const pillEl = document.getElementById("upd-modal-pill");
@@ -3366,28 +3434,123 @@
       const ghEl = document.getElementById("upd-modal-gh-link");
       const applyBtn = document.getElementById("upd-modal-apply");
 
-      if (titleEl) titleEl.textContent = hasUpd ? "Pembaruan Tersedia" : "Versi Terbaru Terpasang";
+      if (titleEl) {
+        titleEl.textContent = isHistory
+          ? "Riwayat Update"
+          : (hasUpd ? "Pembaruan Tersedia" : "Versi Terbaru Terpasang");
+      }
       if (pillEl) {
-        if (hasUpd) {
-          pillEl.textContent = `+${d.aheadBy || items.length || 1} update`;
+        if (!isHistory && hasUpd) {
+          const cnt = d.aheadBy || (d.changelog ? d.changelog.length : 1) || 1;
+          pillEl.textContent = `+${cnt} update`;
           pillEl.classList.remove("hidden");
+        } else if (isHistory) {
+          const hCount = (UPDATE_HISTORY_CACHE?.commits || d.localChangelog || []).length;
+          if (hCount) {
+            pillEl.textContent = `${hCount} commit`;
+            pillEl.classList.remove("hidden");
+          } else {
+            pillEl.classList.add("hidden");
+          }
         } else {
           pillEl.classList.add("hidden");
         }
       }
       if (subEl) {
-        if (hasUpd) {
+        if (isHistory) {
+          subEl.textContent = `${localVer}${d.localSha ? ` · ${d.localSha}` : ""} · ${d.repo || "rapeskul-cyber/agy-web"} (${d.branch || "main"})`;
+        } else if (hasUpd) {
           subEl.textContent = `${localVer} (${d.localSha || "lokal"}) → ${remoteVer} (${d.remoteSha || "terbaru"})`;
         } else {
           subEl.textContent = `${localVer}${d.localSha ? ` · ${d.localSha}` : ""} · Sudah sinkron dengan ${d.repo || "origin/main"}`;
         }
       }
       if (ghEl) {
-        ghEl.href = (hasUpd && d.compareUrl) ? d.compareUrl : (d.repoUrl || "https://github.com/rapeskul-cyber/agy-web");
+        const repoUrl = d.repoUrl || "https://github.com/rapeskul-cyber/agy-web";
+        ghEl.href = isHistory
+          ? `${repoUrl}/commits/${encodeURIComponent(d.branch || "main")}`
+          : ((hasUpd && d.compareUrl) ? d.compareUrl : repoUrl);
       }
       if (applyBtn) {
         applyBtn.classList.toggle("hidden", !hasUpd);
       }
+
+      if (isHistory) {
+        const histCommits = (UPDATE_HISTORY_CACHE && Array.isArray(UPDATE_HISTORY_CACHE.commits) && UPDATE_HISTORY_CACHE.commits.length)
+          ? UPDATE_HISTORY_CACHE.commits
+          : (Array.isArray(d.localChangelog) ? d.localChangelog : []);
+        const histSum = UPDATE_HISTORY_CACHE?.summary || d.summary || { total: histCommits.length, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 };
+        const otherCnt = (histSum.perf || 0) + (histSum.improve || 0) + (histSum.docs || 0) + (histSum.other || 0);
+        if (sumEl) {
+          const mkBtn = (key, label, count) => {
+            const active = UPDATE_HISTORY_FILTER === key;
+            const st = active
+              ? "background:var(--md-pri-cont);color:var(--md-on-pri-cont);border:1px solid transparent"
+              : "background:var(--md-surf);color:var(--md-subtext);border:1px solid var(--md-outline)";
+            return `<button type="button" onclick="setUpdateHistoryFilter('${key}')" class="px-2 py-0.5 rounded-full text-[11px] font-semibold transition" style="${st}">${label} (${count})</button>`;
+          };
+          sumEl.innerHTML = [
+            mkBtn("all", "Semua", histCommits.length),
+            mkBtn("feat", "✨ Fitur", histSum.feat || 0),
+            mkBtn("fix", "🛠️ Fix", histSum.fix || 0),
+            mkBtn("other", "⚡ Lainnya", otherCnt)
+          ].join("");
+        }
+        if (bodyEl) {
+          if (UPDATE_HISTORY_LOADING && !histCommits.length) {
+            bodyEl.innerHTML = `<div class="p-6 text-center text-xs" style="color:var(--md-subtext)">Memuat riwayat update...</div>`;
+            return;
+          }
+          const filtered = histCommits.filter((it) => {
+            if (UPDATE_HISTORY_FILTER === "feat") return it.type === "feat";
+            if (UPDATE_HISTORY_FILTER === "fix") return it.type === "fix";
+            if (UPDATE_HISTORY_FILTER === "other") return it.type !== "feat" && it.type !== "fix";
+            return true;
+          });
+          if (!filtered.length) {
+            bodyEl.innerHTML = `<div class="p-4 rounded-xl text-center" style="background:var(--md-surf-low);color:var(--md-subtext)">Belum ada riwayat commit untuk filter ini.</div>`;
+            return;
+          }
+          const rows = filtered.map((it) => {
+            const bg = it.type === "feat" ? "var(--md-pri-cont)" : (it.type === "fix" ? "var(--md-tert-cont)" : "var(--md-surf-high)");
+            const fg = it.type === "feat" ? "var(--md-on-pri-cont)" : (it.type === "fix" ? "var(--md-on-tert-cont)" : "var(--md-subtext)");
+            const badge = it.label || (it.type === "feat" ? "Fitur" : (it.type === "fix" ? "Fix" : "Lainnya"));
+            const scopeHtml = it.scope
+              ? `<span class="mono text-[10px] px-1.5 py-0.5 rounded-md font-semibold shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)">${escUpdateHtml(it.scope)}</span>`
+              : "";
+            const shaUrl = it.url || (d.repoUrl && it.fullSha ? `${d.repoUrl}/commit/${it.fullSha}` : "");
+            const shaHtml = it.sha
+              ? (shaUrl
+                ? `<a href="${escUpdateHtml(shaUrl)}" target="_blank" rel="noopener" class="mono text-[10px] hover:underline shrink-0" style="color:var(--md-primary)">${escUpdateHtml(it.sha)}</a>`
+                : `<span class="mono text-[10px] shrink-0" style="color:var(--md-subtext)">${escUpdateHtml(it.sha)}</span>`)
+              : "";
+            const rel = fmtUpdateRelTime(it.date);
+            const authorHtml = it.author ? `<span>${escUpdateHtml(it.author)}</span>` : "";
+            return `
+              <div class="px-3 py-2.5 flex items-start gap-2.5">
+                <span class="text-[10px] px-1.5 py-0.5 rounded-md font-semibold shrink-0 mt-0.5" style="background:${bg};color:${fg}">${escUpdateHtml(badge)}</span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[12px] leading-snug break-words" style="color:var(--md-text)">${escUpdateHtml(it.title || it.subject)}</span>
+                    ${scopeHtml}
+                  </div>
+                  <div class="flex items-center gap-2 mt-0.5 text-[10px] flex-wrap" style="color:var(--md-subtext)">
+                    ${shaHtml}
+                    ${rel ? `<span>${escUpdateHtml(rel)}</span>` : ""}
+                    ${authorHtml}
+                  </div>
+                </div>
+              </div>`;
+          }).join("");
+          bodyEl.innerHTML = `<div class="rounded-xl overflow-hidden divide-y" style="border:1px solid var(--md-outline);background:var(--md-surf)">${rows}</div>`;
+        }
+        return;
+      }
+
+      const items = hasUpd
+        ? (Array.isArray(d.changelog) && d.changelog.length ? d.changelog : [])
+        : (Array.isArray(d.localChangelog) ? d.localChangelog : []);
+      const sum = d.summary || { total: items.length, feat: 0, fix: 0, perf: 0, improve: 0, docs: 0, other: 0 };
 
       if (sumEl) {
         const otherCnt = (sum.perf || 0) + (sum.improve || 0) + (sum.docs || 0) + (sum.other || 0);

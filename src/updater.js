@@ -128,22 +128,43 @@ function summarizeCommits(items) {
   return s;
 }
 
-function readLocalRecentCommits(projectRoot, limit = 10) {
+function readLocalRecentCommits(projectRoot, limit = 30) {
   try {
-    const out = gitRun(projectRoot, ["log", `-n`, String(limit), "--format=%H%x1f%h%x1f%cI%x1f%s"]);
+    const out = gitRun(projectRoot, ["log", `-n`, String(limit), "--format=%H%x1f%h%x1f%cI%x1f%an%x1f%s"]);
     if (!out) return [];
     return out.split(/\r?\n/).filter(Boolean).map((line) => {
-      const [fullSha, sha, date, msg] = line.split("\x1f");
+      const [fullSha, sha, date, author, msg] = line.split("\x1f");
       return {
         fullSha: fullSha || "",
         sha: sha || "",
         date: date || "",
+        author: author || "",
         ...classifyCommitMessage(msg || "")
       };
     });
   } catch (e) {
     return [];
   }
+}
+
+async function fetchGithubHistory(repoSlug, branch, limit = 40) {
+  const safeLimit = Math.max(5, Math.min(100, Number(limit) || 40));
+  const j = await fetchJson(
+    `https://api.github.com/repos/${repoSlug}/commits?sha=${encodeURIComponent(branch)}&per_page=${safeLimit}`,
+    7000
+  );
+  if (!Array.isArray(j)) return [];
+  return j.map((c) => {
+    const fullSha = String(c.sha || "");
+    return {
+      fullSha,
+      sha: fullSha.slice(0, 7),
+      date: c.commit?.committer?.date || c.commit?.author?.date || "",
+      author: c.commit?.author?.name || c.author?.login || "",
+      url: c.html_url || `https://github.com/${repoSlug}/commit/${fullSha}`,
+      ...classifyCommitMessage(c.commit?.message || "")
+    };
+  });
 }
 
 async function fetchGithubCommit(repoSlug, branch) {
@@ -382,7 +403,42 @@ function createUpdater(cfg) {
     };
   }
 
-  return { getLocalInfo, check, apply };
+  async function getHistory(limit = 40) {
+    const safeLimit = Math.max(5, Math.min(100, Number(limit) || 40));
+    const local = getLocalInfo();
+    let commits = [];
+    let source = "local";
+    if (local.isGit) {
+      commits = readLocalRecentCommits(projectRoot, safeLimit).map((c) => ({
+        ...c,
+        url: c.fullSha ? `${local.repoUrl}/commit/${c.fullSha}` : local.repoUrl
+      }));
+    }
+    if (!commits.length) {
+      try {
+        commits = await fetchGithubHistory(local.repo, local.branch, safeLimit);
+        source = "github";
+      } catch (e) {
+        return {
+          ok: false,
+          ...local,
+          source: "none",
+          commits: [],
+          summary: summarizeCommits([]),
+          error: e.message || "Gagal memuat riwayat update."
+        };
+      }
+    }
+    return {
+      ok: true,
+      ...local,
+      source,
+      commits,
+      summary: summarizeCommits(commits)
+    };
+  }
+
+  return { getLocalInfo, check, apply, getHistory };
 }
 
 module.exports = { createUpdater };

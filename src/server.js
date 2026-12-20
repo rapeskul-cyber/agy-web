@@ -660,6 +660,11 @@ function copyCode(btn) {
       return sendJson(res, 200, await updater.check(force));
     }
 
+    if (url.pathname === "/api/update/history" && req.method === "GET") {
+      const limit = parseInt(url.searchParams.get("limit") || "40", 10) || 40;
+      return sendJson(res, 200, await updater.getHistory(limit));
+    }
+
     if (url.pathname === "/api/update/apply" && req.method === "POST") {
       return sendJson(res, 200, await updater.apply());
     }
