@@ -91,7 +91,13 @@ function extractAgyResponse(stdout, stderr) {
       } catch (e2) {}
     }
   }
-  const finalText = String(text || "").trim() || agy.stripNoise(stderr || "").trim();
+  let finalText = String(text || "").trim() || agy.stripNoise(stderr || "").trim();
+  const usageIdx = finalText.indexOf("Usage of agy:");
+  if (usageIdx > 0) {
+    finalText = finalText.slice(0, usageIdx).trim();
+  } else if (usageIdx === 0) {
+    finalText = finalText.split(/\r?\n/)[0].trim();
+  }
   return { text: finalText, convId };
 }
 
@@ -229,6 +235,16 @@ function createGatewayManager(cfg) {
     const trimmed = String(promptText || "").trim();
     const lower = trimmed.toLowerCase();
 
+    if (lower === "/help" || lower === "/start") {
+      return [
+        "🤖 *Perintah AGY Gateway*",
+        "• `/id` — Lihat ID chat / nomor kamu",
+        "• `/status` — Lihat channel, model, dan sesi aktif",
+        "• `/model <nama>` — Ganti model untuk chat ini",
+        "• `/new` atau `/reset` — Mulai sesi baru",
+        "• `/help` — Tampilkan daftar perintah ini"
+      ].join("\n");
+    }
     if (lower === "/id") {
       return `ID ${channel === "telegram" ? "Chat Telegram" : "WhatsApp"} kamu: \`${sessKey}\``;
     }
@@ -262,7 +278,7 @@ function createGatewayManager(cfg) {
     try {
       const args = ["--dangerously-skip-permissions", "--output-format", "json"];
       if (model) args.push("--model", model);
-      if (convId && /^[a-zA-Z0-9_-]+$/.test(convId)) args.push("--conversation-id", convId);
+      if (convId && /^[a-zA-Z0-9_-]+$/.test(convId)) args.push("--conversation", convId);
       args.push("-p", trimmed);
 
       const res = await agy.execAsync(cfg.agyBin, args, {
