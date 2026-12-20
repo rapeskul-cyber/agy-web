@@ -229,10 +229,10 @@ function createUpdater(cfg) {
   }
 
   async function check(force = false) {
-    if (!force && cache && Date.now() - cacheAt < CHECK_CACHE_MS) {
+    const local = getLocalInfo();
+    if (!force && cache && Date.now() - cacheAt < CHECK_CACHE_MS && cache.localFullSha === local.localFullSha) {
       return cache;
     }
-    const local = getLocalInfo();
     const out = {
       ok: true,
       ...local,
@@ -295,9 +295,42 @@ function createUpdater(cfg) {
         const ls = await gitExecAsync(projectRoot, ["ls-remote", "origin", `refs/heads/${local.branch}`], 8000);
         if (ls.ok && ls.stdout) {
           const fullSha = ls.stdout.split(/\s+/)[0] || "";
+          out.remoteFullSha = fullSha;
           out.remoteSha = fullSha.slice(0, 7);
           if (local.localFullSha && fullSha) {
             out.updateAvailable = local.localFullSha !== fullSha;
+          }
+          if (out.updateAvailable) {
+            let localDiff = [];
+            if (local.localFullSha && fullSha) {
+              try {
+                const raw = gitRun(projectRoot, ["log", `${local.localFullSha}..${fullSha}`, "-n", "30", "--format=%H%x1f%h%x1f%cI%x1f%s"]);
+                if (raw) {
+                  localDiff = raw.split(/\r?\n/).filter(Boolean).map((line) => {
+                    const [cFull, cSha, cDate, cMsg] = line.split("\x1f");
+                    return {
+                      fullSha: cFull || "",
+                      sha: cSha || "",
+                      date: cDate || "",
+                      url: `${local.repoUrl}/commit/${cFull}`,
+                      ...classifyCommitMessage(cMsg || "")
+                    };
+                  });
+                }
+              } catch (e) {}
+            }
+            out.compareUrl = `${local.repoUrl}/compare/${local.localSha || local.branch}...${out.remoteSha}`;
+            if (localDiff.length) {
+              out.aheadBy = localDiff.length;
+              out.changelog = localDiff;
+              out.remoteMessage = localDiff[0].subject || "";
+              out.remoteDate = localDiff[0].date || "";
+              out.summary = summarizeCommits(localDiff);
+            } else {
+              out.aheadBy = 1;
+              out.remoteMessage = `Commit baru ${out.remoteSha} tersedia di GitHub (detail API sedang dibatasi: ${apiErr.message || "limit"}).`;
+              out.summary = summarizeCommits([]);
+            }
           }
         } else {
           out.error = apiErr.message || "Gagal memeriksa update.";
