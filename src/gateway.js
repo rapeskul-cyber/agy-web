@@ -138,6 +138,7 @@ function extractAgyResponse(stdout, stderr) {
     if (parsed && typeof parsed === "object") {
       if (parsed.response) text = String(parsed.response);
       else if (parsed.text) text = String(parsed.text);
+      else if (parsed.error) text = `❌ ${String(parsed.error)}`;
       if (parsed.conversation_id) convId = String(parsed.conversation_id);
       else if (parsed.conversationId) convId = String(parsed.conversationId);
       else if (parsed.session_id) convId = String(parsed.session_id);
@@ -300,9 +301,11 @@ function createGatewayManager(cfg) {
     }
 
     const trimmed = String(promptText || "").trim();
-    const lower = trimmed.toLowerCase();
+    const cmdMatch = trimmed.match(/^\/([a-zA-Z0-9_-]+)(?:@[a-zA-Z0-9_]+)?(?:\s+([\s\S]*))?$/);
+    const cmdName = cmdMatch ? cmdMatch[1].toLowerCase() : "";
+    const cmdArg = cmdMatch ? String(cmdMatch[2] || "").trim() : "";
 
-    if (lower === "/help" || lower === "/start") {
+    if (cmdName === "help" || cmdName === "start") {
       return [
         "🤖 *Daftar Lengkap Slash Command AGY Gateway*",
         "",
@@ -310,7 +313,7 @@ function createGatewayManager(cfg) {
         "• `/id` — Lihat ID chat / nomor kamu",
         "• `/status` — Channel, model, & sesi aktif",
         "• `/new` / `/clear` / `/reset` — Mulai sesi baru",
-        "• `/resume` — Daftar sesi tersimpan",
+        "• `/resume [id]` — Daftar sesi atau lanjutkan sesi by ID",
         "• `/rename <judul>` — Ganti nama sesi aktif",
         "• `/model [nama]` — Lihat atau ganti model",
         "• `/mode [auto|accept-edits|plan]` — Ganti mode eksekusi",
@@ -335,15 +338,15 @@ function createGatewayManager(cfg) {
         "• `/plan`, `/grill-me`, `/goal`, `/boost`, `/swarm`, `/teamwork`, `/btw`, `/compact`, `/schedule`, `/learn`, `/agy-customizations`, `/antigravity-guide`"
       ].join("\n");
     }
-    if (lower === "/id") {
+    if (cmdName === "id") {
       return `ID ${channel === "telegram" ? "Chat Telegram" : "WhatsApp"} kamu: \`${sessKey}\``;
     }
-    if (lower === "/new" || lower === "/reset" || lower === "/clear") {
+    if (cmdName === "new" || cmdName === "reset" || cmdName === "clear") {
       delete chCfg.sessions[sessKey];
       saveDb(db);
       return "✅ Sesi baru dimulai. Silakan kirim pertanyaan berikutnya.";
     }
-    if (lower === "/status" || lower === "/config") {
+    if (cmdName === "status" || cmdName === "config") {
       return [
         `📡 Channel: ${channel === "telegram" ? "Telegram" : "WhatsApp"}`,
         `🤖 Model: ${model || "(default CLI)"}`,
@@ -352,42 +355,58 @@ function createGatewayManager(cfg) {
         `📁 Workspace: ${cfg.workspaceDir}`
       ].join("\n");
     }
-    if (lower === "/resume") {
+    if (cmdName === "resume" || cmdName === "switch" || cmdName === "conversation") {
       const sdb = agy.loadChatSessions(cfg);
-      const list = (sdb.sessions || []).slice(0, 10);
-      if (!list.length) return "ℹ️ Belum ada sesi tersimpan.";
-      return [
-        "📚 *Sesi Tersimpan (10 terbaru):*",
-        ...list.map((s, i) => `${i + 1}. ${s.title || "(tanpa judul)"} — \`${String(s.id || "").slice(0, 8)}\``)
-      ].join("\n");
+      const sessions = Array.isArray(sdb.sessions) ? sdb.sessions : [];
+      if (!cmdArg) {
+        const list = sessions.slice(0, 10);
+        if (!list.length) return "ℹ️ Belum ada sesi tersimpan.";
+        return [
+          "📚 *Sesi Tersimpan (10 terbaru):*",
+          ...list.map((s, i) => `${i + 1}. ${s.title || "(tanpa judul)"} — \`${String(s.id || "").slice(0, 8)}\``),
+          "",
+          "Gunakan `/resume <id>` untuk melanjutkan sesi."
+        ].join("\n");
+      }
+      const query = cmdArg.toLowerCase();
+      const matched = sessions.find(s => {
+        const id = String(s.id || "").toLowerCase();
+        return id === query || id.startsWith(query);
+      });
+      if (!matched) {
+        return `❌ Sesi dengan ID \`${cmdArg}\` tidak ditemukan. Kirim \`/resume\` untuk melihat daftar sesi.`;
+      }
+      const nextModel = normalizeModel(matched.model || model);
+      chCfg.sessions[sessKey] = { convId: String(matched.id), model: nextModel, mode, effort };
+      saveDb(db);
+      return `✅ Sesi dilanjutkan: *${matched.title || "(tanpa judul)"}* (\`${String(matched.id).slice(0, 8)}\`)`;
     }
-    if (lower.startsWith("/rename ")) {
-      const newTitle = trimmed.slice(8).trim();
+    if (cmdName === "rename") {
       if (!convId) return "ℹ️ Belum ada sesi aktif. Kirim pesan dulu.";
-      if (!newTitle) return "❌ Masukkan judul baru: `/rename Judul Baru`";
+      if (!cmdArg) return "❌ Masukkan judul baru: `/rename Judul Baru`";
       const sdb = agy.loadChatSessions(cfg);
       const sess = (sdb.sessions || []).find(s => s.id === convId);
       if (!sess) return "ℹ️ Sesi aktif belum tersimpan di riwayat web.";
-      sess.title = newTitle.slice(0, 120);
+      sess.title = cmdArg.slice(0, 120);
       sess.updatedAt = new Date().toISOString();
       agy.saveChatSessions(cfg, sdb);
       return `✅ Nama sesi diubah menjadi: *${sess.title}*`;
     }
-    if (lower === "/model") {
-      return `🤖 Model aktif: \`${model || "(default CLI)"}\`\nGanti dengan: \`/model nama-model\``;
-    }
-    if (lower.startsWith("/model ")) {
-      const nextModel = normalizeModel(trimmed.slice(7));
+    if (cmdName === "model") {
+      if (!cmdArg) {
+        return `🤖 Model aktif: \`${model || "(default CLI)"}\`\nGanti dengan: \`/model nama-model\``;
+      }
+      const nextModel = normalizeModel(cmdArg);
       if (!nextModel) return "❌ Nama model tidak valid.";
       chCfg.sessions[sessKey] = { convId, model: nextModel, mode, effort };
       saveDb(db);
       return `✅ Model untuk chat ini diubah ke: \`${nextModel}\``;
     }
-    if (lower === "/mode") {
-      return `⚙️ Mode aktif: \`${mode || "(default CLI)"}\`\nPilihan: \`/mode auto\`, \`/mode accept-edits\`, \`/mode plan\`, atau \`/mode default\``;
-    }
-    if (lower.startsWith("/mode ")) {
-      const rawMode = trimmed.slice(6).trim().toLowerCase();
+    if (cmdName === "mode") {
+      if (!cmdArg) {
+        return `⚙️ Mode aktif: \`${mode || "(default CLI)"}\`\nPilihan: \`/mode auto\`, \`/mode accept-edits\`, \`/mode plan\`, atau \`/mode default\``;
+      }
+      const rawMode = cmdArg.toLowerCase();
       if (rawMode === "default" || rawMode === "reset") {
         chCfg.sessions[sessKey] = { convId, model, mode: "", effort };
         saveDb(db);
@@ -400,11 +419,11 @@ function createGatewayManager(cfg) {
       saveDb(db);
       return `✅ Mode untuk chat ini diubah ke: \`${rawMode}\``;
     }
-    if (lower === "/effort") {
-      return `🧠 Effort aktif: \`${effort || "(default CLI)"}\`\nPilihan: \`/effort low\`, \`medium\`, \`high\`, \`xhigh\`, \`max\`, \`none\`, atau \`default\``;
-    }
-    if (lower.startsWith("/effort ")) {
-      const rawEffort = trimmed.slice(8).trim().toLowerCase();
+    if (cmdName === "effort") {
+      if (!cmdArg) {
+        return `🧠 Effort aktif: \`${effort || "(default CLI)"}\`\nPilihan: \`/effort low\`, \`medium\`, \`high\`, \`xhigh\`, \`max\`, \`none\`, atau \`default\``;
+      }
+      const rawEffort = cmdArg.toLowerCase();
       if (rawEffort === "default" || rawEffort === "reset") {
         chCfg.sessions[sessKey] = { convId, model, mode, effort: "" };
         saveDb(db);
@@ -419,16 +438,14 @@ function createGatewayManager(cfg) {
     }
 
     // Delegasikan semua slash command bawaan AGY CLI ke agy.runSlashCommand()
-    const slashMatch = trimmed.match(/^\/([a-zA-Z0-9_-]+)(?:\s+([\s\S]*))?$/);
     const cliSlashAliases = { task: "tasks", plugin: "plugin", plugins: "plugins", quota: "usage" };
     const cliSlashCmds = new Set([
       "usage", "quota", "credits", "skills", "agents", "hooks",
       "permissions", "plugin", "plugins", "changelog", "diff", "tasks", "task", "context"
     ]);
-    if (slashMatch && cliSlashCmds.has(slashMatch[1].toLowerCase())) {
-      const rawCmd = slashMatch[1].toLowerCase();
-      const cmd = cliSlashAliases[rawCmd] || rawCmd;
-      const cmdArgs = (slashMatch[2] || "").trim();
+    if (cmdName && cliSlashCmds.has(cmdName)) {
+      const cmd = cliSlashAliases[cmdName] || cmdName;
+      const cmdArgs = cmdArg;
       activeJobs.add(jobKey);
       let busyTimer = null;
       if (typeof onBusy === "function") {
