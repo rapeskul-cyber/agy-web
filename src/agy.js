@@ -80,10 +80,20 @@ function loadVault(cfg) {
   }
 }
 
+function writeAtomic(filePath, content, opts = "utf8") {
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, content, opts);
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
+
 function saveVault(cfg, vault) {
-  const tmp = cfg.vaultPath + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(vault, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, cfg.vaultPath);
+  writeAtomic(cfg.vaultPath, JSON.stringify(vault, null, 2), { encoding: "utf8", mode: 0o600 });
 }
 
 function upsertVaultToken(cfg, rawTokenStr, tier) {
@@ -119,7 +129,7 @@ function readHostToken(cfg) {
 function writeHostToken(cfg, tokenJson) {
   ensureSessionMarker(cfg);
   if (tokenJson && tokenJson.trim()) {
-    fs.writeFileSync(cfg.agyTokenPath, tokenJson.trim(), { mode: 0o600 });
+    writeAtomic(cfg.agyTokenPath, tokenJson.trim(), { encoding: "utf8", mode: 0o600 });
   } else {
     try { fs.unlinkSync(cfg.agyTokenPath); } catch (e) {}
   }
@@ -162,9 +172,7 @@ function loadChatSessions(cfg) {
 }
 
 function saveChatSessions(cfg, data) {
-  const tmp = cfg.sessionsPath + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, cfg.sessionsPath);
+  writeAtomic(cfg.sessionsPath, JSON.stringify(data, null, 2), "utf8");
 }
 
 async function getAgyVersion(cfg) {

@@ -43,9 +43,16 @@ function saveSettings(cfg, patch) {
   next.vncUrl = rawVnc === "" ? "" : (/^(https?:\/\/|\/)/i.test(rawVnc) ? rawVnc : cur.vncUrl);
 
   if (cfg.settingsPath) {
-    const tmp = cfg.settingsPath + ".tmp";
+    const path = require("path");
+    const crypto = require("crypto");
+    const tmp = path.join(path.dirname(cfg.settingsPath), `.${path.basename(cfg.settingsPath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
-    fs.renameSync(tmp, cfg.settingsPath);
+    try {
+      fs.renameSync(tmp, cfg.settingsPath);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch (_) {}
+      throw e;
+    }
   }
   return next;
 }

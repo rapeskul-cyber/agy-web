@@ -24,9 +24,15 @@ function loadUsageEvents(cfg) {
 function saveUsageEvents(cfg, events) {
   const p = getUsagePath(cfg);
   const trimmed = (Array.isArray(events) ? events : []).slice(0, MAX_EVENTS);
-  const tmp = p + ".tmp";
+  const crypto = require("crypto");
+  const tmp = path.join(path.dirname(p), `.${path.basename(p)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
   fs.writeFileSync(tmp, JSON.stringify({ events: trimmed }, null, 2));
-  fs.renameSync(tmp, p);
+  try {
+    fs.renameSync(tmp, p);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
 }
 
 function getModelRates(model) {

@@ -14,7 +14,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
-  <script defer src="https://unpkg.com/lucide@latest" onload="window.lucide&&window.lucide.createIcons()"></script>
+  <script defer src="https://unpkg.com/lucide@1.94.0/dist/umd/lucide.min.js" onload="window.lucide&&window.lucide.createIcons()"></script>
   <script>window.lucide = window.lucide || { createIcons: function(){} };</script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <style>
@@ -3174,17 +3174,18 @@
       if (pBtn) {
         const ico = VNC_PANEL_FULL ? "minimize-2" : "maximize-2";
         const lbl = VNC_PANEL_FULL ? "Keluar" : "Penuh";
-        pBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline" id="btn-vnc-full-lbl">${lbl}</span>`;
+        pBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${lbl}</span>`;
         pBtn.title = VNC_PANEL_FULL ? "Keluar dari layar penuh (Esc)" : "Layar penuh di dalam aplikasi";
       }
       const cBtn = document.getElementById("btn-cloud-vnc-full");
       if (cBtn) {
         const ico = VNC_CLOUD_FULL ? "minimize-2" : "maximize-2";
         const lbl = VNC_CLOUD_FULL ? "Keluar" : "Penuh";
-        cBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span id="btn-cloud-vnc-full-lbl">${lbl}</span>`;
+        cBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span>${lbl}</span>`;
         cBtn.title = VNC_CLOUD_FULL ? "Keluar dari layar penuh (Esc)" : "Layar penuh di dalam aplikasi";
       }
-      lucide.createIcons();
+      const vncNodes = [pBtn, cBtn].filter(Boolean);
+      if (window.lucide && vncNodes.length) lucide.createIcons({ nodes: vncNodes });
     }
     function applySavedVncHeights() {
       const clampH = (val) => Math.max(240, Math.min(Math.max(420, window.innerHeight - 96), val));
@@ -5260,7 +5261,7 @@
       const slash = document.getElementById("chat-slashmenu");
       if (slash) slash.classList.add("hidden");
       menu.classList.toggle("hidden");
-      if (!menu.classList.contains("hidden") && window.lucide) lucide.createIcons();
+      if (!menu.classList.contains("hidden") && window.lucide) lucide.createIcons({ nodes: [menu] });
     }
 
     function closeChatPlusMenu() {
@@ -5344,7 +5345,7 @@
       }
       if (event.altKey && !event.ctrlKey && !event.metaKey && (event.code === "KeyM" || String(event.key || "").toLowerCase() === "m")) {
         event.preventDefault();
-        onSubmitAlternate();
+        if (CHAT_STATE.abortCtrl) onMidTurnSubmit("steer");
         return;
       }
       if ((event.key === "Enter" || event.keyCode === 13) && (event.ctrlKey || event.metaKey)) {
@@ -5372,14 +5373,6 @@
       const k = getCurrentQueueKey();
       if (!CHAT_STATE.queuesByConv[k]) CHAT_STATE.queuesByConv[k] = [];
       return CHAT_STATE.queuesByConv[k];
-    }
-
-    function toggleQueueDefaultMode() {
-      CHAT_STATE.queueDefaultMode = "queue";
-      try { localStorage.removeItem("agy_queue_default_mode"); } catch (_) {}
-      setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
-      renderQueueStrip();
-      showToast("Pesan saat agen sibuk selalu masuk Antrean");
     }
 
     function renderQueueStrip() {
@@ -5431,12 +5424,6 @@
             </div>`;
           }).join("")}
         </div>`;
-    }
-
-    function clearCurrentQueue() {
-      CHAT_STATE.queuesByConv[getCurrentQueueKey()] = [];
-      renderQueueStrip();
-      showToast("Antrean dikosongkan");
     }
 
     function moveQueuedMsg(idx, dir) {
@@ -5573,21 +5560,6 @@
       sendAgyChat({ text: item.text || "", attachments: item.attachments || [] });
     }
 
-    function onSubmitAlternate() {
-      if (!CHAT_STATE.abortCtrl) {
-        sendAgyChat();
-        return;
-      }
-      const inp = document.getElementById("chat-input");
-      const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
-      if (!hasContent) {
-        toggleQueueDefaultMode();
-        return;
-      }
-      const oppMode = CHAT_STATE.queueDefaultMode === "queue" ? "steer" : "queue";
-      onMidTurnSubmit(oppMode);
-    }
-
     function maybeFlushQueuedMsg() {
       if (CHAT_STATE.abortCtrl) return;
       const q = getCurrentQueue();
@@ -5636,13 +5608,6 @@
         btn.title = "Tambahkan ke antrean";
         btn.setAttribute("aria-label", "Tambahkan ke antrean");
         btn.innerHTML = `<i data-lucide="list-plus" class="w-4 h-4"></i>`;
-      } else if (mode === "mid-steer") {
-        btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
-        btn.style.background = "";
-        btn.style.color = "";
-        btn.title = "Kirim langsung";
-        btn.setAttribute("aria-label", "Kirim langsung");
-        btn.innerHTML = `<i data-lucide="zap" class="w-4 h-4"></i>`;
       } else if (mode === "send") {
         btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
         btn.style.background = "";
@@ -5658,7 +5623,7 @@
         btn.setAttribute("aria-label", "Mode Telepon");
         btn.innerHTML = `<i data-lucide="audio-lines" class="w-[18px] h-[18px]"></i>`;
       }
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons({ nodes: [btn] });
     }
 
     function onSendOrStop() {
@@ -5698,15 +5663,6 @@
     let SESSION_LP_FIRED = false;
     let SESSION_LP_START_X = 0;
     let SESSION_LP_START_Y = 0;
-
-    function toggleMobileSidebarSearch() {
-      const wrap = document.getElementById("sb-search-wrap");
-      const inp = document.getElementById("session-search");
-      if (!wrap) return;
-      const isHidden = wrap.classList.contains("hidden");
-      wrap.classList.toggle("hidden", !isHidden);
-      if (isHidden && inp) setTimeout(() => inp.focus(), 60);
-    }
 
     function onSessionTouchStart(ev, id) {
       SESSION_LP_FIRED = false;
@@ -5849,8 +5805,7 @@
       readyEl.classList.add("hidden");
       errEl.classList.add("hidden");
       if (nativeBtn) nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
-      if (window.lucide) lucide.createIcons();
-
+      if (window.lucide) lucide.createIcons({ nodes: [modal] });
       try {
         const r = await fetch("/api/share", {
           method: "POST",
@@ -5865,7 +5820,7 @@
         if (subEl) subEl.textContent = `Link publik: ${d.title || title || "Percakapan"}`;
         loadingEl.classList.add("hidden");
         readyEl.classList.remove("hidden");
-        if (window.lucide) lucide.createIcons();
+        if (window.lucide) lucide.createIcons({ nodes: [readyEl] });
       } catch (e) {
         loadingEl.classList.add("hidden");
         errEl.textContent = e.message || "Gagal membuat link publik";
@@ -7362,7 +7317,7 @@
         box.innerHTML = moreBtn + visibleMsgs.map((m, idx) => {
           const html = renderOneMsg(m, startOffset + idx);
           return (idx === visibleMsgs.length - 1 && m.streaming)
-            ? html.replace('<div class="agy-msg-card agy-msg-card-assistant min-w-0">', '<div data-streaming="1" class="agy-msg-card agy-msg-card-assistant min-w-0">')
+            ? html.replace('<div class="agy-msg-card agy-msg-card-assistant min-w-0"', '<div data-streaming="1" class="agy-msg-card agy-msg-card-assistant min-w-0"')
             : html;
         }).join("");
       }
@@ -7372,7 +7327,7 @@
       } else if (opts.preserveScroll) {
         scrollWrap.scrollTop += Math.max(0, scrollWrap.scrollHeight - prevScrollHeight);
       }
-      if (window.lucide && !(last && last.streaming)) lucide.createIcons();
+      if (window.lucide && !(last && last.streaming)) lucide.createIcons({ nodes: [box] });
       updateChatScrollBtn();
     }
 
@@ -10991,10 +10946,15 @@
         btn.title = on ? "Notifikasi & Riwayat (aktif)" : "Notifikasi & Riwayat (mati)";
         btn.style.color = on ? "var(--md-primary)" : "var(--md-subtext)";
         btn.style.background = on ? "var(--md-pri-cont)" : "";
-        let iconEl = btn.querySelector("svg, i[data-lucide]");
         const wantIcon = on ? "bell" : "bell-off";
-        if (!iconEl || iconEl.getAttribute("data-lucide") !== wantIcon) {
-          btn.innerHTML = `<i data-lucide="${wantIcon}" class="w-4 h-4"></i><span id="notify-badge" class="${unread > 0 ? "" : "hidden"} absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold leading-4 text-center" style="background:#dc2626;color:#ffffff">${unread > 99 ? "99+" : unread}</span>`;
+        if (btn.dataset.icon !== wantIcon) {
+          btn.dataset.icon = wantIcon;
+          const oldIcon = btn.querySelector("svg, i[data-lucide]");
+          const fresh = document.createElement("i");
+          fresh.setAttribute("data-lucide", wantIcon);
+          fresh.className = "w-4 h-4";
+          if (oldIcon) oldIcon.replaceWith(fresh);
+          else btn.prepend(fresh);
           if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons({ nodes: [btn] });
         }
       }
@@ -11415,7 +11375,10 @@
 
     // --- Cron Completion Watcher (Web UI + SW Notification) ---
     let _lastSeenCronHistoryId = null;
+    let _cronPollInFlight = false;
     async function pollCronNotifications() {
+      if (_cronPollInFlight) return;
+      _cronPollInFlight = true;
       try {
         const r = await fetch("/api/cron/list");
         if (!r.ok) return;
@@ -11449,8 +11412,15 @@
             }
           }
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        _cronPollInFlight = false;
+      }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) pollCronNotifications();
+    });
 
     // Init notification icon & restore persistent draft on load
     (function initUxEnhancements() {

@@ -2,6 +2,18 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+
+function writeAtomic(filePath, content) {
+  const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, content, "utf8");
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -247,15 +259,15 @@ function syncToGeminiMd(cfg) {
   ].filter(Boolean).join("\n\n");
 
   const nextContent = existing ? `${existing}\n\n${block}\n` : `${block}\n`;
-  fs.writeFileSync(paths.geminiMdPath, nextContent);
+  writeAtomic(paths.geminiMdPath, nextContent);
   return { synced: true, path: paths.geminiMdPath };
 }
 
 function saveBrainState(cfg, payload) {
   const paths = ensureBrainFiles(cfg);
-  if (typeof payload.soul === "string") fs.writeFileSync(paths.soulPath, payload.soul);
-  if (typeof payload.memory === "string") fs.writeFileSync(paths.memoryPath, payload.memory);
-  if (typeof payload.user === "string") fs.writeFileSync(paths.userPath, payload.user);
+  if (typeof payload.soul === "string") writeAtomic(paths.soulPath, payload.soul);
+  if (typeof payload.memory === "string") writeAtomic(paths.memoryPath, payload.memory);
+  if (typeof payload.user === "string") writeAtomic(paths.userPath, payload.user);
   if (payload.config && typeof payload.config === "object") {
     saveBrainConfig(cfg, payload.config);
   }
@@ -279,7 +291,7 @@ function saveCustomSkill(cfg, { name, description, content }) {
     const desc = String(description || `Panduan & prosedur untuk ${slug}`).replace(/"/g, "'").trim();
     finalText = `---\nname: ${slug}\ndescription: "${desc}"\n---\n\n${finalText || `# ${slug}\n\nTuliskan langkah kerja, pitfall, dan perintah penting di sini.\n`}`;
   }
-  fs.writeFileSync(filePath, finalText.endsWith("\n") ? finalText : finalText + "\n");
+  writeAtomic(filePath, finalText.endsWith("\n") ? finalText : finalText + "\n");
   return { ok: true, slug, path: filePath };
 }
 

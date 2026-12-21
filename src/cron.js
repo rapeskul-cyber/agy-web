@@ -26,9 +26,15 @@ function saveCronDb(cfg, db) {
     jobs: Array.isArray(db.jobs) ? db.jobs : [],
     history: (Array.isArray(db.history) ? db.history : []).slice(0, 60)
   };
-  const tmp = cfg.cronPath + ".tmp";
+  const path = require("path");
+  const tmp = path.join(path.dirname(cfg.cronPath), `.${path.basename(cfg.cronPath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
   fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2));
-  fs.renameSync(tmp, cfg.cronPath);
+  try {
+    fs.renameSync(tmp, cfg.cronPath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
 }
 
 function computeNextRunAt(job, fromMs = Date.now()) {

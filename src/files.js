@@ -3,6 +3,42 @@
 const fs = require("fs");
 const path = require("path");
 
+const crypto = require("crypto");
+
+/**
+ * Helper to write files atomically via unique temp file + rename.
+ */
+function writeFileAtomic(filePath, content, encoding = "utf8") {
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, content, encoding);
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
+
+function getProtectedSet(cfg) {
+  const raw = ["/", "/etc", "/usr", "/bin", "/lib", "/lib64", "/sbin", "/var", "/opt", "/proc", "/sys", "/dev", cfg.homeDir, cfg.projectRoot, cfg.dataDir].filter(Boolean);
+  const out = new Set();
+  for (const p of raw) {
+    const abs = path.resolve(p);
+    out.add(abs);
+    try { out.add(fs.realpathSync(abs)); } catch (_) {}
+  }
+  return out;
+}
+
+function resolveRealTarget(targetPath) {
+  const clean = path.resolve(String(targetPath || ""));
+  if (fs.existsSync(clean)) return fs.realpathSync(clean);
+  const parent = path.dirname(clean);
+  const realParent = fs.existsSync(parent) ? fs.realpathSync(parent) : parent;
+  return path.join(realParent, path.basename(clean));
+}
+
 /**
  * List files and folders for the Workspace File Manager.
  */
@@ -49,7 +85,7 @@ function listDirectory(cfg, reqDir, showHidden = false) {
 }
 
 function readTextFile(targetPath, maxBytes = 512 * 1024) {
-  const clean = path.resolve(String(targetPath || ""));
+  const clean = resolveRealTarget(targetPath);
   const st = fs.statSync(clean);
   if (!st.isFile()) throw new Error("Target bukan file.");
   if (st.size > maxBytes) throw new Error(`File terlalu besar untuk editor teks (${Math.round(st.size / 1024)} KB, maks ${Math.round(maxBytes / 1024)} KB).`);
@@ -60,9 +96,9 @@ function readTextFile(targetPath, maxBytes = 512 * 1024) {
 }
 
 function writeTextFile(targetPath, content) {
-  const clean = path.resolve(String(targetPath || ""));
+  const clean = resolveRealTarget(targetPath);
   fs.mkdirSync(path.dirname(clean), { recursive: true });
-  fs.writeFileSync(clean, String(content || ""), "utf8");
+  writeFileAtomic(clean, String(content || ""), "utf8");
   const st = fs.statSync(clean);
   return { ok: true, path: clean, size: st.size };
 }
@@ -70,17 +106,25 @@ function writeTextFile(targetPath, content) {
 function createFolder(parentDir, name) {
   const cleanName = String(name || "").trim().replace(/[\\/]/g, "");
   if (!cleanName || cleanName === "." || cleanName === "..") throw new Error("Nama folder tidak valid.");
-  const full = path.join(path.resolve(String(parentDir || "/")), cleanName);
+  const full = path.join(resolveRealTarget(parentDir || "/"), cleanName);
   if (fs.existsSync(full)) throw new Error("Folder/file dengan nama tersebut sudah ada.");
   fs.mkdirSync(full, { recursive: true });
   return { ok: true, path: full };
 }
 
-function renameEntry(targetPath, newName) {
-  const cleanTarget = path.resolve(String(targetPath || ""));
+function renameEntry(cfgOrPath, targetOrNewName, maybeNewName) {
+  const hasCfg = typeof cfgOrPath === "object" && cfgOrPath !== null;
+  const cfg = hasCfg ? cfgOrPath : {};
+  const targetPath = hasCfg ? targetOrNewName : cfgOrPath;
+  const newName = hasCfg ? maybeNewName : targetOrNewName;
+  const rawTarget = path.resolve(String(targetPath || ""));
+  const cleanTarget = fs.lstatSync(rawTarget).isSymbolicLink() ? rawTarget : resolveRealTarget(rawTarget);
   const cleanNew = String(newName || "").trim().replace(/[\\/]/g, "");
   if (!cleanNew || cleanNew === "." || cleanNew === "..") throw new Error("Nama baru tidak valid.");
-  if (cleanTarget === "/" || cleanTarget === "/root") throw new Error("Folder sistem tidak boleh diubah namanya.");
+  const protectedSet = getProtectedSet(cfg);
+  if (protectedSet.has(rawTarget) || protectedSet.has(cleanTarget)) {
+    throw new Error("Folder sistem tidak boleh diubah namanya.");
+  }
   const dest = path.join(path.dirname(cleanTarget), cleanNew);
   if (fs.existsSync(dest)) throw new Error("Nama tujuan sudah dipakai.");
   fs.renameSync(cleanTarget, dest);
@@ -88,12 +132,26 @@ function renameEntry(targetPath, newName) {
 }
 
 function deleteEntry(cfg, targetPath) {
-  const cleanTarget = path.resolve(String(targetPath || ""));
-  const protectedSet = new Set(["/", "/etc", "/usr", "/bin", "/lib", "/var", "/opt", cfg.homeDir, cfg.projectRoot, cfg.dataDir]);
-  if (protectedSet.has(cleanTarget)) throw new Error("Path sistem dilindungi dan tidak boleh dihapus.");
-  const st = fs.lstatSync(cleanTarget);
-  if (st.isDirectory()) fs.rmSync(cleanTarget, { recursive: true, force: true });
-  else fs.unlinkSync(cleanTarget);
+  const rawTarget = path.resolve(String(targetPath || ""));
+  const protectedSet = getProtectedSet(cfg);
+  const st = fs.lstatSync(rawTarget);
+  const checkPaths = [rawTarget];
+  if (!st.isSymbolicLink()) {
+    try { checkPaths.push(fs.realpathSync(rawTarget)); } catch (_) {}
+  }
+  for (const p of checkPaths) {
+    if (protectedSet.has(p)) {
+      throw new Error("Path sistem dilindungi dan tidak boleh dihapus.");
+    }
+  }
+  if (st.isSymbolicLink()) {
+    // Only unlink the symlink itself, never recurse into its target.
+    fs.unlinkSync(rawTarget);
+  } else if (st.isDirectory()) {
+    fs.rmSync(rawTarget, { recursive: true, force: true });
+  } else {
+    fs.unlinkSync(rawTarget);
+  }
   return { ok: true };
 }
 

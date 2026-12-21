@@ -65,9 +65,45 @@ function parseCookies(req) {
   const raw = req.headers.cookie || "";
   for (const part of raw.split(";")) {
     const idx = part.indexOf("=");
-    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      try { out[k] = decodeURIComponent(v); } catch (_) { out[k] = v; }
+    }
   }
   return out;
+}
+
+function isHttpsReq(req) {
+  if (req && req.socket && req.socket.encrypted) return true;
+  const xfProto = String(req?.headers?.["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  return xfProto === "https";
+}
+
+function getClientIp(req) {
+  const xff = String(req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
+  const cf = String(req?.headers?.["cf-connecting-ip"] || "").trim();
+  return cf || xff || req?.socket?.remoteAddress || "unknown";
+}
+
+function writeFileAtomic(filePath, content, opts = "utf8") {
+  const dir = path.dirname(filePath);
+  const tmp = path.join(dir, `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, content, opts);
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
+
+function writeJsonIfChanged(filePath, obj) {
+  const next = JSON.stringify(obj);
+  try {
+    if (fs.existsSync(filePath) && fs.readFileSync(filePath, "utf8") === next) return;
+  } catch (_) {}
+  writeFileAtomic(filePath, next, "utf8");
 }
 
 function findEdgeTtsBin() {
@@ -106,26 +142,52 @@ function readRawBody(req, maxBytes = 2 * 1024 * 1024) {
   return new Promise((resolve) => {
     const chunks = [];
     let size = 0;
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
     req.on("data", (chunk) => {
+      if (settled) return;
       size += chunk.length;
-      if (size <= maxBytes) chunks.push(chunk);
+      if (size > maxBytes) {
+        finish("");
+        try { req.destroy(); } catch (_) {}
+        return;
+      }
+      chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", () => resolve(""));
+    req.on("end", () => finish(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", () => finish(""));
   });
 }
 
 function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
   return new Promise((resolve) => {
-    let body = "";
+    const chunks = [];
     let size = 0;
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
     req.on("data", (chunk) => {
+      if (settled) return;
       size += chunk.length;
-      if (size <= maxBytes) body += chunk.toString();
+      if (size > maxBytes) {
+        finish({});
+        try { req.destroy(); } catch (_) {}
+        return;
+      }
+      chunks.push(chunk);
     });
     req.on("end", () => {
-      try { resolve(JSON.parse(body || "{}")); } catch (e) { resolve({}); }
+      const body = chunks.length ? Buffer.concat(chunks).toString("utf8") : "";
+      try { finish(JSON.parse(body || "{}")); } catch (e) { finish({}); }
     });
+    req.on("error", () => finish({}));
   });
 }
 
@@ -198,14 +260,71 @@ function getStorageSummary(cfg) {
 }
 
 function sendJson(res, code, data, extraHeaders = {}) {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", ...extraHeaders });
+  res.writeHead(code, {
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    ...extraHeaders
+  });
   res.end(JSON.stringify(data));
 }
 
 function startServer(cfg) {
   agy.ensureSessionMarker(cfg);
   const bootId = crypto.randomBytes(6).toString("hex");
-  const revokedSids = new Set();
+  const SID_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+  const revokedPath = path.join(cfg.dataDir, ".revoked_sids.json");
+  const revokedSids = new Map();
+  try {
+    if (fs.existsSync(revokedPath)) {
+      const saved = JSON.parse(fs.readFileSync(revokedPath, "utf8"));
+      const now = Date.now();
+      if (saved && typeof saved === "object") {
+        for (const [tok, exp] of Object.entries(saved)) {
+          if (Number(exp) > now) revokedSids.set(tok, Number(exp));
+        }
+      }
+    }
+  } catch (_) {}
+  const persistRevokedSids = () => {
+    const now = Date.now();
+    for (const [tok, exp] of revokedSids) {
+      if (exp <= now) revokedSids.delete(tok);
+    }
+    while (revokedSids.size > 500) {
+      const firstKey = revokedSids.keys().next().value;
+      if (firstKey === undefined) break;
+      revokedSids.delete(firstKey);
+    }
+    try {
+      writeFileAtomic(revokedPath, JSON.stringify(Object.fromEntries(revokedSids)), { encoding: "utf8", mode: 0o600 });
+    } catch (_) {}
+  };
+  const loginAttempts = new Map();
+  const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+  const LOGIN_MAX_FAILS = 8;
+  const checkLoginRateLimit = (ip) => {
+    const now = Date.now();
+    if (loginAttempts.size > 500) {
+      for (const [k, v] of loginAttempts) {
+        if (v.resetAt <= now) loginAttempts.delete(k);
+      }
+    }
+    const rec = loginAttempts.get(ip);
+    if (!rec || rec.resetAt <= now) return { limited: false, retryAfterSec: 0 };
+    if (rec.count >= LOGIN_MAX_FAILS) {
+      return { limited: true, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+    }
+    return { limited: false, retryAfterSec: 0 };
+  };
+  const recordLoginFailure = (ip) => {
+    const now = Date.now();
+    const rec = loginAttempts.get(ip);
+    if (!rec || rec.resetAt <= now) {
+      loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    } else {
+      rec.count += 1;
+    }
+  };
   const secretPath = path.join(cfg.dataDir, ".session_secret");
   let sessionSecret = "";
   try {
@@ -213,7 +332,7 @@ function startServer(cfg) {
   } catch (e) {}
   if (!sessionSecret) {
     sessionSecret = crypto.randomBytes(32).toString("hex");
-    try { fs.writeFileSync(secretPath, sessionSecret, { mode: 0o600 }); } catch (e) {}
+    try { writeFileAtomic(secretPath, sessionSecret, { encoding: "utf8", mode: 0o600 }); } catch (e) {}
   }
   const passHash = crypto.createHash("sha256").update(String(cfg.password || "")).digest("hex").slice(0, 12);
   const signSid = (payload) => crypto.createHmac("sha256", sessionSecret).update(`${payload}:${passHash}`).digest("hex");
@@ -222,11 +341,13 @@ function startServer(cfg) {
     return `${payload}.${signSid(payload)}`;
   };
   const verifyAuthToken = (token) => {
-    if (!token || typeof token !== "string" || revokedSids.has(token)) return false;
+    if (!token || typeof token !== "string") return false;
+    const revExp = revokedSids.get(token);
+    if (revExp && revExp > Date.now()) return false;
     const parts = token.split(".");
     if (parts.length !== 3) return false;
     const ts = parseInt(parts[0], 36);
-    if (!Number.isFinite(ts) || Date.now() - ts > 7 * 24 * 3600 * 1000) return false;
+    if (!Number.isFinite(ts) || Date.now() - ts > SID_MAX_AGE_MS) return false;
     return safeEqualStr(parts[2], signSid(`${parts[0]}.${parts[1]}`));
   };
   const activeStreams = new Map();
@@ -400,12 +521,18 @@ function copyCode(btn) {
 </html>`;
   };
   const pruneRuns = () => {
-    if (runRegistry.size <= 80) return;
-    const cutoff = Date.now() - 30 * 60 * 1000;
-    for (const [k, v] of runRegistry) {
-      if (!v.running && v.updatedAt < cutoff) runRegistry.delete(k);
+    if (runRegistry.size > 80) {
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      for (const [k, v] of runRegistry) {
+        if (!v.running && v.updatedAt < cutoff) runRegistry.delete(k);
+      }
     }
-    if (idAliases.size > 120) idAliases.clear();
+    // Evict oldest aliases instead of clearing all active mappings.
+    while (idAliases.size > 250) {
+      const oldestKey = idAliases.keys().next().value;
+      if (oldestKey === undefined) break;
+      idAliases.delete(oldestKey);
+    }
   };
   let cachedAgyVersion = "";
   const agyVersionPromise = agy.getAgyVersion(cfg).then(v => { cachedAgyVersion = v; return v; }).catch(() => "unknown");
@@ -421,20 +548,34 @@ function copyCode(btn) {
 
     if (url.pathname === "/api/login" && req.method === "POST") {
       if (!cfg.authEnabled) return sendJson(res, 200, { ok: true, authEnabled: false });
-      const { password } = await readJsonBody(req);
-      if (safeEqualStr(password, cfg.password)) {
-        const sid = makeAuthToken();
-        return sendJson(res, 200, { ok: true }, {
-          "Set-Cookie": `agy_web_sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`
+      const clientIp = getClientIp(req);
+      const rl = checkLoginRateLimit(clientIp);
+      if (rl.limited) {
+        return sendJson(res, 429, { ok: false, error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${rl.retryAfterSec} detik.` }, {
+          "Retry-After": String(rl.retryAfterSec)
         });
       }
+      const { password } = await readJsonBody(req);
+      if (safeEqualStr(password, cfg.password)) {
+        loginAttempts.delete(clientIp);
+        const sid = makeAuthToken();
+        const secFlag = isHttpsReq(req) ? "; Secure" : "";
+        return sendJson(res, 200, { ok: true }, {
+          "Set-Cookie": `agy_web_sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800${secFlag}`
+        });
+      }
+      recordLoginFailure(clientIp);
       return sendJson(res, 401, { ok: false, error: "Password salah." });
     }
 
     if (url.pathname === "/api/logout" && req.method === "POST") {
       const c = parseCookies(req);
-      if (c.agy_web_sid) revokedSids.add(c.agy_web_sid);
-      return sendJson(res, 200, { ok: true }, { "Set-Cookie": "agy_web_sid=; HttpOnly; Path=/; Max-Age=0" });
+      if (c.agy_web_sid) {
+        revokedSids.set(c.agy_web_sid, Date.now() + SID_MAX_AGE_MS);
+        persistRevokedSids();
+      }
+      const secFlag = isHttpsReq(req) ? "; Secure" : "";
+      return sendJson(res, 200, { ok: true }, { "Set-Cookie": `agy_web_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secFlag}` });
     }
 
     if (url.pathname === "/api/session") {
@@ -442,14 +583,20 @@ function copyCode(btn) {
     }
 
     if (url.pathname.startsWith("/share/") && (req.method === "GET" || req.method === "HEAD")) {
-      const shareId = decodeURIComponent(url.pathname.slice("/share/".length)).replace(/\/+$/, "");
+      let shareId = "";
+      try {
+        shareId = decodeURIComponent(url.pathname.slice("/share/".length)).replace(/\/+$/, "");
+      } catch (_) {
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        return res.end("Tautan tidak valid.");
+      }
       if (!/^[a-zA-Z0-9_-]{6,32}$/.test(shareId)) {
-        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         return res.end("Tautan tidak ditemukan.");
       }
       const sharePath = path.join(sharesDir, `${shareId}.json`);
       if (!fs.existsSync(sharePath)) {
-        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         return res.end(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Tautan Tidak Ditemukan</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827}div{text-align:center;padding:24px}</style></head><body><div><h2>Tautan tidak ditemukan atau sudah dicabut.</h2><p style="color:#6b7280">Minta pengirim membuat tautan baru dari AGY Web.</p></div></body></html>`);
       }
       try {
@@ -458,11 +605,13 @@ function copyCode(btn) {
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "public, max-age=60",
-          "X-Content-Type-Options": "nosniff"
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "SAMEORIGIN",
+          "Referrer-Policy": "no-referrer"
         });
         return res.end(req.method === "HEAD" ? undefined : html);
       } catch (e) {
-        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" });
         return res.end("Gagal memuat tautan.");
       }
     }
@@ -509,9 +658,11 @@ function copyCode(btn) {
       try {
         fs.mkdirSync(sharesDir, { recursive: true });
         const payload = { id, title, model, kind, text: rawText, createdAt: Date.now() };
-        fs.writeFileSync(path.join(sharesDir, `${id}.json`), JSON.stringify(payload), { encoding: "utf8", mode: 0o644 });
-        const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
-        const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+        writeFileAtomic(path.join(sharesDir, `${id}.json`), JSON.stringify(payload), { encoding: "utf8", mode: 0o644 });
+        const rawProto = String(req.headers["x-forwarded-proto"] || (isHttpsReq(req) ? "https" : "http")).split(",")[0].trim().toLowerCase();
+        const proto = rawProto === "https" ? "https" : "http";
+        const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+        const host = /^[a-zA-Z0-9.:-]+$/.test(rawHost) ? rawHost : "";
         const sharePath = `/share/${id}`;
         const shareUrl = host ? `${proto}://${host}${sharePath}` : sharePath;
         return sendJson(res, 200, { ok: true, id, title, kind, path: sharePath, url: shareUrl, createdAt: payload.createdAt });
@@ -555,11 +706,16 @@ function copyCode(btn) {
           "-H", cfg.host,
           "-p", String(cfg.port),
           "-d", cfg.workspaceDir,
-          "--data-dir", cfg.dataDir,
-          ...(cfg.authEnabled && cfg.password && !cfg.generatedPassword ? ["--password", cfg.password] : [])
+          "--data-dir", cfg.dataDir
         ];
+        const restartEnv = { ...process.env };
+        // Pass password via env instead of argv so it is not exposed in process listings.
+        if (cfg.authEnabled && cfg.password && !cfg.generatedPassword) {
+          restartEnv.AGY_WEB_PASSWORD = cfg.password;
+        }
         const ch = spawn(process.execPath, restartArgs, {
           cwd: cfg.projectRoot,
+          env: restartEnv,
           detached: true,
           stdio: "ignore",
           windowsHide: true
@@ -775,7 +931,7 @@ function copyCode(btn) {
     if (url.pathname === "/api/files/rename" && req.method === "POST") {
       try {
         const { path: targetPath, newName } = await readJsonBody(req);
-        return sendJson(res, 200, filesMgr.renameEntry(targetPath, newName));
+        return sendJson(res, 200, filesMgr.renameEntry(cfg, targetPath, newName));
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: e.message || "Gagal mengubah nama." });
       }
@@ -1215,7 +1371,18 @@ function copyCode(btn) {
       const q = qRaw.toLowerCase();
       const limit = Math.max(1, Math.min(80, Number(body.limit) || 40));
       if (!q) return sendJson(res, 200, { ok: true, results: [] });
-      const db = agy.loadChatSessions(cfg);
+      let db;
+      try {
+        const stSess = cfg.sessionsPath && fs.existsSync(cfg.sessionsPath) ? fs.statSync(cfg.sessionsPath) : null;
+        if (stSess && startServer._sessCache && startServer._sessCache.path === cfg.sessionsPath && startServer._sessCache.mtimeMs === stSess.mtimeMs) {
+          db = startServer._sessCache.db;
+        } else {
+          db = agy.loadChatSessions(cfg);
+          if (stSess) startServer._sessCache = { path: cfg.sessionsPath, mtimeMs: stSess.mtimeMs, db };
+        }
+      } catch (_) {
+        db = agy.loadChatSessions(cfg);
+      }
       const sorted = [...(db.sessions || [])].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
       const results = [];
       for (const ss of sorted) {
@@ -1553,7 +1720,6 @@ function copyCode(btn) {
         }
 
         if (chunkIndex === 0) {
-          console.log(`[upload] start id=${safeUploadId} name=${safeName} size=${totalSize} chunks=${totalChunks}`);
           try {
             const cutoff = Date.now() - 2 * 60 * 60 * 1000;
             for (const fn of fs.readdirSync(cfg.uploadDir)) {
@@ -1712,8 +1878,15 @@ function copyCode(btn) {
         "Content-Type": mime,
         "Accept-Ranges": "bytes",
         "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         ...(dl ? { "Content-Disposition": `attachment; filename="${path.basename(cleanPath).replace(/"/g, "")}"` } : {})
       };
+      if (!dl && (ext === ".html" || ext === ".htm")) {
+        // Sandbox active documents so inline previews cannot read same-origin cookies or APIs.
+        baseHeaders["Content-Security-Policy"] = "sandbox allow-scripts allow-forms allow-popups";
+      } else if (!dl && ext === ".svg") {
+        baseHeaders["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+      }
 
       const range = req.headers.range;
       if (range && !dl) {
@@ -1874,7 +2047,7 @@ function copyCode(btn) {
         ...(() => {
           if (chosenAgentMode === "plan") {
             const p = path.join(cfg.dataDir, "mode-plan-settings.json");
-            fs.writeFileSync(p, JSON.stringify({
+            writeJsonIfChanged(p, {
               permissions: {
                 allow: [
                   "read_file", "read_file(*)",
@@ -1899,12 +2072,12 @@ function copyCode(btn) {
                   "notebook_execution", "notebook_execution(*)"
                 ]
               }
-            }));
+            });
             return ["--settings", p];
           }
           if (chosenAgentMode === "accept-edits") {
             const p = path.join(cfg.dataDir, "mode-edits-settings.json");
-            fs.writeFileSync(p, JSON.stringify({
+            writeJsonIfChanged(p, {
               permissions: {
                 allow: [
                   "read_file", "read_file(*)",
@@ -1923,7 +2096,7 @@ function copyCode(btn) {
                 ],
                 deny: ["run_command", "run_command(*)", "command", "command(*)", "notebook_execution", "notebook_execution(*)"]
               }
-            }));
+            });
             return ["--settings", p];
           }
           return [];
@@ -2433,25 +2606,36 @@ function copyCode(btn) {
     const stHtml = fs.statSync(htmlPath);
     if (!startServer._htmlCache || startServer._htmlCache.path !== htmlPath || startServer._htmlCache.mtimeMs !== stHtml.mtimeMs) {
       const rawBuf = fs.readFileSync(htmlPath);
-      startServer._htmlCache = { path: htmlPath, mtimeMs: stHtml.mtimeMs, raw: rawBuf, gz: zlib.gzipSync(rawBuf) };
+      const etag = `"${crypto.createHash("sha1").update(rawBuf).digest("hex").slice(0, 16)}"`;
+      startServer._htmlCache = { path: htmlPath, mtimeMs: stHtml.mtimeMs, raw: rawBuf, gz: zlib.gzipSync(rawBuf), etag };
+    }
+    const baseHtmlHeaders = {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "ETag": startServer._htmlCache.etag,
+      "Vary": "Accept-Encoding",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "SAMEORIGIN",
+      "Referrer-Policy": "same-origin"
+    };
+    if (String(req.headers["if-none-match"] || "") === startServer._htmlCache.etag) {
+      res.writeHead(304, baseHtmlHeaders);
+      return res.end();
     }
     const acceptEnc = String(req.headers["accept-encoding"] || "");
     if (/\bgzip\b/i.test(acceptEnc)) {
       res.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
+        ...baseHtmlHeaders,
         "Content-Encoding": "gzip",
-        "Vary": "Accept-Encoding",
-        "Cache-Control": "no-store, no-cache, must-revalidate",
         "Content-Length": startServer._htmlCache.gz.length
       });
-      return res.end(startServer._htmlCache.gz);
+      return res.end(req.method === "HEAD" ? undefined : startServer._htmlCache.gz);
     }
     res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store, no-cache, must-revalidate",
+      ...baseHtmlHeaders,
       "Content-Length": startServer._htmlCache.raw.length
     });
-    return res.end(startServer._htmlCache.raw);
+    return res.end(req.method === "HEAD" ? undefined : startServer._htmlCache.raw);
   });
 
   server.on("upgrade", (req, socket, head) => {

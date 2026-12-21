@@ -242,9 +242,14 @@ function createGatewayManager(cfg) {
 
   function saveDb(db) {
     fs.mkdirSync(path.dirname(gatewayPath), { recursive: true });
-    const tmp = gatewayPath + ".tmp";
+    const tmp = path.join(path.dirname(gatewayPath), `.${path.basename(gatewayPath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2), { encoding: "utf8", mode: 0o600 });
-    fs.renameSync(tmp, gatewayPath);
+    try {
+      fs.renameSync(tmp, gatewayPath);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch (_) {}
+      throw e;
+    }
   }
 
   function isWaEngineInstalled() {
