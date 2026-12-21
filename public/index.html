@@ -10881,6 +10881,59 @@
       if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons({ nodes: [btn] });
     }
 
+    async function showSystemNotification(title, body, convId) {
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+      const targetUrl = convId ? `/?c=${encodeURIComponent(convId)}` : "/";
+      const opts = {
+        body,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: `agy-done-${convId || "chat"}`,
+        renotify: true,
+        vibrate: [120, 60, 120],
+        data: { convId: convId || "", url: targetUrl }
+      };
+      // Mobile Chrome / Android PWA requires ServiceWorkerRegistration.showNotification()
+      if ("serviceWorker" in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration("/");
+          if (reg && typeof reg.showNotification === "function") {
+            await reg.showNotification(title, opts);
+            return true;
+          }
+          const readyReg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((_, rej) => setTimeout(() => rej(new Error("sw timeout")), 800))
+          ]);
+          if (readyReg && typeof readyReg.showNotification === "function") {
+            await readyReg.showNotification(title, opts);
+            return true;
+          }
+        } catch (_) {}
+      }
+      // Desktop fallback
+      try {
+        const n = new Notification(title, { body, icon: "/icon-192.png", tag: opts.tag });
+        n.onclick = () => {
+          try { window.focus(); } catch (_) {}
+          if (convId && CHAT_STATE.convId !== convId) openChatSession(convId);
+          n.close();
+        };
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (msg && msg.type === "agy-open-conv" && msg.convId && CHAT_STATE.convId !== msg.convId) {
+          openChatSession(msg.convId);
+        }
+      });
+    }
+
     async function toggleNotifyDone() {
       const next = !isNotifyDoneEnabled();
       if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -10890,10 +10943,16 @@
       updateNotifyDoneBtn();
       if (next) {
         playSoftDoneChime();
-        const permNote = (typeof Notification !== "undefined" && Notification.permission === "denied")
-          ? " (izin browser diblokir, hanya suara halus)"
-          : "";
-        showToast("Notifikasi selesai aktif" + permNote);
+        if (typeof Notification === "undefined") {
+          showToast("Notifikasi suara aktif (browser tidak mendukung popup)");
+        } else if (Notification.permission === "denied") {
+          showToast("Izin notifikasi diblokir browser — aktifkan di pengaturan situs (saat ini hanya suara)", true);
+        } else if (Notification.permission === "granted") {
+          const ok = await showSystemNotification("AGY Web — Notifikasi Aktif", "Kamu akan dapat notif saat balasan selesai di background.", CHAT_STATE.convId);
+          showToast(ok ? "Notifikasi aktif & tes notif dikirim" : "Notifikasi suara aktif");
+        } else {
+          showToast("Notifikasi suara aktif (izin popup belum diberikan)");
+        }
       } else {
         showToast("Notifikasi selesai dimatikan");
       }
@@ -10929,27 +10988,13 @@
       const isBackground = document.hidden || !document.hasFocus();
       if (!isBackground) return;
       playSoftDoneChime();
-      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-      try {
-        const preview = String((aiMsg && aiMsg.text) || "Balasan selesai.")
-          .replace(/```[\s\S]*?```/g, "[kode]")
-          .replace(/[#*_`>\[\]]/g, "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 120) || "Balasan selesai.";
-        const n = new Notification("AGY Web — Selesai", {
-          body: preview,
-          icon: "/icon-192.png",
-          tag: `agy-done-${convId || "chat"}`
-        });
-        n.onclick = () => {
-          try { window.focus(); } catch (_) {}
-          if (convId && CHAT_STATE.convId !== convId) {
-            openChatSession(convId);
-          }
-          n.close();
-        };
-      } catch (_) {}
+      const preview = String((aiMsg && aiMsg.text) || "Balasan selesai.")
+        .replace(/```[\s\S]*?```/g, "[kode]")
+        .replace(/[#*_`>\[\]]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120) || "Balasan selesai.";
+      showSystemNotification("AGY Web — Selesai", preview, convId);
     }
 
     // --- Global Cross-Session Search Modal (Ctrl+K) ---
