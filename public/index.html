@@ -4246,9 +4246,7 @@
       abortCtrl: null,
       runGen: 0,
       showAllMsgs: false,
-      queueDefaultMode: (() => {
-        try { return localStorage.getItem("agy_queue_default_mode") === "steer" ? "steer" : "queue"; } catch (_) { return "queue"; }
-      })(),
+      queueDefaultMode: "queue",
       queuesByConv: {}
     };
 
@@ -5339,7 +5337,7 @@
       }
       if ((event.key === "Enter" || event.keyCode === 13) && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        if (CHAT_STATE.abortCtrl) onMidTurnSubmit(CHAT_STATE.queueDefaultMode);
+        if (CHAT_STATE.abortCtrl) onMidTurnSubmit("queue");
         else sendAgyChat();
       }
     }
@@ -5365,13 +5363,11 @@
     }
 
     function toggleQueueDefaultMode() {
-      CHAT_STATE.queueDefaultMode = CHAT_STATE.queueDefaultMode === "queue" ? "steer" : "queue";
-      try { localStorage.setItem("agy_queue_default_mode", CHAT_STATE.queueDefaultMode); } catch (_) {}
+      CHAT_STATE.queueDefaultMode = "queue";
+      try { localStorage.removeItem("agy_queue_default_mode"); } catch (_) {}
       setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
       renderQueueStrip();
-      showToast(CHAT_STATE.queueDefaultMode === "queue"
-        ? "Default saat sibuk: Antre"
-        : "Default saat sibuk: Kirim Langsung");
+      showToast("Pesan saat agen sibuk selalu masuk Antrean");
     }
 
     function renderQueueStrip() {
@@ -5383,7 +5379,6 @@
         strip.innerHTML = "";
         return;
       }
-      const modeLbl = CHAT_STATE.queueDefaultMode === "queue" ? "Default: Antre" : "Default: Langsung";
       strip.classList.remove("hidden");
       strip.innerHTML = `
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -5392,10 +5387,6 @@
               style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
               ${UI_SVG.loader} Antrean (${q.length})
             </span>
-            <button type="button" onclick="toggleQueueDefaultMode()"
-              class="px-2 py-0.5 rounded-full text-[10.5px] font-medium m3-hover transition"
-              style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"
-              title="Ubah perilaku kirim saat agen sibuk (Alt+M selalu membalik)">${modeLbl}</button>
           </div>
           <button type="button" onclick="clearCurrentQueue()"
             class="text-[10.5px] font-medium px-2 py-0.5 rounded-full m3-hover"
@@ -5508,7 +5499,7 @@
       const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
       if (last && last.streaming) {
         last.streaming = false;
-        const note = opts.steer ? "*(Dialihkan via Alt+M)*" : "*(Dihentikan oleh user)*";
+        const note = opts.steer ? "*(Dialihkan ke pesan antrean)*" : "*(Dihentikan oleh user)*";
         last.text = last.text ? `${last.text}\n\n${note}` : note;
       }
       const st = document.getElementById("chat-status");
@@ -5594,7 +5585,7 @@
       const inp = document.getElementById("chat-input");
       const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
       const mode = streaming
-        ? (hasContent ? (CHAT_STATE.queueDefaultMode === "steer" ? "mid-steer" : "mid-queue") : "stop")
+        ? (hasContent ? "mid-queue" : "stop")
         : (hasContent ? "send" : "call");
 
       if (stopBtn) stopBtn.classList.toggle("hidden", !(streaming && hasContent));
@@ -5646,7 +5637,7 @@
       const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
       if (CHAT_STATE.abortCtrl) {
         if (hasContent) {
-          onMidTurnSubmit(CHAT_STATE.queueDefaultMode);
+          onMidTurnSubmit("queue");
           return;
         }
         abortActiveChatTurn();
