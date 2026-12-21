@@ -1404,8 +1404,10 @@
               <span id="chat-status-mob" class="inline-block text-[11px] mono px-2.5 py-0.5 rounded-full max-w-full truncate" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)">Siap</span>
             </div>
 
-            <!-- Extra Dirs & Pending Attachments Chips -->
+            <!-- Extra Dirs, Mid-Turn Queue (Alt+M) & Pending Attachments Chips -->
             <div id="chat-dirs" class="hidden flex items-center gap-1.5 flex-wrap px-1"></div>
+            <div id="chat-queue-strip" class="hidden rounded-2xl px-3 py-2 space-y-1.5 text-xs"
+              style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)"></div>
             <div id="chat-files" class="hidden flex items-center gap-2 flex-wrap px-1"></div>
 
             <!-- Live Voice Note (VN) Recorder Bar -->
@@ -1474,6 +1476,17 @@
                 <button id="btn-chat-mic" type="button" onclick="toggleVnRecording()"
                   class="w-9 h-9 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Rekam & kirim Voice Note (VN)" aria-label="Rekam Voice Note">
                   <i data-lucide="mic" class="w-[18px] h-[18px]"></i>
+                </button>
+                <button id="btn-chat-alt-send" type="button" onclick="onSubmitAlternate()"
+                  class="hidden h-9 px-2.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-semibold m3-hover transition shrink-0"
+                  style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)"
+                  title="Alternate Send (Alt+M): balik mode Antre / Kirim Langsung" aria-label="Alternate Send Alt+M">
+                  <span class="mono">Alt+M</span>
+                </button>
+                <button id="btn-chat-stop-inline" type="button" onclick="abortActiveChatTurn()"
+                  class="hidden m3-btn m3-btn-err w-9 h-9 flex items-center justify-center shrink-0"
+                  title="Hentikan" aria-label="Hentikan">
+                  <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
                 </button>
                 <button id="btn-chat-send" type="button" onclick="onSendOrStop()"
                   class="m3-btn w-9 h-9 flex items-center justify-center shrink-0"
@@ -4238,7 +4251,11 @@
       slashIdx: 0,
       abortCtrl: null,
       runGen: 0,
-      showAllMsgs: false
+      showAllMsgs: false,
+      queueDefaultMode: (() => {
+        try { return localStorage.getItem("agy_queue_default_mode") === "steer" ? "steer" : "queue"; } catch (_) { return "queue"; }
+      })(),
+      queuesByConv: {}
     };
 
     const SLASH_COMMANDS = [
@@ -5321,18 +5338,284 @@
           }
         }
       }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.code === "KeyM" || String(event.key || "").toLowerCase() === "m")) {
+        event.preventDefault();
+        onSubmitAlternate();
+        return;
+      }
       if ((event.key === "Enter" || event.keyCode === 13) && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
+        if (CHAT_STATE.abortCtrl) onMidTurnSubmit(CHAT_STATE.queueDefaultMode);
+        else sendAgyChat();
+      }
+    }
+
+    function getCurrentQueueKey() {
+      return draftKeyFor(CHAT_STATE.convId);
+    }
+
+    function migrateQueueKey(oldConvId, newConvId) {
+      const oldK = draftKeyFor(oldConvId);
+      const newK = draftKeyFor(newConvId);
+      if (oldK === newK || !CHAT_STATE.queuesByConv[oldK]?.length) return;
+      if (!CHAT_STATE.queuesByConv[newK]) CHAT_STATE.queuesByConv[newK] = [];
+      CHAT_STATE.queuesByConv[newK].push(...CHAT_STATE.queuesByConv[oldK]);
+      delete CHAT_STATE.queuesByConv[oldK];
+      renderQueueStrip();
+    }
+
+    function getCurrentQueue() {
+      const k = getCurrentQueueKey();
+      if (!CHAT_STATE.queuesByConv[k]) CHAT_STATE.queuesByConv[k] = [];
+      return CHAT_STATE.queuesByConv[k];
+    }
+
+    function toggleQueueDefaultMode() {
+      CHAT_STATE.queueDefaultMode = CHAT_STATE.queueDefaultMode === "queue" ? "steer" : "queue";
+      try { localStorage.setItem("agy_queue_default_mode", CHAT_STATE.queueDefaultMode); } catch (_) {}
+      setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
+      renderQueueStrip();
+      showToast(CHAT_STATE.queueDefaultMode === "queue"
+        ? "Default mid-turn: Antre (Alt+M untuk Kirim Langsung)"
+        : "Default mid-turn: Kirim Langsung (Alt+M untuk Antre)");
+    }
+
+    function renderQueueStrip() {
+      const strip = document.getElementById("chat-queue-strip");
+      if (!strip) return;
+      const q = getCurrentQueue();
+      if (!q.length) {
+        strip.classList.add("hidden");
+        strip.innerHTML = "";
+        return;
+      }
+      const modeLbl = CHAT_STATE.queueDefaultMode === "queue" ? "Default: Antre" : "Default: Langsung";
+      strip.classList.remove("hidden");
+      strip.innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold"
+              style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+              ${UI_SVG.loader} Antrean (${q.length})
+            </span>
+            <button type="button" onclick="toggleQueueDefaultMode()"
+              class="px-2 py-0.5 rounded-full text-[10.5px] font-medium m3-hover transition"
+              style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"
+              title="Ubah perilaku kirim saat agen sibuk (Alt+M selalu membalik)">${modeLbl}</button>
+          </div>
+          <button type="button" onclick="clearCurrentQueue()"
+            class="text-[10.5px] font-medium px-2 py-0.5 rounded-full m3-hover"
+            style="color:var(--md-subtext)" title="Kosongkan semua antrean">Kosongkan</button>
+        </div>
+        <div class="space-y-1">
+          ${q.map((it, idx) => {
+            const label = it.text || (it.attachments?.length ? `(${it.attachments.length} lampiran media)` : "(kosong)");
+            return `<div class="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5"
+              style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+              <span class="mono text-[10px] opacity-60 shrink-0">#${idx + 1}</span>
+              <span class="flex-1 min-w-0 truncate text-[11.5px]" style="color:var(--md-text)" title="${esc(label)}">${esc(label)}</span>
+              <button type="button" onclick="steerQueuedMsg(${idx})"
+                class="h-6 px-2 rounded-full text-[10.5px] font-semibold shrink-0 m3-hover"
+                style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)"
+                title="Hentikan giliran aktif & kirim sekarang (Steer)">Kirim</button>
+              <button type="button" onclick="recallQueuedMsg(${idx})"
+                class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 m3-hover"
+                style="color:var(--md-subtext)" title="Tarik kembali ke editor">${UI_SVG.pencil}</button>
+              <button type="button" onclick="removeQueuedMsg(${idx})"
+                class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 m3-hover"
+                style="color:var(--md-err-text)" title="Hapus dari antrean">${UI_SVG.trash}</button>
+            </div>`;
+          }).join("")}
+        </div>`;
+    }
+
+    function clearCurrentQueue() {
+      CHAT_STATE.queuesByConv[getCurrentQueueKey()] = [];
+      renderQueueStrip();
+      showToast("Antrean dikosongkan");
+    }
+
+    function removeQueuedMsg(idx) {
+      const q = getCurrentQueue();
+      if (idx < 0 || idx >= q.length) return;
+      q.splice(idx, 1);
+      renderQueueStrip();
+    }
+
+    function recallQueuedMsg(idx) {
+      const q = getCurrentQueue();
+      if (idx < 0 || idx >= q.length) return;
+      const [item] = q.splice(idx, 1);
+      const inp = document.getElementById("chat-input");
+      if (inp) {
+        const cur = inp.value.trim();
+        inp.value = cur ? `${item.text || ""}\n${cur}`.trim() : (item.text || "");
+        inp.focus();
+      }
+      if (Array.isArray(item.attachments) && item.attachments.length) {
+        for (const att of item.attachments) {
+          CHAT_STATE.pendingFiles.push({
+            id: `recall-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: att.name || "file",
+            size: att.size || 0,
+            status: "ready",
+            progress: 100,
+            serverFile: att
+          });
+        }
+        renderPendingFiles();
+      }
+      if (inp) onChatInput(inp);
+      renderQueueStrip();
+      showToast("Pesan ditarik kembali ke editor");
+    }
+
+    async function collectDraftPayload() {
+      const inp = document.getElementById("chat-input");
+      const st = document.getElementById("chat-status");
+      const msg = inp ? inp.value.trim() : "";
+      const pendingSnapshot = [...CHAT_STATE.pendingFiles];
+      const uploadingPromises = pendingSnapshot.filter(it => (it.status === "uploading" || it.status === "queued") && it._promise).map(it => it._promise);
+      if (uploadingPromises.length > 0) {
+        if (st) st.textContent = `Menunggu ${uploadingPromises.length} file selesai diunggah...`;
+        await Promise.all(uploadingPromises);
+      }
+      const uploaded = [];
+      const remaining = [];
+      for (const it of CHAT_STATE.pendingFiles) {
+        if (it.status === "ready" && it.serverFile) uploaded.push(it.serverFile);
+        else remaining.push(it);
+      }
+      if (remaining.length > 0) {
+        showToast("Upload file gagal — perbaiki atau hapus lampiran dulu", true);
+        return null;
+      }
+      if (!msg && uploaded.length === 0) return null;
+      if (inp) { inp.value = ""; inp.style.height = "auto"; }
+      CHAT_STATE.pendingFiles = [];
+      renderPendingFiles();
+      if (typeof clearChatDraft === "function") clearChatDraft(CHAT_STATE.convId);
+      const sm = document.getElementById("chat-slashmenu");
+      if (sm) sm.classList.add("hidden");
+      return { text: msg, attachments: uploaded };
+    }
+
+    async function abortActiveChatTurn(opts = {}) {
+      if (!CHAT_STATE.abortCtrl) return;
+      CHAT_STATE.runGen++;
+      const abortReq = fetch("/api/agy/chat/abort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: CHAT_STATE.convId || "", runId: CHAT_STATE.activeRunId || "" })
+      }).catch(() => {});
+      try { CHAT_STATE.abortCtrl.abort(); } catch (e) {}
+      CHAT_STATE.abortCtrl = null;
+      CHAT_STATE.activeRunId = "";
+      const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
+      if (last && last.streaming) {
+        last.streaming = false;
+        const note = opts.steer ? "*(Dialihkan via Alt+M)*" : "*(Dihentikan oleh user)*";
+        last.text = last.text ? `${last.text}\n\n${note}` : note;
+      }
+      const st = document.getElementById("chat-status");
+      if (st) st.textContent = opts.steer ? "Mengalihkan..." : "Dihentikan";
+      setSendButtonState(false);
+      renderChatMessages();
+      if (opts.waitForAbort) {
+        await Promise.race([abortReq, new Promise(r => setTimeout(r, 450))]);
+      } else if (getCurrentQueue().length > 0) {
+        showToast("Dihentikan — pesan antrean masih tersimpan");
+      }
+    }
+
+    async function onMidTurnSubmit(mode) {
+      const payload = await collectDraftPayload();
+      if (!payload) return;
+      if (mode === "steer") {
+        await abortActiveChatTurn({ steer: true, waitForAbort: true });
+        sendAgyChat(payload);
+        return;
+      }
+      getCurrentQueue().push({
+        id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: payload.text,
+        attachments: payload.attachments,
+        createdAt: Date.now()
+      });
+      renderQueueStrip();
+      setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
+      showToast("Ditambahkan ke antrean (Alt+M untuk Kirim Langsung)");
+      if (!CHAT_STATE.abortCtrl) maybeFlushQueuedMsg();
+    }
+
+    async function steerQueuedMsg(idx) {
+      const q = getCurrentQueue();
+      if (idx < 0 || idx >= q.length) return;
+      const [item] = q.splice(idx, 1);
+      renderQueueStrip();
+      if (CHAT_STATE.abortCtrl) {
+        await abortActiveChatTurn({ steer: true, waitForAbort: true });
+      }
+      sendAgyChat({ text: item.text || "", attachments: item.attachments || [] });
+    }
+
+    function onSubmitAlternate() {
+      if (!CHAT_STATE.abortCtrl) {
         sendAgyChat();
+        return;
+      }
+      const inp = document.getElementById("chat-input");
+      const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
+      if (!hasContent) {
+        toggleQueueDefaultMode();
+        return;
+      }
+      const oppMode = CHAT_STATE.queueDefaultMode === "queue" ? "steer" : "queue";
+      onMidTurnSubmit(oppMode);
+    }
+
+    function maybeFlushQueuedMsg() {
+      if (CHAT_STATE.abortCtrl) return;
+      const q = getCurrentQueue();
+      if (!q.length) return;
+      const next = q.shift();
+      renderQueueStrip();
+      if (next) {
+        setTimeout(() => {
+          if (!CHAT_STATE.abortCtrl) {
+            sendAgyChat({ text: next.text || "", attachments: next.attachments || [] });
+          } else {
+            getCurrentQueue().unshift(next);
+            renderQueueStrip();
+          }
+        }, 120);
       }
     }
 
     function setSendButtonState(streaming) {
       const btn = document.getElementById("btn-chat-send");
+      const altBtn = document.getElementById("btn-chat-alt-send");
+      const stopBtn = document.getElementById("btn-chat-stop-inline");
+      const micBtn = document.getElementById("btn-chat-mic");
       if (!btn) return;
       const inp = document.getElementById("chat-input");
       const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
-      const mode = streaming ? "stop" : (hasContent ? "send" : "call");
+      const mode = streaming
+        ? (hasContent ? (CHAT_STATE.queueDefaultMode === "steer" ? "mid-steer" : "mid-queue") : "stop")
+        : (hasContent ? "send" : "call");
+
+      if (altBtn) {
+        const showAlt = streaming && hasContent;
+        altBtn.classList.toggle("hidden", !showAlt);
+        if (showAlt) {
+          const oppLabel = CHAT_STATE.queueDefaultMode === "queue" ? "Langsung" : "Antre";
+          altBtn.title = `Alt+M: ${oppLabel} (balik mode untuk 1 pesan ini)`;
+          altBtn.innerHTML = `<span class="mono">Alt+M</span>`;
+        }
+      }
+      if (stopBtn) stopBtn.classList.toggle("hidden", !(streaming && hasContent));
+      if (micBtn) micBtn.classList.toggle("hidden", Boolean(streaming && hasContent));
+
       if (btn.dataset.mode === mode) return;
       btn.dataset.mode = mode;
       if (mode === "stop") {
@@ -5342,6 +5625,20 @@
         btn.title = "Hentikan";
         btn.setAttribute("aria-label", "Hentikan");
         btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>`;
+      } else if (mode === "mid-queue") {
+        btn.className = "m3-btn w-9 h-9 flex items-center justify-center shrink-0";
+        btn.style.background = "var(--md-pri-cont)";
+        btn.style.color = "var(--md-on-pri-cont)";
+        btn.title = "Antrekan pesan (Alt+M untuk Kirim Langsung)";
+        btn.setAttribute("aria-label", "Antrekan pesan");
+        btn.innerHTML = `<i data-lucide="list-plus" class="w-4 h-4"></i>`;
+      } else if (mode === "mid-steer") {
+        btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
+        btn.style.background = "";
+        btn.style.color = "";
+        btn.title = "Kirim langsung / Steer (Alt+M untuk Antre)";
+        btn.setAttribute("aria-label", "Kirim langsung");
+        btn.innerHTML = `<i data-lucide="zap" class="w-4 h-4"></i>`;
       } else if (mode === "send") {
         btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
         btn.style.background = "";
@@ -5361,28 +5658,16 @@
     }
 
     function onSendOrStop() {
-      if (CHAT_STATE.abortCtrl) {
-        CHAT_STATE.runGen++;
-        fetch("/api/agy/chat/abort", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ conversationId: CHAT_STATE.convId || "", runId: CHAT_STATE.activeRunId || "" })
-        }).catch(() => {});
-        try { CHAT_STATE.abortCtrl.abort(); } catch (e) {}
-        CHAT_STATE.abortCtrl = null;
-        CHAT_STATE.activeRunId = "";
-        const last = CHAT_STATE.messages[CHAT_STATE.messages.length - 1];
-        if (last && last.streaming) {
-          last.streaming = false;
-          last.text = last.text ? `${last.text}\n\n*(Dihentikan oleh user)*` : "*(Dihentikan oleh user)*";
-        }
-        document.getElementById("chat-status").textContent = "Dihentikan";
-        setSendButtonState(false);
-        renderChatMessages();
-        return;
-      }
       const inp = document.getElementById("chat-input");
       const hasContent = Boolean((inp && inp.value.trim()) || (CHAT_STATE.pendingFiles && CHAT_STATE.pendingFiles.length > 0));
+      if (CHAT_STATE.abortCtrl) {
+        if (hasContent) {
+          onMidTurnSubmit(CHAT_STATE.queueDefaultMode);
+          return;
+        }
+        abortActiveChatTurn();
+        return;
+      }
       if (!hasContent) {
         openCallMode();
         return;
@@ -5750,6 +6035,7 @@
           CHAT_STATE.activeRunId = "";
           setSendButtonState(false);
           renderChatMessages();
+          if (receivedDone) maybeFlushQueuedMsg();
         }
       }
       return receivedDone;
@@ -5840,6 +6126,7 @@
         setSendButtonState(true);
         renderChatMessages({ forceScroll: true });
         renderSessionsSidebar();
+        renderQueueStrip();
         pollRunUntilDone(run.id, aiMsg, false, CHAT_STATE.messages.length, myGen, true);
         return;
       }
@@ -5847,6 +6134,7 @@
       document.getElementById("chat-status").textContent = "Siap";
       renderChatMessages({ forceScroll: true });
       renderSessionsSidebar();
+      renderQueueStrip();
     }
 
     async function renameChatSession(id, oldTitle) {
@@ -5893,6 +6181,7 @@
       document.getElementById("footer-session-badge").textContent = "Sesi Baru";
       renderChatMessages();
       renderSessionsSidebar();
+      renderQueueStrip();
     }
 
     async function loadAgyModels(notify = false) {
@@ -7372,17 +7661,21 @@
       if (typeof setSendButtonState === "function") setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
     }
 
-    async function sendAgyChat() {
+    async function sendAgyChat(queuedPayload = null) {
       const inp = document.getElementById("chat-input");
       const st = document.getElementById("chat-status");
-      const msg = inp.value.trim();
-      const filesToUpload = [...CHAT_STATE.pendingFiles];
-      if (!msg && filesToUpload.length === 0) return;
+      const isFromQueue = Boolean(queuedPayload && typeof queuedPayload === "object");
+      const msg = isFromQueue ? String(queuedPayload.text || "").trim() : inp.value.trim();
+      const filesToUpload = isFromQueue ? [] : [...CHAT_STATE.pendingFiles];
+      const preUploaded = isFromQueue && Array.isArray(queuedPayload.attachments) ? queuedPayload.attachments : [];
+      if (!msg && filesToUpload.length === 0 && preUploaded.length === 0) return;
       const model = SELECTED_MODEL;
 
-      inp.value = ""; inp.style.height = "auto";
-      if (typeof clearChatDraft === "function") clearChatDraft(CHAT_STATE.convId);
-      document.getElementById("chat-slashmenu").classList.add("hidden");
+      if (!isFromQueue) {
+        inp.value = ""; inp.style.height = "auto";
+        if (typeof clearChatDraft === "function") clearChatDraft(CHAT_STATE.convId);
+        document.getElementById("chat-slashmenu").classList.add("hidden");
+      }
 
       let effectiveMsg = msg;
       let isBtw = false;
@@ -7584,24 +7877,25 @@
         }
       }
 
-      const pendingSnapshot = [...CHAT_STATE.pendingFiles];
-      const uploadingPromises = pendingSnapshot.filter(it => (it.status === "uploading" || it.status === "queued") && it._promise).map(it => it._promise);
-      if (uploadingPromises.length > 0) {
-        st.textContent = `Menunggu ${uploadingPromises.length} file selesai diunggah...`;
-        await Promise.all(uploadingPromises);
-      }
-
-      const uploaded = [];
+      const uploaded = [...preUploaded];
       const remaining = [];
-      for (const it of CHAT_STATE.pendingFiles) {
-        if (it.status === "ready" && it.serverFile) {
-          uploaded.push(it.serverFile);
-        } else {
-          remaining.push(it);
+      if (!isFromQueue) {
+        const pendingSnapshot = [...CHAT_STATE.pendingFiles];
+        const uploadingPromises = pendingSnapshot.filter(it => (it.status === "uploading" || it.status === "queued") && it._promise).map(it => it._promise);
+        if (uploadingPromises.length > 0) {
+          st.textContent = `Menunggu ${uploadingPromises.length} file selesai diunggah...`;
+          await Promise.all(uploadingPromises);
         }
+        for (const it of CHAT_STATE.pendingFiles) {
+          if (it.status === "ready" && it.serverFile) {
+            uploaded.push(it.serverFile);
+          } else {
+            remaining.push(it);
+          }
+        }
+        CHAT_STATE.pendingFiles = remaining;
+        renderPendingFiles();
       }
-      CHAT_STATE.pendingFiles = remaining;
-      renderPendingFiles();
 
       if (remaining.length > 0) {
         if (msg) { inp.value = msg; onChatInput(inp); }
@@ -7672,12 +7966,14 @@
               if (ev.type === "run_id" && ev.runId) {
                 CHAT_STATE.activeRunId = ev.runId;
                 if (ev.sessionId && !isBtw && CHAT_STATE.convId !== ev.sessionId) {
+                  migrateQueueKey(CHAT_STATE.convId, ev.sessionId);
                   CHAT_STATE.convId = ev.sessionId;
                   syncUrlConvId(CHAT_STATE.convId);
                   document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
                   loadChatSessionsList();
                 }
               } else if (ev.type === "conv_id" && ev.conversationId && !isBtw) {
+                migrateQueueKey(CHAT_STATE.convId, ev.conversationId);
                 CHAT_STATE.convId = ev.conversationId;
                 syncUrlConvId(CHAT_STATE.convId);
                 document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
@@ -7715,6 +8011,7 @@
                 if (ev.usage?.thinking_tokens) aiMsg.thinkingTokens = ev.usage.thinking_tokens;
                 aiMsg.streaming = false;
                 if (ev.conversationId) {
+                  if (!isBtw) migrateQueueKey(CHAT_STATE.convId, ev.conversationId);
                   CHAT_STATE.convId = ev.conversationId;
                   if (!isBtw) syncUrlConvId(CHAT_STATE.convId);
                   document.getElementById("footer-session-badge").textContent = `Sesi ${CHAT_STATE.convId.slice(0, 8)}`;
@@ -7748,6 +8045,7 @@
             CHAT_STATE.activeRunId = "";
             setSendButtonState(false);
             renderChatMessages();
+            if (receivedDone) maybeFlushQueuedMsg();
           }
         }
       }
