@@ -232,8 +232,21 @@ function startServer(cfg) {
   const activeStreams = new Map();
   const runRegistry = new Map();
   const idAliases = new Map();
-  const cronMgr = cron.createCronManager(cfg);
   const gatewayMgr = gatewayMod.createGatewayManager(cfg);
+  const cronMgr = cron.createCronManager(cfg, {
+    onJobFinished: (entry) => {
+      if (!entry) return;
+      const statusLabel = entry.ok ? "Berhasil" : "Gagal";
+      const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
+      const preview = String(entry.output || "").replace(/\s+/g, " ").trim().slice(0, 600);
+      const msg = [
+        `Jadwal ${statusLabel}: ${entry.jobName || entry.jobId}`,
+        `Pemicu: ${entry.trigger || "schedule"} · Durasi: ${durSec}d`,
+        preview ? `\n${preview}` : ""
+      ].join("\n").trim();
+      gatewayMgr.sendNotification(msg).catch(() => {});
+    }
+  });
   const vncMgr = vncMod.createVncManager(cfg);
   const terminalMgr = terminalMod.createTerminalManager(cfg);
   const updater = updaterMod.createUpdater(cfg);

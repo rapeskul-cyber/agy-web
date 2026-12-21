@@ -43,8 +43,9 @@ function computeNextRunAt(job, fromMs = Date.now()) {
   return fromMs + mins * 60 * 1000;
 }
 
-function createCronManager(cfg) {
+function createCronManager(cfg, opts = {}) {
   const runningIds = new Set();
+  const onJobFinished = typeof opts.onJobFinished === "function" ? opts.onJobFinished : null;
 
   async function executeJob(jobId, trigger = "schedule") {
     const db = loadCronDb(cfg);
@@ -101,7 +102,7 @@ function createCronManager(cfg) {
       target.lastSummary = output.slice(0, 1200);
       target.nextRunAt = computeNextRunAt(target, Date.now());
     }
-    dbAfter.history.unshift({
+    const entry = {
       id: crypto.randomBytes(6).toString("hex"),
       jobId,
       jobName: job.name,
@@ -112,8 +113,14 @@ function createCronManager(cfg) {
       finishedAt,
       durationMs,
       output: output.slice(0, 4000)
-    });
+    };
+    dbAfter.history.unshift(entry);
     saveCronDb(cfg, dbAfter);
+    if (onJobFinished) {
+      try {
+        Promise.resolve(onJobFinished(entry)).catch(() => {});
+      } catch (_) {}
+    }
     return { ok: true, runOk: ok, output: output.slice(0, 4000), durationMs };
   }
 

@@ -958,6 +958,9 @@
             </div>
           </button>
           <div class="flex items-center gap-1 md:hidden">
+            <button type="button" id="sb-mobile-search-btn" onclick="toggleMobileSidebarSearch()" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Cari judul percakapan">
+              <i data-lucide="search" class="w-5 h-5"></i>
+            </button>
             <button type="button" onclick="toggleSidebar(false)" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Tutup sidebar">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
@@ -11152,6 +11155,43 @@
       }
     });
 
+    // --- Cron Completion Watcher (Web UI + SW Notification) ---
+    let _lastSeenCronHistoryId = null;
+    async function pollCronNotifications() {
+      if (!isNotifyDoneEnabled()) return;
+      try {
+        const r = await fetch("/api/cron/list");
+        if (!r.ok) return;
+        const d = await r.json();
+        const hist = Array.isArray(d.history) ? d.history : [];
+        if (!hist.length) {
+          if (_lastSeenCronHistoryId === null) _lastSeenCronHistoryId = "";
+          return;
+        }
+        const newest = hist[0];
+        if (_lastSeenCronHistoryId === null) {
+          // Baseline on first check so old history does not spam notifications.
+          _lastSeenCronHistoryId = newest.id || "";
+          return;
+        }
+        if (newest.id && newest.id !== _lastSeenCronHistoryId) {
+          const newItems = [];
+          for (const h of hist) {
+            if (h.id === _lastSeenCronHistoryId) break;
+            newItems.push(h);
+          }
+          _lastSeenCronHistoryId = newest.id;
+          for (const item of newItems.slice(0, 3).reverse()) {
+            const label = item.ok ? "Selesai" : "Gagal";
+            const title = `Jadwal ${label}: ${item.jobName || item.jobId}`;
+            const preview = String(item.output || "").replace(/\s+/g, " ").trim().slice(0, 120) || (item.ok ? "Tugas selesai dijalankan." : "Tugas gagal dijalankan.");
+            playSoftDoneChime();
+            showSystemNotification(title, preview, "");
+          }
+        }
+      } catch (_) {}
+    }
+
     // Init notification icon & restore persistent draft on load
     (function initUxEnhancements() {
       updateNotifyDoneBtn();
@@ -11161,6 +11201,8 @@
           if (inp && !inp.value) restoreChatDraft("");
         }
       }
+      pollCronNotifications();
+      setInterval(pollCronNotifications, 30000);
     })();
   </script>
 </body>

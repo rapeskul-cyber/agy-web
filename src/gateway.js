@@ -1474,6 +1474,40 @@ function createGatewayManager(cfg) {
     if (waState.sock) { try { waState.sock.end(); } catch (e) {} }
   }
 
+  async function sendNotification(text) {
+    const msg = String(text || "").trim();
+    if (!msg) return { ok: false, sent: 0 };
+    const db = loadDb();
+    let sent = 0;
+
+    if (db.telegram.enabled && db.telegram.token && Array.isArray(db.telegram.allowedChatIds) && db.telegram.allowedChatIds.length) {
+      for (const cid of db.telegram.allowedChatIds) {
+        try {
+          await sendTelegramText(db.telegram.token, cid, msg);
+          sent++;
+        } catch (e) {
+          addLog("telegram", "warn", `Gagal kirim notif cron ke ${cid}: ${e.message || e}`);
+        }
+      }
+    }
+
+    if (db.whatsapp.enabled && waState.sock && Array.isArray(db.whatsapp.allowedNumbers) && db.whatsapp.allowedNumbers.length) {
+      for (const num of db.whatsapp.allowedNumbers) {
+        const clean = normalizeWaNumber(num);
+        if (!clean) continue;
+        try {
+          await waState.sock.sendMessage(`${clean}@s.whatsapp.net`, { text: msg });
+          sent++;
+        } catch (e) {
+          addLog("whatsapp", "warn", `Gagal kirim notif cron ke +${clean}: ${e.message || e}`);
+        }
+      }
+    }
+
+    if (sent > 0) addLog("system", "info", `Notifikasi cron terkirim ke ${sent} tujuan.`);
+    return { ok: true, sent };
+  }
+
   return {
     getStatus,
     saveConfig,
@@ -1483,6 +1517,7 @@ function createGatewayManager(cfg) {
     installWaEngine,
     startWhatsApp,
     stopWhatsApp,
+    sendNotification,
     autoStart,
     shutdown
   };
