@@ -1218,8 +1218,9 @@
           <button type="button" onclick="openGlobalSearchModal()" id="btn-global-search" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Cari lintas isi chat (Ctrl+K)" aria-label="Cari lintas isi chat">
             <i data-lucide="search" class="w-4 h-4"></i>
           </button>
-          <button type="button" onclick="toggleNotifyDone()" id="btn-notify-done" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Notifikasi selesai di background" aria-label="Notifikasi selesai">
-            <i data-lucide="bell-off" class="w-4 h-4"></i>
+          <button type="button" onclick="openNotifyModal()" id="btn-notify-done" class="relative w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Notifikasi & Riwayat" aria-label="Notifikasi dan Riwayat">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span id="notify-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold leading-4 text-center" style="background:#dc2626;color:#ffffff">0</span>
           </button>
           <button onclick="restartWebServer()" id="btn-server-restart" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Restart Server">
             <i data-lucide="rotate-cw" class="w-4 h-4"></i>
@@ -10830,6 +10831,68 @@
       </button>
     </div>
   </div>
+  <!-- Notification Center & History Modal -->
+  <div id="notify-modal" class="hidden fixed inset-0 z-[120] flex items-start justify-center p-3 sm:pt-16 pt-8"
+    style="background:rgba(0,0,0,0.45);backdrop-filter:blur(4px)"
+    onclick="if(event.target===this) closeNotifyModal()">
+    <div class="w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="flex items-center justify-between gap-2 px-4 py-3" style="border-bottom:1px solid var(--md-outline)">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </span>
+          <div class="min-w-0">
+            <div class="font-semibold text-sm leading-tight">Notifikasi</div>
+            <div id="notify-perm-label" class="text-[11px] truncate" style="color:var(--md-subtext)">Memuat status...</div>
+          </div>
+        </div>
+        <button type="button" onclick="closeNotifyModal()"
+          class="w-8 h-8 rounded-full flex items-center justify-center m3-hover shrink-0"
+          style="color:var(--md-subtext)" aria-label="Tutup notifikasi">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
+        <button type="button" id="btn-notify-toggle-switch" onclick="toggleNotifyDone()"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition"
+          style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
+          <span id="notify-toggle-dot" class="w-2 h-2 rounded-full" style="background:var(--md-subtext)"></span>
+          <span id="notify-toggle-lbl">Notif Mati</span>
+        </button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="sendTestNotification()"
+            class="px-2.5 py-1.5 rounded-full text-[11px] font-medium m3-hover transition"
+            style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
+            Tes
+          </button>
+          <button type="button" onclick="markAllNotificationsRead()"
+            class="px-2.5 py-1.5 rounded-full text-[11px] font-medium m3-hover transition"
+            style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)">
+            Tandai Dibaca
+          </button>
+          <button type="button" onclick="clearAllNotifications()"
+            class="px-2.5 py-1.5 rounded-full text-[11px] font-medium m3-hover transition"
+            style="background:var(--md-err-cont);color:var(--md-on-err-cont)">
+            Hapus Semua
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 py-2 flex items-center gap-1.5 overflow-x-auto" style="border-bottom:1px solid var(--md-outline)">
+        <button type="button" data-nf-filter="all" onclick="setNotifyFilter('all')" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 transition">Semua</button>
+        <button type="button" data-nf-filter="unread" onclick="setNotifyFilter('unread')" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 transition">Belum Dibaca</button>
+        <button type="button" data-nf-filter="chat" onclick="setNotifyFilter('chat')" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 transition">Chat</button>
+        <button type="button" data-nf-filter="cron" onclick="setNotifyFilter('cron')" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 transition">Jadwal</button>
+      </div>
+
+      <div id="notify-list" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs" style="min-height:140px">
+        <div class="py-10 text-center" style="color:var(--md-subtext)">Belum ada riwayat notifikasi.</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Global Cross-Session Search Modal (Ctrl+K) -->
   <div id="global-search-modal" class="hidden fixed inset-0 z-[120] flex items-start justify-center p-3 sm:pt-20 pt-10"
     style="background:rgba(0,0,0,0.45);backdrop-filter:blur(4px)"
@@ -10864,24 +10927,214 @@
   </div>
 
   <script>
-    // --- Background Completion Notifications (Sound + Web Notification API) ---
+    // --- Notification Center, History & Background Push (Sound + Web Notification API) ---
     const NOTIFY_STORAGE_KEY = "agy_notify_done";
+    const NOTIFY_HISTORY_KEY = "agy_notify_history_v1";
+    let NOTIFY_FILTER = "all";
 
     function isNotifyDoneEnabled() {
       try { return localStorage.getItem(NOTIFY_STORAGE_KEY) === "1"; } catch (_) { return false; }
     }
 
+    function loadNotifyHistory() {
+      try {
+        const raw = localStorage.getItem(NOTIFY_HISTORY_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveNotifyHistory(items) {
+      try {
+        const trimmed = (Array.isArray(items) ? items : []).slice(0, 100);
+        if (trimmed.length) localStorage.setItem(NOTIFY_HISTORY_KEY, JSON.stringify(trimmed));
+        else localStorage.removeItem(NOTIFY_HISTORY_KEY);
+      } catch (_) {}
+    }
+
+    function addNotifyHistory({ kind = "chat", title = "AGY Web", body = "", convId = "", ok = true }) {
+      const items = loadNotifyHistory();
+      items.unshift({
+        id: `nf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        kind,
+        title: String(title || "AGY Web").slice(0, 120),
+        body: String(body || "").slice(0, 300),
+        convId: String(convId || ""),
+        ok: ok !== false,
+        read: false,
+        at: new Date().toISOString()
+      });
+      saveNotifyHistory(items);
+      updateNotifyDoneBtn();
+      const modal = document.getElementById("notify-modal");
+      if (modal && !modal.classList.contains("hidden")) renderNotifyList();
+    }
+
+    function fmtNotifyTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      const diffMs = Date.now() - d.getTime();
+      if (diffMs < 60000) return "Baru saja";
+      if (diffMs < 3600000) return `${Math.floor(diffMs / 60000)} mnt lalu`;
+      if (diffMs < 86400000) return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      return d.toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    }
+
     function updateNotifyDoneBtn() {
       const btn = document.getElementById("btn-notify-done");
-      if (!btn) return;
+      const badge = document.getElementById("notify-badge");
       const on = isNotifyDoneEnabled();
-      btn.title = on ? "Notifikasi selesai aktif (klik untuk matikan)" : "Aktifkan notifikasi selesai di background";
-      btn.style.color = on ? "var(--md-primary)" : "var(--md-subtext)";
-      btn.style.background = on ? "var(--md-pri-cont)" : "";
-      btn.innerHTML = on
-        ? `<i data-lucide="bell" class="w-4 h-4"></i>`
-        : `<i data-lucide="bell-off" class="w-4 h-4"></i>`;
-      if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons({ nodes: [btn] });
+      const unread = loadNotifyHistory().filter(x => !x.read).length;
+
+      if (btn) {
+        btn.title = on ? "Notifikasi & Riwayat (aktif)" : "Notifikasi & Riwayat (mati)";
+        btn.style.color = on ? "var(--md-primary)" : "var(--md-subtext)";
+        btn.style.background = on ? "var(--md-pri-cont)" : "";
+        let iconEl = btn.querySelector("svg, i[data-lucide]");
+        const wantIcon = on ? "bell" : "bell-off";
+        if (!iconEl || iconEl.getAttribute("data-lucide") !== wantIcon) {
+          btn.innerHTML = `<i data-lucide="${wantIcon}" class="w-4 h-4"></i><span id="notify-badge" class="${unread > 0 ? "" : "hidden"} absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold leading-4 text-center" style="background:#dc2626;color:#ffffff">${unread > 99 ? "99+" : unread}</span>`;
+          if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons({ nodes: [btn] });
+        }
+      }
+      const badgeLive = document.getElementById("notify-badge") || badge;
+      if (badgeLive) {
+        badgeLive.textContent = unread > 99 ? "99+" : String(unread);
+        badgeLive.classList.toggle("hidden", unread <= 0);
+      }
+
+      const dot = document.getElementById("notify-toggle-dot");
+      const lbl = document.getElementById("notify-toggle-lbl");
+      const swBtn = document.getElementById("btn-notify-toggle-switch");
+      const permLbl = document.getElementById("notify-perm-label");
+      if (dot) dot.style.background = on ? "#16a34a" : "var(--md-subtext)";
+      if (lbl) lbl.textContent = on ? "Notif Aktif" : "Notif Mati";
+      if (swBtn) {
+        swBtn.style.background = on ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        swBtn.style.color = on ? "var(--md-on-pri-cont)" : "var(--md-text)";
+        swBtn.style.border = on ? "1px solid transparent" : "1px solid var(--md-outline)";
+      }
+      if (permLbl) {
+        if (typeof Notification === "undefined") permLbl.textContent = "Browser hanya mendukung suara (tanpa popup)";
+        else if (Notification.permission === "granted") permLbl.textContent = on ? "Izin browser aktif · Popup & suara siap" : "Izin browser aktif · Notif sedang dimatikan";
+        else if (Notification.permission === "denied") permLbl.textContent = "Izin popup diblokir browser (hanya suara & riwayat)";
+        else permLbl.textContent = "Belum ada izin popup browser";
+      }
+    }
+
+    function openNotifyModal() {
+      const modal = document.getElementById("notify-modal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      updateNotifyDoneBtn();
+      renderNotifyList();
+    }
+
+    function closeNotifyModal() {
+      const modal = document.getElementById("notify-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function setNotifyFilter(f) {
+      NOTIFY_FILTER = f || "all";
+      renderNotifyList();
+    }
+
+    function renderNotifyList() {
+      const box = document.getElementById("notify-list");
+      document.querySelectorAll("[data-nf-filter]").forEach(btn => {
+        const active = btn.getAttribute("data-nf-filter") === NOTIFY_FILTER;
+        btn.style.background = active ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        btn.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
+        btn.style.border = active ? "1px solid transparent" : "1px solid var(--md-outline)";
+      });
+      if (!box) return;
+      const all = loadNotifyHistory();
+      const items = all.filter(it => {
+        if (NOTIFY_FILTER === "unread") return !it.read;
+        if (NOTIFY_FILTER === "chat") return it.kind === "chat";
+        if (NOTIFY_FILTER === "cron") return it.kind === "cron";
+        return true;
+      });
+      if (!items.length) {
+        box.innerHTML = `<div class="py-10 text-center" style="color:var(--md-subtext)">${all.length ? "Tidak ada notifikasi pada filter ini." : "Belum ada riwayat notifikasi."}</div>`;
+        return;
+      }
+      box.innerHTML = items.map(it => {
+        const isCron = it.kind === "cron";
+        const tagText = isCron ? (it.ok ? "Jadwal" : "Gagal") : "Chat";
+        const tagBg = isCron ? (it.ok ? "var(--md-pri-cont)" : "var(--md-err-cont)") : "var(--md-surf-high)";
+        const tagColor = isCron ? (it.ok ? "var(--md-on-pri-cont)" : "var(--md-on-err-cont)") : "var(--md-text)";
+        return `<div class="group rounded-2xl p-3 flex items-start gap-2.5 transition"
+          style="background:${it.read ? "var(--md-surf-low)" : "var(--md-surf-high)"};border:1px solid ${it.read ? "var(--md-outline)" : "color-mix(in srgb, var(--md-primary) 40%, var(--md-outline))"}">
+          <button type="button" onclick="openNotificationItem('${esc(it.id)}')" class="flex-1 min-w-0 text-left space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${it.read ? "" : `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--md-primary)"></span>`}
+              <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0" style="background:${tagBg};color:${tagColor}">${tagText}</span>
+              <span class="font-semibold text-[12px] truncate" style="color:var(--md-text)">${esc(it.title)}</span>
+              <span class="ml-auto text-[10px] mono shrink-0" style="color:var(--md-subtext)">${esc(fmtNotifyTime(it.at))}</span>
+            </div>
+            ${it.body ? `<div class="text-[11.5px] leading-snug line-clamp-2" style="color:var(--md-subtext)">${esc(it.body)}</div>` : ""}
+          </button>
+          <button type="button" onclick="removeNotificationItem('${esc(it.id)}')"
+            class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 m3-hover"
+            style="color:var(--md-subtext)" title="Hapus notifikasi" aria-label="Hapus notifikasi">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>`;
+      }).join("");
+    }
+
+    function openNotificationItem(id) {
+      const items = loadNotifyHistory();
+      const target = items.find(x => x.id === id);
+      if (!target) return;
+      target.read = true;
+      saveNotifyHistory(items);
+      updateNotifyDoneBtn();
+      closeNotifyModal();
+      if (target.kind === "cron") {
+        if (typeof setMainView === "function") setMainView("cron");
+      } else if (target.convId && typeof openChatSession === "function") {
+        openChatSession(target.convId);
+      }
+    }
+
+    function removeNotificationItem(id) {
+      const next = loadNotifyHistory().filter(x => x.id !== id);
+      saveNotifyHistory(next);
+      updateNotifyDoneBtn();
+      renderNotifyList();
+    }
+
+    function markAllNotificationsRead() {
+      const items = loadNotifyHistory();
+      if (!items.length) return;
+      for (const it of items) it.read = true;
+      saveNotifyHistory(items);
+      updateNotifyDoneBtn();
+      renderNotifyList();
+      showToast("Semua notifikasi ditandai sudah dibaca");
+    }
+
+    function clearAllNotifications() {
+      saveNotifyHistory([]);
+      updateNotifyDoneBtn();
+      renderNotifyList();
+      showToast("Riwayat notifikasi dikosongkan");
+    }
+
+    async function sendTestNotification() {
+      playSoftDoneChime();
+      const title = "AGY Web — Tes Notifikasi";
+      const body = "Notifikasi popup, suara, dan riwayat berfungsi normal.";
+      addNotifyHistory({ kind: "chat", title, body, convId: CHAT_STATE.convId || "" });
+      const ok = await showSystemNotification(title, body, CHAT_STATE.convId || "");
+      showToast(ok ? "Tes notifikasi dikirim" : "Tes masuk ke riwayat (izin popup browser belum aktif)");
     }
 
     async function showSystemNotification(title, body, convId) {
@@ -10987,16 +11240,18 @@
     }
 
     function notifyTurnDone(aiMsg, convId) {
-      if (!isNotifyDoneEnabled()) return;
-      const isBackground = document.hidden || !document.hasFocus();
-      if (!isBackground) return;
-      playSoftDoneChime();
       const preview = String((aiMsg && aiMsg.text) || "Balasan selesai.")
         .replace(/```[\s\S]*?```/g, "[kode]")
         .replace(/[#*_`>\[\]]/g, "")
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 120) || "Balasan selesai.";
+      const isBackground = document.hidden || !document.hasFocus();
+      if (isBackground) {
+        addNotifyHistory({ kind: "chat", title: "Balasan AGY Selesai", body: preview, convId, ok: true });
+      }
+      if (!isNotifyDoneEnabled() || !isBackground) return;
+      playSoftDoneChime();
       showSystemNotification("AGY Web — Selesai", preview, convId);
     }
 
@@ -11147,6 +11402,12 @@
         return;
       }
       if (ev.key === "Escape") {
+        const nfModal = document.getElementById("notify-modal");
+        if (nfModal && !nfModal.classList.contains("hidden")) {
+          ev.preventDefault();
+          closeNotifyModal();
+          return;
+        }
         const modal = document.getElementById("global-search-modal");
         if (modal && !modal.classList.contains("hidden")) {
           ev.preventDefault();
@@ -11158,7 +11419,6 @@
     // --- Cron Completion Watcher (Web UI + SW Notification) ---
     let _lastSeenCronHistoryId = null;
     async function pollCronNotifications() {
-      if (!isNotifyDoneEnabled()) return;
       try {
         const r = await fetch("/api/cron/list");
         if (!r.ok) return;
@@ -11181,12 +11441,15 @@
             newItems.push(h);
           }
           _lastSeenCronHistoryId = newest.id;
-          for (const item of newItems.slice(0, 3).reverse()) {
+          for (const item of newItems.slice(0, 5).reverse()) {
             const label = item.ok ? "Selesai" : "Gagal";
             const title = `Jadwal ${label}: ${item.jobName || item.jobId}`;
             const preview = String(item.output || "").replace(/\s+/g, " ").trim().slice(0, 120) || (item.ok ? "Tugas selesai dijalankan." : "Tugas gagal dijalankan.");
-            playSoftDoneChime();
-            showSystemNotification(title, preview, "");
+            addNotifyHistory({ kind: "cron", title, body: preview, convId: "", ok: Boolean(item.ok) });
+            if (isNotifyDoneEnabled()) {
+              playSoftDoneChime();
+              showSystemNotification(title, preview, "");
+            }
           }
         }
       } catch (_) {}
