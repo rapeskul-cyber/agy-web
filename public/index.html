@@ -958,9 +958,6 @@
             </div>
           </button>
           <div class="flex items-center gap-1 md:hidden">
-            <button type="button" id="sb-mobile-search-btn" onclick="toggleMobileSidebarSearch()" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Cari judul percakapan">
-              <i data-lucide="search" class="w-5 h-5"></i>
-            </button>
             <button type="button" onclick="toggleSidebar(false)" class="w-9 h-9 rounded-full flex items-center justify-center m3-hover" style="color:var(--md-text)" title="Tutup sidebar">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
@@ -1039,7 +1036,7 @@
             </div>
           </div>
 
-          <div id="sb-search-wrap" class="relative hidden md:block">
+          <div id="sb-search-wrap" class="relative block">
             <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style="color:var(--md-subtext)"></i>
             <input id="session-search" type="text" oninput="renderSessionsSidebar()" placeholder="Cari percakapan..."
               class="w-full pl-8 pr-3 py-2 md:py-1.5 rounded-xl text-[13px] md:text-xs focus:outline-none"
