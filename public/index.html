@@ -1477,12 +1477,6 @@
                   class="w-9 h-9 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Rekam & kirim Voice Note (VN)" aria-label="Rekam Voice Note">
                   <i data-lucide="mic" class="w-[18px] h-[18px]"></i>
                 </button>
-                <button id="btn-chat-alt-send" type="button" onclick="onSubmitAlternate()"
-                  class="hidden h-9 px-2.5 rounded-full flex items-center justify-center gap-1 text-[11px] font-semibold m3-hover transition shrink-0"
-                  style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)"
-                  title="Alternate Send (Alt+M): balik mode Antre / Kirim Langsung" aria-label="Alternate Send Alt+M">
-                  <span class="mono">Alt+M</span>
-                </button>
                 <button id="btn-chat-stop-inline" type="button" onclick="abortActiveChatTurn()"
                   class="hidden m3-btn m3-btn-err w-9 h-9 flex items-center justify-center shrink-0"
                   title="Hentikan" aria-label="Hentikan">
@@ -5376,8 +5370,8 @@
       setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
       renderQueueStrip();
       showToast(CHAT_STATE.queueDefaultMode === "queue"
-        ? "Default mid-turn: Antre (Alt+M untuk Kirim Langsung)"
-        : "Default mid-turn: Kirim Langsung (Alt+M untuk Antre)");
+        ? "Default saat sibuk: Antre"
+        : "Default saat sibuk: Kirim Langsung");
     }
 
     function renderQueueStrip() {
@@ -5544,7 +5538,7 @@
       });
       renderQueueStrip();
       setSendButtonState(Boolean(CHAT_STATE.abortCtrl));
-      showToast("Ditambahkan ke antrean (Alt+M untuk Kirim Langsung)");
+      showToast("Ditambahkan ke antrean");
       if (!CHAT_STATE.abortCtrl) maybeFlushQueuedMsg();
     }
 
@@ -5594,7 +5588,6 @@
 
     function setSendButtonState(streaming) {
       const btn = document.getElementById("btn-chat-send");
-      const altBtn = document.getElementById("btn-chat-alt-send");
       const stopBtn = document.getElementById("btn-chat-stop-inline");
       const micBtn = document.getElementById("btn-chat-mic");
       if (!btn) return;
@@ -5604,15 +5597,6 @@
         ? (hasContent ? (CHAT_STATE.queueDefaultMode === "steer" ? "mid-steer" : "mid-queue") : "stop")
         : (hasContent ? "send" : "call");
 
-      if (altBtn) {
-        const showAlt = streaming && hasContent;
-        altBtn.classList.toggle("hidden", !showAlt);
-        if (showAlt) {
-          const oppLabel = CHAT_STATE.queueDefaultMode === "queue" ? "Langsung" : "Antre";
-          altBtn.title = `Alt+M: ${oppLabel} (balik mode untuk 1 pesan ini)`;
-          altBtn.innerHTML = `<span class="mono">Alt+M</span>`;
-        }
-      }
       if (stopBtn) stopBtn.classList.toggle("hidden", !(streaming && hasContent));
       if (micBtn) micBtn.classList.toggle("hidden", Boolean(streaming && hasContent));
 
@@ -5629,14 +5613,14 @@
         btn.className = "m3-btn w-9 h-9 flex items-center justify-center shrink-0";
         btn.style.background = "var(--md-pri-cont)";
         btn.style.color = "var(--md-on-pri-cont)";
-        btn.title = "Antrekan pesan (Alt+M untuk Kirim Langsung)";
-        btn.setAttribute("aria-label", "Antrekan pesan");
+        btn.title = "Tambahkan ke antrean";
+        btn.setAttribute("aria-label", "Tambahkan ke antrean");
         btn.innerHTML = `<i data-lucide="list-plus" class="w-4 h-4"></i>`;
       } else if (mode === "mid-steer") {
         btn.className = "m3-btn m3-btn-pri w-9 h-9 flex items-center justify-center shrink-0";
         btn.style.background = "";
         btn.style.color = "";
-        btn.title = "Kirim langsung / Steer (Alt+M untuk Antre)";
+        btn.title = "Kirim langsung";
         btn.setAttribute("aria-label", "Kirim langsung");
         btn.innerHTML = `<i data-lucide="zap" class="w-4 h-4"></i>`;
       } else if (mode === "send") {
