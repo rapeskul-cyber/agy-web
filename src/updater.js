@@ -5,7 +5,7 @@ const path = require("path");
 const https = require("https");
 const { execFileSync, execFile } = require("child_process");
 
-const DEFAULT_REPO = "rapeskul-cyber/agy-web";
+const DEFAULT_REPO = "raxixi/agy-web";
 const DEFAULT_BRANCH = "main";
 const CHECK_CACHE_MS = 30 * 60 * 1000;
 

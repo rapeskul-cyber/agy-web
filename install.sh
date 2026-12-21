@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # AGY Web One-Line / Local Installer for Termux, Linux, and macOS
-REPO_URL="${AGY_WEB_REPO:-https://github.com/rapeskul-cyber/agy-web.git}"
+REPO_URL="${AGY_WEB_REPO:-https://github.com/raxixi/agy-web.git}"
 DEFAULT_DIR="$HOME/agy-web"
 
 echo "==> AGY Web Installer"

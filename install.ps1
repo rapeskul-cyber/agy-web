@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$RepoUrl = if ($env:AGY_WEB_REPO) { $env:AGY_WEB_REPO } else { "https://github.com/rapeskul-cyber/agy-web.git" }
+$RepoUrl = if ($env:AGY_WEB_REPO) { $env:AGY_WEB_REPO } else { "https://github.com/raxixi/agy-web.git" }
 $InstallDir = if ($env:AGY_WEB_INSTALL_DIR) { $env:AGY_WEB_INSTALL_DIR } else { Join-Path $HOME "agy-web" }
 
 Write-Host "==> AGY Web Windows Installer" -ForegroundColor Cyan

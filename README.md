@@ -53,13 +53,13 @@ Works on Linux, macOS, Termux, and Windows once Node.js `>= 18` and `git` are in
 
 ```bash
 # Install globally so `agy-web` works anywhere:
-npm install -g git+https://github.com/rapeskul-cyber/agy-web.git
+npm install -g git+https://github.com/raxixi/agy-web.git
 
 # On npm 12+ (if you see EALLOWGIT, pass --allow-git=all):
-npm install -g --allow-git=all git+https://github.com/rapeskul-cyber/agy-web.git
+npm install -g --allow-git=all git+https://github.com/raxixi/agy-web.git
 
 # Or run directly without permanent global install:
-npx --yes github:rapeskul-cyber/agy-web
+npx --yes github:raxixi/agy-web
 ```
 
 > [!NOTE]
@@ -68,19 +68,19 @@ npx --yes github:rapeskul-cyber/agy-web
 ### 2. Termux (Android)
 ```bash
 pkg update && pkg install -y nodejs git curl
-curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raxixi/agy-web/main/install.sh | bash
 ```
 *(In Termux, `install.sh` automatically installs `nodejs` and `git` if missing and registers the global `agy-web` command. If `agy` CLI is not found yet, it prompts you to choose **`[1]` native Termux** via the unofficial community installer `wallentx/antigravity-cli-termux` (VA39/Bionic compatibility) or **`[2]` `proot-distro` Ubuntu/Debian** with the official Google installer.)*
 
 ### 3. Ubuntu / Debian Linux
 ```bash
 sudo apt update && sudo apt install -y curl git nodejs npm
-curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raxixi/agy-web/main/install.sh | bash
 ```
 
 To install as a **`systemd` service** (run as `root` from a cloned folder):
 ```bash
-git clone https://github.com/rapeskul-cyber/agy-web.git
+git clone https://github.com/raxixi/agy-web.git
 cd agy-web
 ./install.sh --systemd
 ```
@@ -88,34 +88,34 @@ cd agy-web
 ### 4. Fedora / RHEL / Rocky Linux / CentOS
 ```bash
 sudo dnf install -y curl git nodejs npm
-curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raxixi/agy-web/main/install.sh | bash
 ```
 
 ### 5. Arch Linux / Manjaro
 ```bash
 sudo pacman -S --needed curl git nodejs npm
-curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raxixi/agy-web/main/install.sh | bash
 ```
 
 ### 6. macOS (Homebrew)
 ```bash
 brew install node git
-curl -fsSL https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/raxixi/agy-web/main/install.sh | bash
 ```
 
 ### 7. Windows (PowerShell)
 ```powershell
-irm https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/raxixi/agy-web/main/install.ps1 | iex
 ```
 
 ### 8. Windows (CMD / Command Prompt)
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/rapeskul-cyber/agy-web/main/install.ps1 | iex"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/raxixi/agy-web/main/install.ps1 | iex"
 ```
 
 ### 9. Manual Clone (All OS)
 ```bash
-git clone https://github.com/rapeskul-cyber/agy-web.git
+git clone https://github.com/raxixi/agy-web.git
 cd agy-web
 
 # Linux / Termux / macOS:
