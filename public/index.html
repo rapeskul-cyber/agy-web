@@ -127,6 +127,14 @@
     #chat-messages {
       font-family: var(--font-ai);
     }
+    @keyframes agyMsgFlash {
+      0%, 100% { box-shadow: 0 0 0 0 transparent; }
+      25%, 70% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-primary) 55%, transparent); }
+    }
+    .agy-msg-flash {
+      animation: agyMsgFlash 1.5s ease-out;
+      border-radius: 16px;
+    }
     .agy-msg-card {
       border-radius: 20px;
       transition: border-color 140ms ease, box-shadow 140ms ease;
@@ -1207,6 +1215,12 @@
 
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="chat-status" class="hidden max-w-[200px] truncate text-[11px] mono px-2.5 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)"></span>
+          <button type="button" onclick="openGlobalSearchModal()" id="btn-global-search" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Cari lintas isi chat (Ctrl+K)" aria-label="Cari lintas isi chat">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </button>
+          <button type="button" onclick="toggleNotifyDone()" id="btn-notify-done" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Notifikasi selesai di background" aria-label="Notifikasi selesai">
+            <i data-lucide="bell-off" class="w-4 h-4"></i>
+          </button>
           <button onclick="restartWebServer()" id="btn-server-restart" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" title="Restart Server">
             <i data-lucide="rotate-cw" class="w-4 h-4"></i>
           </button>
@@ -5396,6 +5410,16 @@
               style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
               <span class="mono text-[10px] opacity-60 shrink-0">#${idx + 1}</span>
               <span class="flex-1 min-w-0 truncate text-[11.5px]" style="color:var(--md-text)" title="${esc(label)}">${esc(label)}</span>
+              ${q.length > 1 ? `<button type="button" onclick="moveQueuedMsg(${idx}, -1)" ${idx === 0 ? "disabled" : ""}
+                class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 m3-hover disabled:opacity-30"
+                style="color:var(--md-subtext)" title="Geser naik" aria-label="Geser naik">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+              </button>
+              <button type="button" onclick="moveQueuedMsg(${idx}, 1)" ${idx === q.length - 1 ? "disabled" : ""}
+                class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 m3-hover disabled:opacity-30"
+                style="color:var(--md-subtext)" title="Geser turun" aria-label="Geser turun">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>` : ""}
               <button type="button" onclick="steerQueuedMsg(${idx})"
                 class="h-6 px-2 rounded-full text-[10.5px] font-semibold shrink-0 m3-hover"
                 style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)"
@@ -5415,6 +5439,16 @@
       CHAT_STATE.queuesByConv[getCurrentQueueKey()] = [];
       renderQueueStrip();
       showToast("Antrean dikosongkan");
+    }
+
+    function moveQueuedMsg(idx, dir) {
+      const q = getCurrentQueue();
+      const target = idx + dir;
+      if (idx < 0 || idx >= q.length || target < 0 || target >= q.length) return;
+      const tmp = q[idx];
+      q[idx] = q[target];
+      q[target] = tmp;
+      renderQueueStrip();
     }
 
     function removeQueuedMsg(idx) {
@@ -6007,10 +6041,47 @@
           CHAT_STATE.activeRunId = "";
           setSendButtonState(false);
           renderChatMessages();
-          if (receivedDone) maybeFlushQueuedMsg();
+          if (receivedDone) {
+            if (typeof notifyTurnDone === "function") notifyTurnDone(aiMsg, CHAT_STATE.convId);
+            maybeFlushQueuedMsg();
+          }
         }
       }
       return receivedDone;
+    }
+
+    const DRAFT_STORAGE_KEY = "agy_chat_drafts_v1";
+    let _draftSaveTimer = null;
+
+    function loadPersistedDrafts() {
+      try {
+        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function flushPersistedDrafts() {
+      if (_draftSaveTimer) {
+        clearTimeout(_draftSaveTimer);
+        _draftSaveTimer = null;
+      }
+      try {
+        const src = CHAT_STATE.draftsByConv || {};
+        const clean = {};
+        const entries = Object.entries(src).filter(([, v]) => typeof v === "string" && v.length > 0).slice(-40);
+        for (const [k, v] of entries) clean[k] = v.slice(0, 20000);
+        if (Object.keys(clean).length) localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(clean));
+        else localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch (_) {}
+    }
+
+    function schedulePersistDrafts() {
+      if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+      _draftSaveTimer = setTimeout(flushPersistedDrafts, 220);
     }
 
     function draftKeyFor(convId) {
@@ -6019,13 +6090,14 @@
 
     function saveCurrentChatDraft() {
       const inp = document.getElementById("chat-input");
-      if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = {};
+      if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = loadPersistedDrafts();
       if (!CHAT_STATE.filesByConv) CHAT_STATE.filesByConv = {};
       const key = draftKeyFor(CHAT_STATE.convId);
       if (inp) {
         const val = inp.value || "";
         if (val) CHAT_STATE.draftsByConv[key] = val;
         else delete CHAT_STATE.draftsByConv[key];
+        schedulePersistDrafts();
       }
       if (Array.isArray(CHAT_STATE.pendingFiles) && CHAT_STATE.pendingFiles.length > 0) {
         CHAT_STATE.filesByConv[key] = CHAT_STATE.pendingFiles;
@@ -6036,7 +6108,7 @@
 
     function restoreChatDraft(convId) {
       const inp = document.getElementById("chat-input");
-      if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = {};
+      if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = loadPersistedDrafts();
       if (!CHAT_STATE.filesByConv) CHAT_STATE.filesByConv = {};
       const key = draftKeyFor(convId);
       if (inp) {
@@ -6052,8 +6124,9 @@
     }
 
     function clearChatDraft(convId) {
-      if (!CHAT_STATE.draftsByConv) return;
+      if (!CHAT_STATE.draftsByConv) CHAT_STATE.draftsByConv = loadPersistedDrafts();
       delete CHAT_STATE.draftsByConv[draftKeyFor(convId)];
+      flushPersistedDrafts();
     }
 
     async function openChatSession(id, opts = {}) {
@@ -7192,7 +7265,7 @@
                 .trim()
             : rawUserText;
           return `
-            <div class="flex flex-col items-end">
+            <div class="flex flex-col items-end" data-msg-idx="${realIdx}">
               ${attHtml}
               ${displayUserText ? `<div class="agy-msg-card agy-msg-card-user max-w-[90%] sm:max-w-[80%]"
                 onclick="openUserMsgMenu(event, ${realIdx}, this)"
@@ -7262,7 +7335,7 @@
         const bodyHtml = `<div class="agy-msg-selectable space-y-0.5 min-w-0">${renderMd(displayText, { streaming: Boolean(m.streaming) })}</div>`;
 
         return `
-          <div class="agy-msg-card agy-msg-card-assistant min-w-0">
+          <div class="agy-msg-card agy-msg-card-assistant min-w-0" data-msg-idx="${realIdx}">
             <div class="agy-msg-chrome flex items-center gap-2 mb-2.5">
               <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${m.streaming ? "animate-pulse" : ""}"
                 style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">
@@ -8017,7 +8090,10 @@
             CHAT_STATE.activeRunId = "";
             setSendButtonState(false);
             renderChatMessages();
-            if (receivedDone) maybeFlushQueuedMsg();
+            if (receivedDone) {
+              if (typeof notifyTurnDone === "function") notifyTurnDone(aiMsg, CHAT_STATE.convId);
+              maybeFlushQueuedMsg();
+            }
           }
         }
       }
@@ -10754,5 +10830,296 @@
       </button>
     </div>
   </div>
+  <!-- Global Cross-Session Search Modal (Ctrl+K) -->
+  <div id="global-search-modal" class="hidden fixed inset-0 z-[120] flex items-start justify-center p-3 sm:pt-20 pt-10"
+    style="background:rgba(0,0,0,0.45);backdrop-filter:blur(4px)"
+    onclick="if(event.target===this) closeGlobalSearchModal()">
+    <div class="w-full max-w-xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[82vh]"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="flex items-center gap-2.5 px-4 py-3" style="border-bottom:1px solid var(--md-outline)">
+        <svg class="w-4 h-4 shrink-0" style="color:var(--md-subtext)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="global-search-input" type="text" autocomplete="off"
+          placeholder="Cari teks di semua percakapan..."
+          oninput="onGlobalSearchInput(this.value)"
+          onkeydown="onGlobalSearchKeyDown(event)"
+          class="flex-1 min-w-0 bg-transparent text-sm outline-none"
+          style="color:var(--md-text)" />
+        <kbd class="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[10px] mono"
+          style="background:var(--md-surf-high);color:var(--md-subtext);border:1px solid var(--md-outline)">Esc</kbd>
+        <button type="button" onclick="closeGlobalSearchModal()"
+          class="w-7 h-7 rounded-full flex items-center justify-center m3-hover shrink-0"
+          style="color:var(--md-subtext)" aria-label="Tutup pencarian">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="global-search-results" class="flex-1 overflow-y-auto p-2 space-y-1 text-xs" style="min-height:92px">
+        <div class="px-3 py-6 text-center" style="color:var(--md-subtext)">Ketik kata kunci untuk mencari judul & isi pesan di semua percakapan.</div>
+      </div>
+      <div class="px-4 py-2 flex items-center justify-between text-[10.5px]"
+        style="background:var(--md-surf-low);border-top:1px solid var(--md-outline);color:var(--md-subtext)">
+        <span>↑↓ pilih · Enter buka · Ctrl+K toggle</span>
+        <span id="global-search-count" class="mono"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Background Completion Notifications (Sound + Web Notification API) ---
+    const NOTIFY_STORAGE_KEY = "agy_notify_done";
+
+    function isNotifyDoneEnabled() {
+      try { return localStorage.getItem(NOTIFY_STORAGE_KEY) === "1"; } catch (_) { return false; }
+    }
+
+    function updateNotifyDoneBtn() {
+      const btn = document.getElementById("btn-notify-done");
+      if (!btn) return;
+      const on = isNotifyDoneEnabled();
+      btn.title = on ? "Notifikasi selesai aktif (klik untuk matikan)" : "Aktifkan notifikasi selesai di background";
+      btn.style.color = on ? "var(--md-primary)" : "var(--md-subtext)";
+      btn.style.background = on ? "var(--md-pri-cont)" : "";
+      btn.innerHTML = on
+        ? `<i data-lucide="bell" class="w-4 h-4"></i>`
+        : `<i data-lucide="bell-off" class="w-4 h-4"></i>`;
+      if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons({ nodes: [btn] });
+    }
+
+    async function toggleNotifyDone() {
+      const next = !isNotifyDoneEnabled();
+      if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
+        try { await Notification.requestPermission(); } catch (_) {}
+      }
+      try { localStorage.setItem(NOTIFY_STORAGE_KEY, next ? "1" : "0"); } catch (_) {}
+      updateNotifyDoneBtn();
+      if (next) {
+        playSoftDoneChime();
+        const permNote = (typeof Notification !== "undefined" && Notification.permission === "denied")
+          ? " (izin browser diblokir, hanya suara halus)"
+          : "";
+        showToast("Notifikasi selesai aktif" + permNote);
+      } else {
+        showToast("Notifikasi selesai dimatikan");
+      }
+    }
+
+    function playSoftDoneChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const playTone = (freq, start, dur, vol) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.02);
+        };
+        playTone(659.25, now, 0.16, 0.055);
+        playTone(880.0, now + 0.11, 0.22, 0.045);
+        setTimeout(() => { try { ctx.close(); } catch (_) {} }, 600);
+      } catch (_) {}
+    }
+
+    function notifyTurnDone(aiMsg, convId) {
+      if (!isNotifyDoneEnabled()) return;
+      const isBackground = document.hidden || !document.hasFocus();
+      if (!isBackground) return;
+      playSoftDoneChime();
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      try {
+        const preview = String((aiMsg && aiMsg.text) || "Balasan selesai.")
+          .replace(/```[\s\S]*?```/g, "[kode]")
+          .replace(/[#*_`>\[\]]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120) || "Balasan selesai.";
+        const n = new Notification("AGY Web — Selesai", {
+          body: preview,
+          icon: "/icon-192.png",
+          tag: `agy-done-${convId || "chat"}`
+        });
+        n.onclick = () => {
+          try { window.focus(); } catch (_) {}
+          if (convId && CHAT_STATE.convId !== convId) {
+            openChatSession(convId);
+          }
+          n.close();
+        };
+      } catch (_) {}
+    }
+
+    // --- Global Cross-Session Search Modal (Ctrl+K) ---
+    const GLOBAL_SEARCH = { timer: null, reqSeq: 0, results: [], activeIdx: 0, query: "" };
+
+    function openGlobalSearchModal() {
+      const modal = document.getElementById("global-search-modal");
+      const inp = document.getElementById("global-search-input");
+      if (!modal || !inp) return;
+      modal.classList.remove("hidden");
+      inp.focus();
+      inp.select();
+    }
+
+    function closeGlobalSearchModal() {
+      const modal = document.getElementById("global-search-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function highlightSearchSnippet(text, query) {
+      const safe = esc(text || "");
+      const q = String(query || "").trim();
+      if (!q) return safe;
+      const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      try {
+        return safe.replace(new RegExp(`(${escapedQ})`, "ig"), `<mark class="rounded px-0.5" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">$1</mark>`);
+      } catch (_) {
+        return safe;
+      }
+    }
+
+    function renderGlobalSearchResults() {
+      const box = document.getElementById("global-search-results");
+      const cnt = document.getElementById("global-search-count");
+      if (!box) return;
+      if (!GLOBAL_SEARCH.query) {
+        if (cnt) cnt.textContent = "";
+        box.innerHTML = `<div class="px-3 py-6 text-center" style="color:var(--md-subtext)">Ketik kata kunci untuk mencari judul & isi pesan di semua percakapan.</div>`;
+        return;
+      }
+      if (!GLOBAL_SEARCH.results.length) {
+        if (cnt) cnt.textContent = "0 hasil";
+        box.innerHTML = `<div class="px-3 py-6 text-center" style="color:var(--md-subtext)">Tidak ada hasil untuk "<strong>${esc(GLOBAL_SEARCH.query)}</strong>".</div>`;
+        return;
+      }
+      if (cnt) cnt.textContent = `${GLOBAL_SEARCH.results.length} hasil`;
+      box.innerHTML = GLOBAL_SEARCH.results.map((r, idx) => {
+        const active = idx === GLOBAL_SEARCH.activeIdx;
+        const roleLabel = r.role === "user" ? "Kamu" : (r.role === "title" ? "Judul" : "AGY");
+        return `<button type="button" data-gs-idx="${idx}" onclick="selectGlobalSearchResult(${idx})"
+          class="w-full text-left px-3 py-2.5 rounded-2xl transition flex flex-col gap-0.5"
+          style="background:${active ? "var(--md-surf-high)" : "transparent"};border:1px solid ${active ? "var(--md-outline)" : "transparent"};color:var(--md-text)">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-[12px] truncate">${highlightSearchSnippet(r.title, GLOBAL_SEARCH.query)}</span>
+            <span class="shrink-0 text-[10px] mono px-1.5 py-0.5 rounded-full" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${roleLabel}</span>
+          </div>
+          <div class="text-[11.5px] leading-snug line-clamp-2" style="color:var(--md-subtext)">${highlightSearchSnippet(r.snippet, GLOBAL_SEARCH.query)}</div>
+        </button>`;
+      }).join("");
+      const activeEl = box.querySelector(`[data-gs-idx="${GLOBAL_SEARCH.activeIdx}"]`);
+      if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+    }
+
+    function onGlobalSearchInput(val) {
+      GLOBAL_SEARCH.query = String(val || "").trim();
+      GLOBAL_SEARCH.activeIdx = 0;
+      if (GLOBAL_SEARCH.timer) clearTimeout(GLOBAL_SEARCH.timer);
+      if (!GLOBAL_SEARCH.query) {
+        GLOBAL_SEARCH.results = [];
+        renderGlobalSearchResults();
+        return;
+      }
+      GLOBAL_SEARCH.timer = setTimeout(async () => {
+        const seq = ++GLOBAL_SEARCH.reqSeq;
+        const box = document.getElementById("global-search-results");
+        if (box) box.innerHTML = `<div class="px-3 py-6 text-center" style="color:var(--md-subtext)">Mencari...</div>`;
+        try {
+          const r = await fetch("/api/agy/chat/sessions/search", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: GLOBAL_SEARCH.query, limit: 40 })
+          });
+          const d = await r.json();
+          if (seq !== GLOBAL_SEARCH.reqSeq) return;
+          GLOBAL_SEARCH.results = Array.isArray(d.results) ? d.results : [];
+          GLOBAL_SEARCH.activeIdx = 0;
+          renderGlobalSearchResults();
+        } catch (_) {
+          if (seq !== GLOBAL_SEARCH.reqSeq) return;
+          GLOBAL_SEARCH.results = [];
+          if (box) box.innerHTML = `<div class="px-3 py-6 text-center" style="color:var(--md-err-text)">Gagal melakukan pencarian.</div>`;
+        }
+      }, 180);
+    }
+
+    function onGlobalSearchKeyDown(ev) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeGlobalSearchModal();
+        return;
+      }
+      if (!GLOBAL_SEARCH.results.length) return;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        GLOBAL_SEARCH.activeIdx = (GLOBAL_SEARCH.activeIdx + 1) % GLOBAL_SEARCH.results.length;
+        renderGlobalSearchResults();
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        GLOBAL_SEARCH.activeIdx = (GLOBAL_SEARCH.activeIdx - 1 + GLOBAL_SEARCH.results.length) % GLOBAL_SEARCH.results.length;
+        renderGlobalSearchResults();
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        selectGlobalSearchResult(GLOBAL_SEARCH.activeIdx);
+      }
+    }
+
+    async function selectGlobalSearchResult(idx) {
+      const item = GLOBAL_SEARCH.results[idx];
+      if (!item) return;
+      closeGlobalSearchModal();
+      await openChatSession(item.sessionId);
+      if (item.msgIdx >= 0) {
+        const findAndScroll = () => {
+          const el = document.querySelector(`[data-msg-idx="${item.msgIdx}"]`);
+          if (!el) return false;
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.remove("agy-msg-flash");
+          void el.offsetWidth;
+          el.classList.add("agy-msg-flash");
+          setTimeout(() => el.classList.remove("agy-msg-flash"), 1600);
+          return true;
+        };
+        if (!findAndScroll()) {
+          CHAT_STATE.showAllMsgs = true;
+          renderChatMessages({ preserveScroll: true });
+          requestAnimationFrame(() => setTimeout(findAndScroll, 60));
+        }
+      }
+    }
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "k") {
+        ev.preventDefault();
+        const modal = document.getElementById("global-search-modal");
+        if (modal && !modal.classList.contains("hidden")) closeGlobalSearchModal();
+        else openGlobalSearchModal();
+        return;
+      }
+      if (ev.key === "Escape") {
+        const modal = document.getElementById("global-search-modal");
+        if (modal && !modal.classList.contains("hidden")) {
+          ev.preventDefault();
+          closeGlobalSearchModal();
+        }
+      }
+    });
+
+    // Init notification icon & restore persistent draft on load
+    (function initUxEnhancements() {
+      updateNotifyDoneBtn();
+      if (typeof loadPersistedDrafts === "function" && typeof restoreChatDraft === "function") {
+        if (!CHAT_STATE.convId) {
+          const inp = document.getElementById("chat-input");
+          if (inp && !inp.value) restoreChatDraft("");
+        }
+      }
+    })();
+  </script>
 </body>
 </html>

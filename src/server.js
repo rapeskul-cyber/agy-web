@@ -1196,6 +1196,56 @@ function copyCode(btn) {
       return sendJson(res, 200, { ok: true, sessions: list });
     }
 
+    if (url.pathname === "/api/agy/chat/sessions/search" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const qRaw = String(body.query || "").trim();
+      const q = qRaw.toLowerCase();
+      const limit = Math.max(1, Math.min(80, Number(body.limit) || 40));
+      if (!q) return sendJson(res, 200, { ok: true, results: [] });
+      const db = agy.loadChatSessions(cfg);
+      const sorted = [...(db.sessions || [])].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      const results = [];
+      for (const ss of sorted) {
+        if (results.length >= limit) break;
+        const title = String(ss.title || "Sesi tanpa judul");
+        const msgs = Array.isArray(ss.messages) ? ss.messages : [];
+        let matchedInSession = 0;
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          if (results.length >= limit) break;
+          const m = msgs[i];
+          if (!m || !m.text) continue;
+          const txt = String(m.text).replace(/\s+/g, " ").trim();
+          const low = txt.toLowerCase();
+          const pos = low.indexOf(q);
+          if (pos === -1) continue;
+          const start = Math.max(0, pos - 48);
+          const end = Math.min(txt.length, pos + qRaw.length + 92);
+          const snippet = (start > 0 ? "…" : "") + txt.slice(start, end) + (end < txt.length ? "…" : "");
+          results.push({
+            sessionId: ss.id,
+            title,
+            updatedAt: ss.updatedAt || "",
+            msgIdx: i,
+            role: m.role === "user" ? "user" : "assistant",
+            snippet
+          });
+          matchedInSession++;
+          if (matchedInSession >= 3) break;
+        }
+        if (matchedInSession === 0 && title.toLowerCase().includes(q) && results.length < limit) {
+          results.push({
+            sessionId: ss.id,
+            title,
+            updatedAt: ss.updatedAt || "",
+            msgIdx: -1,
+            role: "title",
+            snippet: `${msgs.length} pesan dalam percakapan ini`
+          });
+        }
+      }
+      return sendJson(res, 200, { ok: true, results });
+    }
+
     if (url.pathname === "/api/agy/chat/sessions/get" && req.method === "POST") {
       const { id } = await readJsonBody(req);
       const resolvedId = idAliases.get(id) || id;
