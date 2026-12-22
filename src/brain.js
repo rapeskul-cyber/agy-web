@@ -143,11 +143,41 @@ function parseSkillMarkdown(filePath, rootDir, source) {
   let body = raw;
   if (fmMatch) {
     body = raw.slice(fmMatch[0].length);
-    for (const line of fmMatch[1].split(/\r?\n/)) {
+    const lines = fmMatch[1].split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       const mName = line.match(/^name:\s*(.+)$/i);
-      if (mName) name = mName[1].trim().replace(/^['"]|['"]$/g, "");
-      const mDesc = line.match(/^description:\s*(.+)$/i);
-      if (mDesc) description = mDesc[1].trim().replace(/^['"]|['"]$/g, "");
+      if (mName) {
+        name = mName[1].trim().replace(/^['"]|['"]$/g, "");
+        continue;
+      }
+      const mDesc = line.match(/^description:\s*(.*)$/i);
+      if (mDesc) {
+        const firstVal = mDesc[1].trim();
+        const isBlockScalar = /^[>|][+-]?[0-9]*$/.test(firstVal);
+        const contLines = [];
+        let j = i + 1;
+        while (j < lines.length) {
+          const next = lines[j];
+          if (/^[ \t]+\S/.test(next)) {
+            contLines.push(next.trim());
+            j++;
+          } else if (next.trim() === "" && isBlockScalar) {
+            j++;
+          } else {
+            break;
+          }
+        }
+        if (isBlockScalar) {
+          description = contLines.join(" ").replace(/\s+/g, " ").trim();
+          i = j - 1;
+        } else if (contLines.length) {
+          description = [firstVal, ...contLines].join(" ").replace(/\s+/g, " ").trim().replace(/^['"]|['"]$/g, "");
+          i = j - 1;
+        } else {
+          description = firstVal.replace(/^['"]|['"]$/g, "");
+        }
+      }
     }
   }
   if (!description) {
