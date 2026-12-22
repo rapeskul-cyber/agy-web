@@ -2,7 +2,7 @@
 
 ![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-111827?style=flat-square)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-2563eb?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-047857?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT--NC-047857?style=flat-square)
 ![CLI](https://img.shields.io/badge/wrapper-official%20agy%20CLI-18181b?style=flat-square)
 
 Open-source **Web UI** for the official **Google Antigravity CLI (`agy`)** — zero external npm dependencies on the backend, clean white emoji-free interface, and cross-platform across **Termux (Android)**, **Linux**, **macOS**, and **Windows**.
@@ -263,4 +263,4 @@ Because `agy` executes shell commands and edits files in your workspace:
 
 ## License
 
-MIT
+MIT Non-Commercial ([MIT-NC](LICENSE)) — free for personal, educational, and non-commercial use. Commercial use requires prior written permission from the copyright holder.

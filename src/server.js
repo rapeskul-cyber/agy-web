@@ -86,6 +86,45 @@ function getClientIp(req) {
   return cf || xff || req?.socket?.remoteAddress || "unknown";
 }
 
+function isSameOriginReq(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = String(req.headers.host || "").trim().toLowerCase();
+    const fwdHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim().toLowerCase();
+    if (!originHost) return false;
+    return originHost === reqHost || (Boolean(fwdHost) && originHost === fwdHost);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isBlockedUploadDir(cfg, realDir) {
+  const norm = path.resolve(realDir);
+  const exactProtected = filesMgr.getProtectedSet(cfg);
+  if (exactProtected.has(norm) && norm !== path.resolve(cfg.homeDir || "") && norm !== path.resolve(cfg.workspaceDir || "")) {
+    return true;
+  }
+  const sysPrefixes = ["/etc", "/usr", "/bin", "/lib", "/lib64", "/sbin", "/proc", "/sys", "/dev"];
+  for (const p of sysPrefixes) {
+    if (norm === p || norm.startsWith(p + path.sep)) return true;
+  }
+  if (cfg.homeDir) {
+    const sshDir = path.join(path.resolve(cfg.homeDir), ".ssh");
+    if (norm === sshDir || norm.startsWith(sshDir + path.sep)) return true;
+  }
+  return false;
+}
+
+function isExistingSymlink(filePath) {
+  try {
+    return fs.lstatSync(filePath).isSymbolicLink();
+  } catch (_) {
+    return false;
+  }
+}
+
 function writeFileAtomic(filePath, content, opts = "utf8") {
   const dir = path.dirname(filePath);
   const tmp = path.join(dir, `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
@@ -546,6 +585,10 @@ function copyCode(btn) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
 
+    if (url.pathname.startsWith("/api/") && (req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE") && !isSameOriginReq(req)) {
+      return sendJson(res, 403, { ok: false, error: "Forbidden cross-origin request." });
+    }
+
     if (url.pathname === "/api/login" && req.method === "POST") {
       if (!cfg.authEnabled) return sendJson(res, 200, { ok: true, authEnabled: false });
       const clientIp = getClientIp(req);
@@ -947,15 +990,30 @@ function copyCode(btn) {
     }
 
     if (url.pathname === "/api/files/upload" && req.method === "POST") {
-      const targetDir = path.resolve(cfg.workspaceDir || cfg.homeDir, url.searchParams.get("dir") || cfg.workspaceDir || cfg.homeDir);
+      const rawDir = path.resolve(cfg.workspaceDir || cfg.homeDir, url.searchParams.get("dir") || cfg.workspaceDir || cfg.homeDir);
       const safeName = path.basename(url.searchParams.get("name") || "file.bin").replace(/[^a-zA-Z0-9._-]/g, "_") || "file.bin";
+      let targetDir = "";
       try {
+        targetDir = filesMgr.resolveRealTarget(rawDir);
         if (!fs.statSync(targetDir).isDirectory()) throw new Error("Bukan folder");
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: "Folder tujuan tidak valid." });
       }
+      if (isBlockedUploadDir(cfg, targetDir)) {
+        return sendJson(res, 403, { ok: false, error: "Upload ke folder sistem tidak diizinkan." });
+      }
       const dest = path.join(targetDir, safeName);
-      const ws = fs.createWriteStream(dest);
+      if (isExistingSymlink(dest)) {
+        return sendJson(res, 400, { ok: false, error: "Target upload tidak boleh berupa symlink." });
+      }
+      const noFollowFlag = fs.constants.O_NOFOLLOW || 0;
+      let fd;
+      try {
+        fd = fs.openSync(dest, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | noFollowFlag, 0o644);
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: "Gagal membuka file tujuan." });
+      }
+      const ws = fs.createWriteStream(dest, { fd });
       let total = 0;
       let failed = false;
       const maxBytes = 95 * 1024 * 1024;
@@ -1712,8 +1770,9 @@ function copyCode(btn) {
 
         if (
           !Number.isFinite(chunkIndex) || chunkIndex < 0 ||
-          !Number.isFinite(totalChunks) || totalChunks < 1 || chunkIndex >= totalChunks ||
+          !Number.isFinite(totalChunks) || totalChunks < 1 || totalChunks > 200 || chunkIndex >= totalChunks ||
           !Number.isFinite(offset) || offset < 0 ||
+          !Number.isFinite(totalSize) || totalSize < 0 ||
           totalSize > maxBytes || offset > maxBytes
         ) {
           return sendJson(res, 400, { ok: false, error: "Parameter chunk tidak valid atau ukuran melebihi 95 MB." });
@@ -1725,15 +1784,25 @@ function copyCode(btn) {
             for (const fn of fs.readdirSync(cfg.uploadDir)) {
               if (fn.startsWith(".part-")) {
                 const fp = path.join(cfg.uploadDir, fn);
-                try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch (e) {}
+                try { if (fs.lstatSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch (e) {}
               }
             }
           } catch (e) {}
         }
 
         const partPath = path.join(cfg.uploadDir, `.part-${safeUploadId}`);
+        if (isExistingSymlink(partPath)) {
+          return sendJson(res, 400, { ok: false, error: "Path chunk sementara tidak valid." });
+        }
+        const noFollowFlag = fs.constants.O_NOFOLLOW || 0;
+        let pfd;
+        try {
+          pfd = fs.openSync(partPath, fs.constants.O_RDWR | fs.constants.O_CREAT | noFollowFlag, 0o600);
+        } catch (e) {
+          return sendJson(res, 400, { ok: false, error: "Gagal membuka chunk sementara." });
+        }
         const ws = fs.createWriteStream(partPath, {
-          flags: fs.existsSync(partPath) ? "r+" : "w+",
+          fd: pfd,
           start: offset
         });
         let cLen = 0;

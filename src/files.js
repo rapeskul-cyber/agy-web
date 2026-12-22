@@ -156,6 +156,8 @@ function deleteEntry(cfg, targetPath) {
 }
 
 module.exports = {
+  getProtectedSet,
+  resolveRealTarget,
   listDirectory,
   readTextFile,
   writeTextFile,
