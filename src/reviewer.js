@@ -580,7 +580,7 @@ function createReviewManager(cfg, opts = {}) {
     }
     const now = Date.now();
     const maxAgeMs = Math.max(5, Number(bCfg.reviewMaxAgeMinutes) || 30) * 60 * 1000;
-    const settleMs = Math.max(5, Number(bCfg.reviewIdleSettleSec) || 15) * 1000;
+    const settleMs = Math.max(5, Number(bCfg.reviewIdleSettleSec) || 180) * 1000;
 
     let candidate = null;
     for (const item of pending.values()) {

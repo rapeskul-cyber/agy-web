@@ -26,7 +26,7 @@ const DEFAULT_CONFIG = {
   maxMemoryChars: 4000,
   maxUserChars: 2500,
   autoReviewEnabled: true,
-  reviewIdleSettleSec: 15,
+  reviewIdleSettleSec: 180,
   reviewMaxAgeMinutes: 30,
   reviewMinTurns: 2,
   reviewMemory: true,
@@ -108,7 +108,7 @@ function saveBrainConfig(cfg, nextCfg) {
   merged.maxMemoryChars = clamp(merged.maxMemoryChars, DEFAULT_CONFIG.maxMemoryChars);
   merged.maxUserChars = clamp(merged.maxUserChars, DEFAULT_CONFIG.maxUserChars);
   merged.autoReviewEnabled = merged.autoReviewEnabled !== false;
-  merged.reviewIdleSettleSec = clamp(merged.reviewIdleSettleSec, DEFAULT_CONFIG.reviewIdleSettleSec, 5, 300);
+  merged.reviewIdleSettleSec = clamp(merged.reviewIdleSettleSec, DEFAULT_CONFIG.reviewIdleSettleSec, 5, 3600);
   merged.reviewMaxAgeMinutes = clamp(merged.reviewMaxAgeMinutes, DEFAULT_CONFIG.reviewMaxAgeMinutes, 5, 180);
   merged.reviewMinTurns = clamp(merged.reviewMinTurns, DEFAULT_CONFIG.reviewMinTurns, 1, 20);
   merged.reviewMemory = merged.reviewMemory !== false;

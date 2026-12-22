@@ -2032,7 +2032,7 @@
                 <span id="rev-status-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-text)">Idle</span>
                 <span id="rev-status-detail" class="text-[11px]" style="color:var(--md-subtext)">Menunggu percakapan...</span>
               </div>
-              <div class="text-[10.5px]" style="color:var(--md-subtext)">Auto-review hanya berjalan saat tidak ada turn aktif selama jeda idle (1 slot per sesi, otomatis dibatalkan jika prompt baru masuk).</div>
+              <div class="text-[10.5px]" style="color:var(--md-subtext)">Ketik <code class="mono">/refine</code> di chat kapan saja, atau biarkan otomatis review setelah sesi nganggur.</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" id="rev-btn-run" onclick="runManualRefineFromBrain()" class="m3-btn m3-btn-pri px-3 py-1.5 text-xs">Refine Sesi Ini</button>
@@ -2041,43 +2041,26 @@
           </div>
 
           <div class="p-3.5 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-            <div class="text-xs font-semibold" style="color:var(--md-text)">Pengaturan Auto-Review Saat Idle</div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11.5px]" style="color:var(--md-text)">
-              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold" style="color:var(--md-text)">
                 <input id="rev-cfg-enabled" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
-                <span>Auto-Review saat Idle</span>
+                <span>Auto-Review saat nganggur</span>
               </label>
-              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input id="rev-cfg-memory" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
-                <span>Review MEMORY / USER</span>
-              </label>
-              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input id="rev-cfg-skills" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
-                <span>Review Skills</span>
-              </label>
-              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input id="rev-cfg-notify-web" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
-                <span>Notif Web UI</span>
-              </label>
-              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                <input id="rev-cfg-notify-gw" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
-                <span>Notif Telegram / WA</span>
-              </label>
+              <button type="button" onclick="saveReviewSettings()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan</button>
             </div>
-            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5 text-[11px] items-end">
-              <label class="space-y-1">
-                <span style="color:var(--md-subtext)">Jeda Idle (d)</span>
-                <input id="rev-cfg-settle" type="number" min="5" max="300" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
-              </label>
-              <label class="space-y-1">
-                <span style="color:var(--md-subtext)">Maks. Antre (m)</span>
-                <input id="rev-cfg-maxage" type="number" min="5" max="180" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
-              </label>
-              <label class="space-y-1">
-                <span style="color:var(--md-subtext)">Min. Turn</span>
-                <input id="rev-cfg-minturns" type="number" min="1" max="20" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
-              </label>
-              <div class="space-y-1 col-span-3 sm:col-span-2">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px] items-end">
+              <div class="space-y-1.5">
+                <span class="block" style="color:var(--md-subtext)">Tunggu nganggur</span>
+                <div id="rev-idle-presets" class="flex flex-wrap gap-1.5">
+                  <button type="button" data-sec="60" onclick="pickReviewIdlePreset(60)" class="rev-idle-chip px-2.5 py-1.5 rounded-full text-[11px] font-medium transition" style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">1 mnt</button>
+                  <button type="button" data-sec="180" onclick="pickReviewIdlePreset(180)" class="rev-idle-chip px-2.5 py-1.5 rounded-full text-[11px] font-medium transition" style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">3 mnt</button>
+                  <button type="button" data-sec="300" onclick="pickReviewIdlePreset(300)" class="rev-idle-chip px-2.5 py-1.5 rounded-full text-[11px] font-medium transition" style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">5 mnt</button>
+                  <button type="button" data-sec="600" onclick="pickReviewIdlePreset(600)" class="rev-idle-chip px-2.5 py-1.5 rounded-full text-[11px] font-medium transition" style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">10 mnt</button>
+                  <button type="button" data-sec="900" onclick="pickReviewIdlePreset(900)" class="rev-idle-chip px-2.5 py-1.5 rounded-full text-[11px] font-medium transition" style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">15 mnt</button>
+                </div>
+              </div>
+              <div class="space-y-1.5">
                 <span class="block" style="color:var(--md-subtext)">Model Review</span>
                 <input id="rev-cfg-model" type="hidden" value="gemini-4-hydrogen-low" />
                 <button type="button" id="btn-rev-model-picker" onclick="openPicker('review-model')"
@@ -2092,9 +2075,44 @@
                 </button>
               </div>
             </div>
-            <div class="flex items-center justify-end gap-2">
-              <button type="button" onclick="saveReviewSettings()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan Pengaturan</button>
-            </div>
+
+            <details class="pt-1 border-t" style="border-color:var(--md-outline)">
+              <summary class="cursor-pointer select-none text-[11px] font-medium py-1" style="color:var(--md-subtext)">Opsi lanjutan</summary>
+              <div class="pt-2 space-y-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px]" style="color:var(--md-text)">
+                  <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="rev-cfg-memory" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                    <span>Review MEMORY / USER</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="rev-cfg-skills" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                    <span>Review Skills</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="rev-cfg-notify-web" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                    <span>Notif Web UI</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="rev-cfg-notify-gw" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                    <span>Notif Telegram / WA</span>
+                  </label>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5 text-[11px]">
+                  <label class="space-y-1">
+                    <span style="color:var(--md-subtext)">Jeda custom (dtk)</span>
+                    <input id="rev-cfg-settle" type="number" min="5" max="3600" oninput="syncReviewIdleChips(this.value)" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+                  </label>
+                  <label class="space-y-1">
+                    <span style="color:var(--md-subtext)">Maks. antre (mnt)</span>
+                    <input id="rev-cfg-maxage" type="number" min="5" max="180" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+                  </label>
+                  <label class="space-y-1">
+                    <span style="color:var(--md-subtext)">Min. turn</span>
+                    <input id="rev-cfg-minturns" type="number" min="1" max="20" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+                  </label>
+                </div>
+              </div>
+            </details>
           </div>
 
           <div id="rev-pending-box" class="hidden p-3 rounded-2xl space-y-1.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
@@ -8889,6 +8907,30 @@
       }
     }
 
+    function fmtIdleShort(secRaw) {
+      const s = Math.max(0, Math.floor(Number(secRaw) || 0));
+      if (s < 60) return `${s} dtk`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return r ? `${m} mnt ${r} dtk` : `${m} mnt`;
+    }
+
+    function syncReviewIdleChips(secRaw) {
+      const val = Math.max(0, parseInt(secRaw, 10) || 0);
+      document.querySelectorAll(".rev-idle-chip").forEach(btn => {
+        const active = parseInt(btn.dataset.sec, 10) === val;
+        btn.style.background = active ? "var(--md-pri-cont)" : "var(--md-surf-high)";
+        btn.style.color = active ? "var(--md-on-pri-cont)" : "var(--md-text)";
+        btn.style.borderColor = active ? "var(--md-primary)" : "var(--md-outline)";
+      });
+    }
+
+    function pickReviewIdlePreset(sec) {
+      const el = document.getElementById("rev-cfg-settle");
+      if (el) el.value = String(sec);
+      syncReviewIdleChips(sec);
+    }
+
     async function loadReviewStatus() {
       try {
         const r = await fetch("/api/agy/review/status");
@@ -8914,14 +8956,14 @@
             pill.style.color = "var(--md-text)";
             detail.textContent = d.liveTurns > 0
               ? `Menunggu ${d.liveTurns} turn aktif selesai`
-              : `Tenang ${d.quietForSec || 0}d / ${d.config?.reviewIdleSettleSec || 15}d`;
+              : `Nganggur ${fmtIdleShort(d.quietForSec)} / ${fmtIdleShort(d.config?.reviewIdleSettleSec || 180)}`;
           } else {
             pill.textContent = d.config?.autoReviewEnabled ? "Siap (Idle)" : "Auto Nonaktif";
             pill.style.background = "var(--md-surf-high)";
             pill.style.color = "var(--md-subtext)";
             detail.textContent = d.liveTurns > 0
               ? `${d.liveTurns} turn aktif`
-              : `Idle ${d.quietForSec || 0} detik`;
+              : `Nganggur ${fmtIdleShort(d.quietForSec)}`;
           }
         }
         const c = d.config || {};
@@ -8932,7 +8974,9 @@
         setChk("rev-cfg-skills", c.reviewSkills !== false);
         setChk("rev-cfg-notify-web", c.reviewNotifyWeb !== false);
         setChk("rev-cfg-notify-gw", Boolean(c.reviewNotifyGateway));
-        setVal("rev-cfg-settle", c.reviewIdleSettleSec || 15);
+        const settleVal = c.reviewIdleSettleSec || 180;
+        setVal("rev-cfg-settle", settleVal);
+        syncReviewIdleChips(settleVal);
         setVal("rev-cfg-maxage", c.reviewMaxAgeMinutes || 30);
         setVal("rev-cfg-minturns", c.reviewMinTurns || 2);
         const pickerEl = document.getElementById("m3-picker");
@@ -8991,7 +9035,7 @@
         reviewSkills: Boolean(document.getElementById("rev-cfg-skills")?.checked),
         reviewNotifyWeb: Boolean(document.getElementById("rev-cfg-notify-web")?.checked),
         reviewNotifyGateway: Boolean(document.getElementById("rev-cfg-notify-gw")?.checked),
-        reviewIdleSettleSec: parseInt(document.getElementById("rev-cfg-settle")?.value, 10) || 15,
+        reviewIdleSettleSec: parseInt(document.getElementById("rev-cfg-settle")?.value, 10) || 180,
         reviewMaxAgeMinutes: parseInt(document.getElementById("rev-cfg-maxage")?.value, 10) || 30,
         reviewMinTurns: parseInt(document.getElementById("rev-cfg-minturns")?.value, 10) || 2,
         reviewModel: String(SELECTED_REVIEW_MODEL || document.getElementById("rev-cfg-model")?.value || "gemini-4-hydrogen-low").trim()
