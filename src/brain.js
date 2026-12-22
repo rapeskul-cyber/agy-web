@@ -24,7 +24,16 @@ const DEFAULT_CONFIG = {
   syncGeminiMd: false,
   maxSoulChars: 3500,
   maxMemoryChars: 4000,
-  maxUserChars: 2500
+  maxUserChars: 2500,
+  autoReviewEnabled: true,
+  reviewIdleSettleSec: 15,
+  reviewMaxAgeMinutes: 30,
+  reviewMinTurns: 2,
+  reviewMemory: true,
+  reviewSkills: true,
+  reviewModel: "gemini-4-hydrogen-low",
+  reviewNotifyWeb: true,
+  reviewNotifyGateway: false
 };
 
 const DEFAULT_SOUL_MD = `# SOUL.md — Kepribadian & Inisiatif Agent
@@ -94,11 +103,21 @@ function saveBrainConfig(cfg, nextCfg) {
   merged.userEnabled = merged.userEnabled !== false;
   merged.skillsEnabled = merged.skillsEnabled !== false;
   merged.syncGeminiMd = Boolean(merged.syncGeminiMd);
-  const clamp = (v, fb) => Math.max(500, Math.min(20000, parseInt(v, 10) || fb));
+  const clamp = (v, fb, lo = 500, hi = 20000) => Math.max(lo, Math.min(hi, parseInt(v, 10) || fb));
   merged.maxSoulChars = clamp(merged.maxSoulChars, DEFAULT_CONFIG.maxSoulChars);
   merged.maxMemoryChars = clamp(merged.maxMemoryChars, DEFAULT_CONFIG.maxMemoryChars);
   merged.maxUserChars = clamp(merged.maxUserChars, DEFAULT_CONFIG.maxUserChars);
-  fs.writeFileSync(paths.configPath, JSON.stringify(merged, null, 2));
+  merged.autoReviewEnabled = merged.autoReviewEnabled !== false;
+  merged.reviewIdleSettleSec = clamp(merged.reviewIdleSettleSec, DEFAULT_CONFIG.reviewIdleSettleSec, 5, 300);
+  merged.reviewMaxAgeMinutes = clamp(merged.reviewMaxAgeMinutes, DEFAULT_CONFIG.reviewMaxAgeMinutes, 5, 180);
+  merged.reviewMinTurns = clamp(merged.reviewMinTurns, DEFAULT_CONFIG.reviewMinTurns, 1, 20);
+  merged.reviewMemory = merged.reviewMemory !== false;
+  merged.reviewSkills = merged.reviewSkills !== false;
+  merged.reviewNotifyWeb = merged.reviewNotifyWeb !== false;
+  merged.reviewNotifyGateway = Boolean(merged.reviewNotifyGateway);
+  const rawModel = String(merged.reviewModel || "").trim();
+  merged.reviewModel = /^[a-zA-Z0-9._-]+$/.test(rawModel) ? rawModel : DEFAULT_CONFIG.reviewModel;
+  writeAtomic(paths.configPath, JSON.stringify(merged, null, 2));
   return merged;
 }
 
@@ -345,9 +364,14 @@ function buildBrainPromptBlock(cfg) {
 }
 
 module.exports = {
+  DEFAULT_CONFIG,
   DEFAULT_SOUL_MD,
   DEFAULT_MEMORY_MD,
   DEFAULT_USER_MD,
+  getBrainPaths,
+  ensureBrainFiles,
+  loadBrainConfig,
+  saveBrainConfig,
   getBrainState,
   saveBrainState,
   scanSkills,

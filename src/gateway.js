@@ -167,7 +167,10 @@ function extractAgyResponse(stdout, stderr) {
   return { text: finalText, convId };
 }
 
-function createGatewayManager(cfg) {
+function createGatewayManager(cfg, opts = {}) {
+  const onRefine = typeof opts.onRefine === "function" ? opts.onRefine : null;
+  const onTurnStart = typeof opts.onTurnStart === "function" ? opts.onTurnStart : null;
+  const onTurnEnd = typeof opts.onTurnEnd === "function" ? opts.onTurnEnd : null;
   const gatewayPath = path.join(cfg.dataDir, "gateway.json");
   const waEngineDir = path.join(cfg.dataDir, "gateway-wa");
   const waAuthDir = path.join(cfg.dataDir, "wa-auth");
@@ -476,6 +479,7 @@ function createGatewayManager(cfg) {
         "• `/tasks` (alias `/task`) — Stream aktif & proses host",
         "",
         "*Reasoning & Skill (diteruskan ke AGY):*",
+        "• `/refine [fokus]` — Review sesi & simpan memori/skill permanen",
         "• `/plan`, `/grill-me`, `/goal`, `/boost`, `/swarm`, `/teamwork`, `/btw`, `/compact`, `/schedule`, `/learn`, `/agy-customizations`, `/antigravity-guide`"
       ].join("\n");
     }
@@ -585,6 +589,39 @@ function createGatewayManager(cfg) {
       return `✅ Effort untuk chat ini diubah ke: \`${rawEffort}\``;
     }
 
+    if (cmdName === "refine" || cmdName === "review") {
+      if (!onRefine) return "❌ Fitur `/refine` belum aktif di server ini.";
+      if (!convId) return "ℹ️ Belum ada sesi aktif untuk direview. Kirim pesan dulu atau `/resume`.";
+      activeJobs.add(jobKey);
+      let busyTimer = null;
+      if (typeof onBusy === "function") {
+        onBusy();
+        busyTimer = setInterval(() => { try { onBusy(); } catch (e) {} }, 4000);
+      }
+      try {
+        const res = await onRefine({ sessionId: convId, focus: cmdArg });
+        if (!res || !res.ok || !res.entry) {
+          return `❌ ${res?.error || "Gagal menjalankan /refine."}`;
+        }
+        const entry = res.entry;
+        const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
+        const lines = [
+          entry.runOk ? `✅ *Review Selesai* (${durSec}d)` : `⚠️ *Review Gagal* (${durSec}d)`
+        ];
+        if (entry.focus) lines.push(`Fokus: _${entry.focus}_`);
+        if (Array.isArray(entry.changes) && entry.changes.length) {
+          lines.push("", "*Perubahan Brain:*", ...entry.changes.map(c => `• ${c.label}`));
+        }
+        if (entry.summary) lines.push("", entry.summary.slice(0, 2000));
+        return lines.join("\n");
+      } catch (e) {
+        return `❌ Error menjalankan /refine: ${e.message}`;
+      } finally {
+        if (busyTimer) clearInterval(busyTimer);
+        activeJobs.delete(jobKey);
+      }
+    }
+
     // Delegasikan semua slash command bawaan AGY CLI ke agy.runSlashCommand()
     const cliSlashAliases = { task: "tasks", plugin: "plugin", plugins: "plugins", quota: "usage" };
     const cliSlashCmds = new Set([
@@ -631,6 +668,9 @@ function createGatewayManager(cfg) {
 
     activeJobs.add(jobKey);
     let busyTimer = null;
+    let turnOkForReview = false;
+    let convForReview = convId;
+    if (onTurnStart) { try { onTurnStart(); } catch (_) {} }
     if (typeof onBusy === "function") {
       onBusy();
       busyTimer = setInterval(() => { try { onBusy(); } catch (e) {} }, 4000);
@@ -676,6 +716,8 @@ function createGatewayManager(cfg) {
         target.sessions[sessKey] = { convId: savedConvId || "", model, mode, effort };
         saveDb(dbAfter);
         appendSessionHistory(channel === "telegram" ? "tg" : "wa", sessKey, savedConvId, trimmed, reply, model);
+        turnOkForReview = true;
+        convForReview = savedConvId || convId;
       }
       return reply;
     } catch (e) {
@@ -684,6 +726,7 @@ function createGatewayManager(cfg) {
     } finally {
       if (busyTimer) clearInterval(busyTimer);
       activeJobs.delete(jobKey);
+      if (onTurnEnd) { try { onTurnEnd(convForReview, turnOkForReview); } catch (_) {} }
     }
   }
 

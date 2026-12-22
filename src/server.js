@@ -11,6 +11,7 @@ const { spawn } = require("child_process");
 const agy = require("./agy");
 const importer = require("./importer");
 const brain = require("./brain");
+const reviewer = require("./reviewer");
 const settings = require("./settings");
 const filesMgr = require("./files");
 const gallery = require("./gallery");
@@ -392,7 +393,33 @@ function startServer(cfg) {
   const activeStreams = new Map();
   const runRegistry = new Map();
   const idAliases = new Map();
-  const gatewayMgr = gatewayMod.createGatewayManager(cfg);
+  let gatewayMgr = null;
+  const reviewMgr = reviewer.createReviewManager(cfg, {
+    onReviewFinished: (entry, bCfg) => {
+      if (!entry || !gatewayMgr || !bCfg?.reviewNotifyGateway) return;
+      if (entry.trigger === "manual") return;
+      const statusLabel = entry.ok ? (entry.changed ? "Memperbarui Brain" : "Tanpa perubahan") : "Gagal";
+      const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
+      const changeLines = Array.isArray(entry.changes) && entry.changes.length
+        ? "\n" + entry.changes.map(c => `- ${c.label}`).join("\n")
+        : "";
+      const preview = String(entry.summary || "").replace(/\s+/g, " ").trim().slice(0, 400);
+      const msg = [
+        `Auto-Review (${statusLabel}): ${entry.sessionTitle || entry.sessionId}`,
+        `Durasi: ${durSec}d${changeLines}`,
+        preview ? `\n${preview}` : ""
+      ].join("\n").trim();
+      gatewayMgr.sendNotification(msg).catch(() => {});
+    }
+  });
+  gatewayMgr = gatewayMod.createGatewayManager(cfg, {
+    onRefine: (payload) => reviewMgr.runRefine(payload),
+    onTurnStart: () => reviewMgr.noteTurnStarted(),
+    onTurnEnd: (convId, ok) => {
+      reviewMgr.noteTurnFinished();
+      if (ok && convId) reviewMgr.enqueueIdleReview(convId);
+    }
+  });
   const cronMgr = cron.createCronManager(cfg, {
     onJobFinished: (entry) => {
       if (!entry) return;
@@ -1403,6 +1430,26 @@ function copyCode(btn) {
       return sendJson(res, resDel.ok ? 200 : 400, { ...resDel, skills: brain.scanSkills(cfg, false) });
     }
 
+    if (url.pathname === "/api/agy/review/status" && req.method === "GET") {
+      return sendJson(res, 200, reviewMgr.getStatus());
+    }
+
+    if (url.pathname === "/api/agy/refine" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = await reviewMgr.runRefine(body || {});
+      return sendJson(res, d.ok ? 200 : (d.status || 500), d);
+    }
+
+    if (url.pathname === "/api/agy/review/history/delete" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const d = reviewMgr.removeHistory(body?.id);
+      return sendJson(res, d.ok ? 200 : 400, d);
+    }
+
+    if (url.pathname === "/api/agy/review/history/clear" && req.method === "POST") {
+      return sendJson(res, 200, reviewMgr.clearHistory());
+    }
+
     if (url.pathname === "/api/agy/chat/sessions" && req.method === "GET") {
       const db = agy.loadChatSessions(cfg);
       const list = [...db.sessions]
@@ -2189,6 +2236,14 @@ function copyCode(btn) {
 
       child._streamKey = streamKey;
       activeStreams.set(streamKey, child);
+      let reviewTurnReleased = false;
+      const releaseReviewTurn = () => {
+        if (!reviewTurnReleased) {
+          reviewTurnReleased = true;
+          reviewMgr.noteTurnFinished();
+        }
+      };
+      reviewMgr.noteTurnStarted();
 
       const uiUserText = baseText + (attList.length ? "\n" + attList.map(a => `📎 ${a.name}`).join("  ") : "");
       if (!isBtw && currentSessId) {
@@ -2458,6 +2513,7 @@ function copyCode(btn) {
 
       child.on("close", (code, signal) => {
         clearInterval(pingTimer);
+        releaseReviewTurn();
         if (lineBuf.trim()) {
           handleNdjsonLine(lineBuf);
           lineBuf = "";
@@ -2624,6 +2680,9 @@ function copyCode(btn) {
         runRecord.statusText = "Siap";
         runRecord.updatedAt = Date.now();
         console.log(`[stream:${runId}] done model=${chosenModel} conv=${outConvId || "-"} dur=${Number(dur || 0).toFixed(1)}s tools=${toolCalls.length}`);
+        if (!isBtw && outConvId) {
+          reviewMgr.enqueueIdleReview(outConvId);
+        }
 
         emit({
           type: "done",

@@ -1939,6 +1939,7 @@
             <button type="button" onclick="setBrainTab('memory')" id="brain-tab-memory" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">MEMORY.md</button>
             <button type="button" onclick="setBrainTab('user')" id="brain-tab-user" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition">USER.md</button>
             <button type="button" onclick="setBrainTab('skills')" id="brain-tab-skills" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition inline-flex items-center gap-1.5"><span>Skills</span><span id="brain-skills-cnt" class="px-1.5 py-0.5 rounded-full text-[10px] opacity-80" style="background:var(--md-surf-high);color:var(--md-text)">0</span></button>
+            <button type="button" onclick="setBrainTab('review')" id="brain-tab-review" class="px-3 py-1.5 rounded-full text-[11px] font-semibold transition inline-flex items-center gap-1.5"><span>Review</span><span id="brain-review-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">0</span></button>
           </div>
           <div class="flex items-center gap-3 text-[11px]">
             <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
@@ -2022,6 +2023,80 @@
           </div>
 
           <div id="brain-skills-list" class="space-y-2"></div>
+        </div>
+
+        <div id="brain-review-pane" class="hidden p-4 sm:p-5 flex-1 flex flex-col gap-3 overflow-y-auto">
+          <div class="p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="rev-status-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-text)">Idle</span>
+                <span id="rev-status-detail" class="text-[11px]" style="color:var(--md-subtext)">Menunggu percakapan...</span>
+              </div>
+              <div class="text-[10.5px]" style="color:var(--md-subtext)">Auto-review hanya berjalan saat tidak ada turn aktif selama jeda idle (1 slot per sesi, otomatis dibatalkan jika prompt baru masuk).</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="rev-btn-run" onclick="runManualRefineFromBrain()" class="m3-btn m3-btn-pri px-3 py-1.5 text-xs">Refine Sesi Ini</button>
+              <button type="button" onclick="loadReviewStatus()" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-xs">Segarkan</button>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-2xl space-y-3" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="text-xs font-semibold" style="color:var(--md-text)">Pengaturan Auto-Review Saat Idle</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11.5px]" style="color:var(--md-text)">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rev-cfg-enabled" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                <span>Auto-Review saat Idle</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rev-cfg-memory" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                <span>Review MEMORY / USER</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rev-cfg-skills" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                <span>Review Skills</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rev-cfg-notify-web" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                <span>Notif Web UI</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rev-cfg-notify-gw" type="checkbox" class="w-4 h-4" style="accent-color:var(--md-primary)" />
+                <span>Notif Telegram / WA</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+              <label class="space-y-1">
+                <span style="color:var(--md-subtext)">Jeda Idle (detik)</span>
+                <input id="rev-cfg-settle" type="number" min="5" max="300" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+              </label>
+              <label class="space-y-1">
+                <span style="color:var(--md-subtext)">Maks. Antre (menit)</span>
+                <input id="rev-cfg-maxage" type="number" min="5" max="180" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+              </label>
+              <label class="space-y-1">
+                <span style="color:var(--md-subtext)">Min. Turn</span>
+                <input id="rev-cfg-minturns" type="number" min="1" max="20" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+              </label>
+              <label class="space-y-1 col-span-2 sm:col-span-1">
+                <span style="color:var(--md-subtext)">Model Review</span>
+                <input id="rev-cfg-model" type="text" placeholder="gemini-4-hydrogen-low" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
+              </label>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button type="button" onclick="saveReviewSettings()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan Pengaturan</button>
+            </div>
+          </div>
+
+          <div id="rev-pending-box" class="hidden p-3 rounded-2xl space-y-1.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="text-[11px] font-semibold" style="color:var(--md-text)">Antrean Idle Saat Ini</div>
+            <div id="rev-pending-list" class="space-y-1 text-[11px]" style="color:var(--md-subtext)"></div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <div class="text-xs font-semibold" style="color:var(--md-text)">Riwayat Review</div>
+            <button type="button" onclick="clearAllReviewHistory()" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px]">Bersihkan Riwayat</button>
+          </div>
+          <div id="rev-history-list" class="space-y-2"></div>
         </div>
       </div>
     </div>
@@ -4306,6 +4381,8 @@
       { cmd: "/btw", cat: "Utilitas", hint: "<pertanyaan>", desc: "Tanya cepat tanpa mengubah konteks sesi utama", autoRun: false },
       { cmd: "/schedule", cat: "Skill", hint: "<kapan> <tugas>", desc: "Jadwalkan timer atau cron job", autoRun: false },
       { cmd: "/learn", cat: "Skill", hint: "<instruksi>", desc: "Simpan koreksi sebagai rule/skill permanen", autoRun: false },
+      { cmd: "/refine", cat: "Skill", hint: "[fokus]", desc: "Review sesi sekarang & simpan memori/skill permanen", autoRun: true },
+      { cmd: "/review", cat: "Skill", hint: "[fokus]", desc: "Alias /refine", autoRun: true, alias: true },
       { cmd: "/agy-customizations", cat: "Skill", hint: "[pertanyaan]", desc: "Panduan buat skill, rule, hook, plugin, MCP", autoRun: false },
       { cmd: "/antigravity-guide", cat: "Skill", hint: "[pertanyaan]", desc: "Tanya dokumentasi resmi Google Antigravity", autoRun: false },
       { cmd: "/logout", cat: "Akun", hint: "", desc: "Matikan akun AGY aktif", autoRun: true }
@@ -7781,6 +7858,45 @@
             } finally { st.textContent = "Siap"; }
             return;
           }
+          if (cmd === "refine" || cmd === "review") {
+            if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk direview", true);
+            st.textContent = "Mereview sesi (/refine)...";
+            pushChatSysMsg(`Memulai review sesi${arg ? ` (fokus: **${arg}**)` : ""} untuk memperbarui \`MEMORY.md\`, \`USER.md\`, atau Skill relevan...`, `/${cmd}`);
+            try {
+              const rr = await fetch("/api/agy/refine", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sessionId: CHAT_STATE.convId, focus: arg || "" })
+              });
+              const rd = await rr.json();
+              if (!rd.ok || !rd.entry) {
+                const errTxt = rd.error || "Gagal menjalankan /refine";
+                showToast(errTxt, true);
+                pushChatSysMsg(`❌ ${errTxt}`, `/${cmd}`);
+              } else {
+                const entry = rd.entry;
+                const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
+                const lines = [
+                  entry.runOk ? `**Review Selesai** (${durSec} detik)` : `**Review Gagal** (${durSec} detik)`
+                ];
+                if (entry.focus) lines.push(`Fokus: *${entry.focus}*`);
+                if (Array.isArray(entry.changes) && entry.changes.length) {
+                  lines.push("", "**Perubahan Brain:**", ...entry.changes.map(c => `- \`${c.label}\``));
+                }
+                if (entry.summary) lines.push("", entry.summary);
+                pushChatSysMsg(lines.join("\n"), `/${cmd}`);
+                showToast(entry.changed ? `Brain diperbarui (${entry.changes.length} file)` : "Review selesai — tidak ada perubahan baru");
+                if (entry.changed && typeof loadBrainState === "function") loadBrainState();
+                if (typeof loadReviewStatus === "function" && MAIN_VIEW === "brain" && BRAIN_TAB === "review") loadReviewStatus();
+              }
+            } catch (e) {
+              showToast("Error /refine: " + e.message, true);
+              pushChatSysMsg(`❌ Error /refine: ${e.message}`, `/${cmd}`);
+            } finally {
+              st.textContent = "Siap";
+            }
+            return;
+          }
           if (cmd === "copy") {
             const assistants = CHAT_STATE.messages.filter(m => m.role === "assistant" && m.text);
             const nth = Math.max(1, parseInt(arg, 10) || 1);
@@ -8587,10 +8703,11 @@
           soul: "Soul Agent",
           memory: "Memori Persisten",
           user: "Profil User",
-          skills: "Keterampilan"
+          skills: "Keterampilan",
+          review: "Review & Refine"
         }[BRAIN_TAB] || "Brain & Skills";
       }
-      ["soul", "memory", "user", "skills"].forEach(t => {
+      ["soul", "memory", "user", "skills", "review"].forEach(t => {
         const el = document.getElementById(`brain-tab-${t}`);
         if (!el) return;
         const active = BRAIN_TAB === t;
@@ -8598,8 +8715,15 @@
         el.style.color = active ? "var(--md-on-btn-pri)" : "var(--md-text)";
       });
       const isSkills = BRAIN_TAB === "skills";
-      document.getElementById("brain-editor-pane").classList.toggle("hidden", isSkills);
+      const isReview = BRAIN_TAB === "review";
+      document.getElementById("brain-editor-pane").classList.toggle("hidden", isSkills || isReview);
       document.getElementById("brain-skills-pane").classList.toggle("hidden", !isSkills);
+      const revPane = document.getElementById("brain-review-pane");
+      if (revPane) revPane.classList.toggle("hidden", !isReview);
+      if (isReview) {
+        loadReviewStatus();
+        return;
+      }
       if (!BRAIN_STATE) return;
       if (isSkills) {
         renderBrainSkillsList();
@@ -8705,6 +8829,169 @@
         BRAIN_STATE = d;
         renderBrainTab();
         showToast("SOUL.md di-reset ke default proaktif");
+      }
+    }
+
+    async function loadReviewStatus() {
+      try {
+        const r = await fetch("/api/agy/review/status");
+        const d = await r.json();
+        if (!d.ok) return;
+        const badge = document.getElementById("brain-review-badge");
+        if (badge) {
+          const cnt = d.running ? "1" : (d.queuedCount > 0 ? String(d.queuedCount) : "");
+          badge.classList.toggle("hidden", !cnt);
+          if (cnt) badge.textContent = d.running ? "●" : cnt;
+        }
+        const pill = document.getElementById("rev-status-pill");
+        const detail = document.getElementById("rev-status-detail");
+        if (pill && detail) {
+          if (d.running && d.activeJob) {
+            pill.textContent = d.activeJob.trigger === "manual" ? "Refine Berjalan" : "Auto-Review Berjalan";
+            pill.style.background = "var(--md-pri-cont)";
+            pill.style.color = "var(--md-on-pri-cont)";
+            detail.textContent = `${d.activeJob.sessionTitle || d.activeJob.sessionId} · ${d.activeJob.elapsedSec || 0}d`;
+          } else if (d.queuedCount > 0) {
+            pill.textContent = `Antre (${d.queuedCount})`;
+            pill.style.background = "var(--md-surf-high)";
+            pill.style.color = "var(--md-text)";
+            detail.textContent = d.liveTurns > 0
+              ? `Menunggu ${d.liveTurns} turn aktif selesai`
+              : `Tenang ${d.quietForSec || 0}d / ${d.config?.reviewIdleSettleSec || 15}d`;
+          } else {
+            pill.textContent = d.config?.autoReviewEnabled ? "Siap (Idle)" : "Auto Nonaktif";
+            pill.style.background = "var(--md-surf-high)";
+            pill.style.color = "var(--md-subtext)";
+            detail.textContent = d.liveTurns > 0
+              ? `${d.liveTurns} turn aktif`
+              : `Idle ${d.quietForSec || 0} detik`;
+          }
+        }
+        const c = d.config || {};
+        const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = val ?? ""; };
+        setChk("rev-cfg-enabled", c.autoReviewEnabled);
+        setChk("rev-cfg-memory", c.reviewMemory !== false);
+        setChk("rev-cfg-skills", c.reviewSkills !== false);
+        setChk("rev-cfg-notify-web", c.reviewNotifyWeb !== false);
+        setChk("rev-cfg-notify-gw", Boolean(c.reviewNotifyGateway));
+        setVal("rev-cfg-settle", c.reviewIdleSettleSec || 15);
+        setVal("rev-cfg-maxage", c.reviewMaxAgeMinutes || 30);
+        setVal("rev-cfg-minturns", c.reviewMinTurns || 2);
+        setVal("rev-cfg-model", c.reviewModel || "gemini-4-hydrogen-low");
+
+        const pendBox = document.getElementById("rev-pending-box");
+        const pendList = document.getElementById("rev-pending-list");
+        if (pendBox && pendList) {
+          const pItems = Array.isArray(d.pendingSessions) ? d.pendingSessions : [];
+          pendBox.classList.toggle("hidden", pItems.length === 0);
+          pendList.innerHTML = pItems.map(p =>
+            `<div class="flex items-center justify-between gap-2"><span class="truncate">${esc(p.sessionTitle || p.sessionId)}</span><span class="mono shrink-0">tunggu ${p.waitingSec || 0}d</span></div>`
+          ).join("");
+        }
+
+        const histBox = document.getElementById("rev-history-list");
+        if (histBox) {
+          const hist = Array.isArray(d.history) ? d.history : [];
+          if (!hist.length) {
+            histBox.innerHTML = `<div class="p-4 rounded-2xl text-center text-xs" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)">Belum ada riwayat review. Ketik <code>/refine</code> di chat atau biarkan auto-review berjalan saat idle.</div>`;
+          } else {
+            histBox.innerHTML = hist.map(h => {
+              const tagBg = !h.ok ? "var(--md-err-cont)" : (h.changed ? "var(--md-pri-cont)" : "var(--md-surf-high)");
+              const tagCol = !h.ok ? "var(--md-on-err-cont)" : (h.changed ? "var(--md-on-pri-cont)" : "var(--md-subtext)");
+              const statusTxt = !h.ok ? "Gagal" : (h.changed ? "Berubah" : "Tetap");
+              const trigTxt = h.trigger === "manual" ? "/refine" : "Idle";
+              const durTxt = ((Number(h.durationMs) || 0) / 1000).toFixed(1) + "d";
+              const chHtml = Array.isArray(h.changes) && h.changes.length
+                ? `<div class="flex flex-wrap gap-1 mt-1.5">${h.changes.map(ch => `<span class="px-2 py-0.5 rounded-full text-[10px] mono" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">${esc(ch.label)}</span>`).join("")}</div>`
+                : "";
+              return `<div class="p-3 rounded-2xl space-y-1" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+                <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+                  <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style="background:${tagBg};color:${tagCol}">${statusTxt}</span>
+                  <span class="px-1.5 py-0.5 rounded-full text-[10px] mono" style="background:var(--md-surf-high);color:var(--md-text)">${trigTxt}</span>
+                  <span class="font-semibold truncate" style="color:var(--md-text)">${esc(h.sessionTitle || h.sessionId)}</span>
+                  <span class="ml-auto mono text-[10px] shrink-0" style="color:var(--md-subtext)">${durTxt} · ${esc(fmtNotifyTime(h.finishedAt))}</span>
+                  <button type="button" onclick="deleteReviewHistoryItem('${esc(h.id)}')" class="w-5 h-5 rounded-full inline-flex items-center justify-center m3-hover" style="color:var(--md-subtext)" title="Hapus riwayat">×</button>
+                </div>
+                ${h.focus ? `<div class="text-[10.5px]" style="color:var(--md-subtext)">Fokus: ${esc(h.focus)}</div>` : ""}
+                ${chHtml}
+                <div class="text-[11px] leading-relaxed whitespace-pre-wrap" style="color:var(--md-subtext)">${esc(String(h.summary || "").slice(0, 420))}</div>
+              </div>`;
+            }).join("");
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function saveReviewSettings() {
+      const config = {
+        autoReviewEnabled: Boolean(document.getElementById("rev-cfg-enabled")?.checked),
+        reviewMemory: Boolean(document.getElementById("rev-cfg-memory")?.checked),
+        reviewSkills: Boolean(document.getElementById("rev-cfg-skills")?.checked),
+        reviewNotifyWeb: Boolean(document.getElementById("rev-cfg-notify-web")?.checked),
+        reviewNotifyGateway: Boolean(document.getElementById("rev-cfg-notify-gw")?.checked),
+        reviewIdleSettleSec: parseInt(document.getElementById("rev-cfg-settle")?.value, 10) || 15,
+        reviewMaxAgeMinutes: parseInt(document.getElementById("rev-cfg-maxage")?.value, 10) || 30,
+        reviewMinTurns: parseInt(document.getElementById("rev-cfg-minturns")?.value, 10) || 2,
+        reviewModel: String(document.getElementById("rev-cfg-model")?.value || "gemini-4-hydrogen-low").trim()
+      };
+      const r = await fetch("/api/agy/brain/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        BRAIN_STATE = d;
+        showToast("Pengaturan auto-review disimpan!");
+        loadReviewStatus();
+      } else {
+        showToast(d.error || "Gagal menyimpan pengaturan review", true);
+      }
+    }
+
+    async function runManualRefineFromBrain() {
+      if (!CHAT_STATE.convId) return showToast("Belum ada sesi chat aktif untuk direview", true);
+      const btn = document.getElementById("rev-btn-run");
+      if (btn) { btn.disabled = true; btn.textContent = "Mereview..."; }
+      try {
+        const r = await fetch("/api/agy/refine", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: CHAT_STATE.convId })
+        });
+        const d = await r.json();
+        if (!d.ok || !d.entry) {
+          showToast(d.error || "Gagal menjalankan /refine", true);
+        } else {
+          showToast(d.entry.changed ? `Brain diperbarui (${d.entry.changes.length} file)` : "Review selesai — tidak ada perubahan baru");
+          await loadBrainState();
+          await loadReviewStatus();
+        }
+      } catch (e) {
+        showToast("Error /refine: " + e.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Refine Sesi Ini"; }
+      }
+    }
+
+    async function deleteReviewHistoryItem(id) {
+      const r = await fetch("/api/agy/review/history/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      const d = await r.json();
+      if (d.ok) loadReviewStatus();
+    }
+
+    async function clearAllReviewHistory() {
+      if (!await m3Confirm("Bersihkan riwayat review?", "Semua catatan riwayat /refine dan auto-review akan dihapus.", "Bersihkan", true)) return;
+      const r = await fetch("/api/agy/review/history/clear", { method: "POST" });
+      const d = await r.json();
+      if (d.ok) {
+        showToast("Riwayat review dibersihkan");
+        loadReviewStatus();
       }
     }
 
@@ -11023,9 +11310,10 @@
       }
       box.innerHTML = items.map(it => {
         const isCron = it.kind === "cron";
-        const tagText = isCron ? (it.ok ? "Jadwal" : "Gagal") : "Chat";
-        const tagBg = isCron ? (it.ok ? "var(--md-pri-cont)" : "var(--md-err-cont)") : "var(--md-surf-high)";
-        const tagColor = isCron ? (it.ok ? "var(--md-on-pri-cont)" : "var(--md-on-err-cont)") : "var(--md-text)";
+        const isReview = it.kind === "review";
+        const tagText = isCron ? (it.ok ? "Jadwal" : "Gagal") : (isReview ? (it.ok ? "Review" : "Gagal") : "Chat");
+        const tagBg = (isCron || isReview) ? (it.ok ? "var(--md-pri-cont)" : "var(--md-err-cont)") : "var(--md-surf-high)";
+        const tagColor = (isCron || isReview) ? (it.ok ? "var(--md-on-pri-cont)" : "var(--md-on-err-cont)") : "var(--md-text)";
         return `<div class="group rounded-2xl p-3 flex items-start gap-2.5 transition"
           style="background:${it.read ? "var(--md-surf-low)" : "var(--md-surf-high)"};border:1px solid ${it.read ? "var(--md-outline)" : "color-mix(in srgb, var(--md-primary) 40%, var(--md-outline))"}">
           <button type="button" onclick="openNotificationItem('${esc(it.id)}')" class="flex-1 min-w-0 text-left space-y-1">
@@ -11056,6 +11344,8 @@
       closeNotifyModal();
       if (target.kind === "cron") {
         if (typeof setMainView === "function") setMainView("cron");
+      } else if (target.kind === "review") {
+        if (typeof openBrainModal === "function") openBrainModal("review");
       } else if (target.convId && typeof openChatSession === "function") {
         openChatSession(target.convId);
       }
@@ -11418,8 +11708,66 @@
       }
     }
 
+    // --- Idle Review Completion Watcher (Web UI + SW Notification) ---
+    let _lastSeenReviewHistoryId = null;
+    let _reviewPollInFlight = false;
+    async function pollReviewNotifications() {
+      if (_reviewPollInFlight) return;
+      _reviewPollInFlight = true;
+      try {
+        const r = await fetch("/api/agy/review/status");
+        if (!r.ok) return;
+        const d = await r.json();
+        const badge = document.getElementById("brain-review-badge");
+        if (badge) {
+          const cnt = d.running ? "●" : (d.queuedCount > 0 ? String(d.queuedCount) : "");
+          badge.classList.toggle("hidden", !cnt);
+          if (cnt) badge.textContent = cnt;
+        }
+        const hist = Array.isArray(d.history) ? d.history : [];
+        if (!hist.length) {
+          if (_lastSeenReviewHistoryId === null) _lastSeenReviewHistoryId = "";
+          return;
+        }
+        const newest = hist[0];
+        if (_lastSeenReviewHistoryId === null) {
+          _lastSeenReviewHistoryId = newest.id || "";
+          return;
+        }
+        if (newest.id && newest.id !== _lastSeenReviewHistoryId) {
+          const newItems = [];
+          for (const h of hist) {
+            if (h.id === _lastSeenReviewHistoryId) break;
+            newItems.push(h);
+          }
+          _lastSeenReviewHistoryId = newest.id;
+          if (d.config?.reviewNotifyWeb === false) return;
+          for (const item of newItems.slice(0, 5).reverse()) {
+            if (item.trigger !== "idle" || (!item.changed && item.ok)) continue;
+            const title = item.ok
+              ? `Auto-Review Memperbarui Brain (${(item.changes || []).length})`
+              : `Auto-Review Gagal: ${item.sessionTitle || item.sessionId}`;
+            const preview = item.ok && Array.isArray(item.changes) && item.changes.length
+              ? item.changes.map(c => c.label).join(", ").slice(0, 140)
+              : String(item.summary || "").replace(/\s+/g, " ").trim().slice(0, 120);
+            addNotifyHistory({ kind: "review", title, body: preview, convId: "", ok: Boolean(item.ok) });
+            if (isNotifyDoneEnabled()) {
+              playSoftDoneChime();
+              showSystemNotification(title, preview, "");
+            }
+          }
+        }
+      } catch (_) {
+      } finally {
+        _reviewPollInFlight = false;
+      }
+    }
+
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) pollCronNotifications();
+      if (!document.hidden) {
+        pollCronNotifications();
+        pollReviewNotifications();
+      }
     });
 
     // Init notification icon & restore persistent draft on load
@@ -11432,7 +11780,11 @@
         }
       }
       pollCronNotifications();
-      setInterval(pollCronNotifications, 30000);
+      pollReviewNotifications();
+      setInterval(() => {
+        pollCronNotifications();
+        pollReviewNotifications();
+      }, 30000);
     })();
   </script>
 </body>
