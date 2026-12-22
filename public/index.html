@@ -7952,7 +7952,7 @@
                 const entry = rd.entry;
                 const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
                 const lines = [
-                  entry.runOk ? `**Review Selesai** (${durSec} detik)` : `**Review Gagal** (${durSec} detik)`
+                  (rd.runOk ?? entry.ok) ? `**Review Selesai** (${durSec} detik)` : `**Review Gagal** (${durSec} detik)`
                 ];
                 if (entry.focus) lines.push(`Fokus: *${entry.focus}*`);
                 if (Array.isArray(entry.changes) && entry.changes.length) {
