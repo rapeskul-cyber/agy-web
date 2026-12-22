@@ -2064,23 +2064,33 @@
                 <span>Notif Telegram / WA</span>
               </label>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5 text-[11px] items-end">
               <label class="space-y-1">
-                <span style="color:var(--md-subtext)">Jeda Idle (detik)</span>
+                <span style="color:var(--md-subtext)">Jeda Idle (d)</span>
                 <input id="rev-cfg-settle" type="number" min="5" max="300" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
               </label>
               <label class="space-y-1">
-                <span style="color:var(--md-subtext)">Maks. Antre (menit)</span>
+                <span style="color:var(--md-subtext)">Maks. Antre (m)</span>
                 <input id="rev-cfg-maxage" type="number" min="5" max="180" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
               </label>
               <label class="space-y-1">
                 <span style="color:var(--md-subtext)">Min. Turn</span>
                 <input id="rev-cfg-minturns" type="number" min="1" max="20" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
               </label>
-              <label class="space-y-1 col-span-2 sm:col-span-1">
-                <span style="color:var(--md-subtext)">Model Review</span>
-                <input id="rev-cfg-model" type="text" placeholder="gemini-4-hydrogen-low" class="m3-input w-full px-2.5 py-1.5 text-xs mono" />
-              </label>
+              <div class="space-y-1 col-span-3 sm:col-span-2">
+                <span class="block" style="color:var(--md-subtext)">Model Review</span>
+                <input id="rev-cfg-model" type="hidden" value="gemini-4-hydrogen-low" />
+                <button type="button" id="btn-rev-model-picker" onclick="openPicker('review-model')"
+                  class="w-full h-[32px] flex items-center justify-between gap-2 text-xs font-medium px-3 rounded-full m3-hover transition min-w-0"
+                  style="background:var(--md-surf-high);color:var(--md-text);border:1px solid var(--md-outline)">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <span id="rev-model-icon" class="shrink-0 flex items-center justify-center" aria-hidden="true"></span>
+                    <span id="rev-model-label" class="truncate font-semibold">Gemini Hydrogen</span>
+                    <span id="rev-model-effort" class="shrink-0 text-[10.5px] font-semibold leading-none" style="color:var(--md-subtext)">Low</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 opacity-70"></i>
+                </button>
+              </div>
             </div>
             <div class="flex items-center justify-end gap-2">
               <button type="button" onclick="saveReviewSettings()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan Pengaturan</button>
@@ -4776,6 +4786,7 @@
       { id: "plan", label: "Mode: Plan", desc: "Read-only — riset & susun rencana dulu sebelum eksekusi" }
     ];
     let SELECTED_MODEL = "gemini-4-hydrogen-medium";
+    let SELECTED_REVIEW_MODEL = "gemini-4-hydrogen-low";
     function parseModelLabelParts(id, label) {
       const lblMatch = String(label || "").match(/^(.+?)\s*\(([^)]+)\)\s*$/);
       const idMatch = String(id || "").match(/^(.+?)-(minimal|low|medium|high|xhigh|extra)$/i);
@@ -4784,15 +4795,25 @@
       return { family, effort };
     }
 
-    function updateModelPickerPill(modelObj) {
-      const btn = document.getElementById("btn-model-picker");
-      const iconEl = document.getElementById("chat-model-icon");
-      const lbl = document.getElementById("chat-model-label");
-      const effEl = document.getElementById("chat-model-effort");
+    function isModelPickerKind(kind = ACTIVE_PICKER_KIND) {
+      return kind === "model" || kind === "review-model";
+    }
+
+    function getActivePickerModelId() {
+      return ACTIVE_PICKER_KIND === "review-model" ? SELECTED_REVIEW_MODEL : SELECTED_MODEL;
+    }
+
+    function setActivePickerModelId(id) {
+      return ACTIVE_PICKER_KIND === "review-model"
+        ? setReviewModel(id, { allowFallback: true })
+        : setSelectedModel(id);
+    }
+
+    function updateModelPillEls(modelObj, { iconEl, lblEl, effEl, btnEl }) {
       if (!modelObj) return;
       const { family, effort } = parseModelLabelParts(modelObj.id, modelObj.label);
       const meta = getEffortMeta(effort);
-      if (lbl) lbl.textContent = family;
+      if (lblEl) lblEl.textContent = family;
       if (iconEl) {
         iconEl.style.color = "var(--md-subtext)";
         iconEl.innerHTML = getModelSparkleSvg(family, "currentColor", true);
@@ -4803,10 +4824,36 @@
         effEl.style.textShadow = "none";
         effEl.classList.toggle("hidden", !effort);
       }
-      if (btn) {
-        btn.style.borderColor = "var(--md-outline)";
-        btn.style.boxShadow = "none";
+      if (btnEl) {
+        btnEl.style.borderColor = "var(--md-outline)";
+        btnEl.style.boxShadow = "none";
       }
+    }
+
+    function updateModelPickerPill(modelObj) {
+      updateModelPillEls(modelObj, {
+        iconEl: document.getElementById("chat-model-icon"),
+        lblEl: document.getElementById("chat-model-label"),
+        effEl: document.getElementById("chat-model-effort"),
+        btnEl: document.getElementById("btn-model-picker")
+      });
+    }
+
+    function setReviewModel(id, { allowFallback = false } = {}) {
+      const rawId = String(id || "").trim();
+      const found = MODEL_OPTIONS.find(m => m.id === rawId);
+      if (!found && !allowFallback) return false;
+      const resolved = found || { id: rawId || "gemini-4-hydrogen-low", label: rawId || "gemini-4-hydrogen-low" };
+      SELECTED_REVIEW_MODEL = resolved.id;
+      const hid = document.getElementById("rev-cfg-model");
+      if (hid) hid.value = resolved.id;
+      updateModelPillEls(resolved, {
+        iconEl: document.getElementById("rev-model-icon"),
+        lblEl: document.getElementById("rev-model-label"),
+        effEl: document.getElementById("rev-model-effort"),
+        btnEl: document.getElementById("btn-rev-model-picker")
+      });
+      return Boolean(found);
     }
 
     function pulseEffortHaptic() {
@@ -4967,7 +5014,8 @@
         return;
       }
       const variants = group.variants;
-      let activeIdx = variants.findIndex(v => v.id === SELECTED_MODEL);
+      const curModelId = getActivePickerModelId();
+      let activeIdx = variants.findIndex(v => v.id === curModelId);
       if (activeIdx < 0) activeIdx = Math.min(variants.length - 1, Math.floor(variants.length / 2));
       const activeVar = variants[activeIdx];
       const meta = getEffortMeta(activeVar.effort);
@@ -5031,8 +5079,8 @@
       const clamped = Math.max(0, Math.min(group.variants.length - 1, idx));
       const chosen = group.variants[clamped];
       if (!chosen) return;
-      if (chosen.id !== SELECTED_MODEL) pulseEffortHaptic();
-      setSelectedModel(chosen.id);
+      if (chosen.id !== getActivePickerModelId()) pulseEffortHaptic();
+      setActivePickerModelId(chosen.id);
       if (shouldRenderFull) {
         renderGroupedModelPicker();
       }
@@ -5050,7 +5098,7 @@
       if (count <= 1) return;
 
       let dragging = false;
-      let lastIdx = variants.findIndex(v => v.id === SELECTED_MODEL);
+      let lastIdx = variants.findIndex(v => v.id === getActivePickerModelId());
       if (lastIdx < 0) lastIdx = 0;
 
       const getRatioFromClientX = (clientX) => {
@@ -5087,7 +5135,8 @@
         const snapIdx = Math.round(ratio * (count - 1));
         applyEffortVariantIndex(group.key, snapIdx, true);
         const chosen = variants[snapIdx];
-        if (chosen) showToast(`Model: ${chosen.label}`);
+        const toastPrefix = ACTIVE_PICKER_KIND === "review-model" ? "Model Review" : "Model";
+        if (chosen) showToast(`${toastPrefix}: ${chosen.label}`);
       };
 
       track.addEventListener("pointerdown", (e) => {
@@ -5109,7 +5158,7 @@
         if (snapIdx !== lastIdx) {
           lastIdx = snapIdx;
           pulseEffortHaptic();
-          if (variants[snapIdx]) setSelectedModel(variants[snapIdx].id);
+          if (variants[snapIdx]) setActivePickerModelId(variants[snapIdx].id);
         }
       });
 
@@ -5126,17 +5175,18 @@
       });
 
       track.addEventListener("keydown", (e) => {
-        const curIdx = Math.max(0, variants.findIndex(v => v.id === SELECTED_MODEL));
+        const curIdx = Math.max(0, variants.findIndex(v => v.id === getActivePickerModelId()));
+        const toastPrefix = ACTIVE_PICKER_KIND === "review-model" ? "Model Review" : "Model";
         if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
           e.preventDefault();
           const next = Math.max(0, curIdx - 1);
           applyEffortVariantIndex(group.key, next, true);
-          showToast(`Model: ${variants[next].label}`);
+          showToast(`${toastPrefix}: ${variants[next].label}`);
         } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
           e.preventDefault();
           const next = Math.min(count - 1, curIdx + 1);
           applyEffortVariantIndex(group.key, next, true);
-          showToast(`Model: ${variants[next].label}`);
+          showToast(`${toastPrefix}: ${variants[next].label}`);
         }
       });
     }
@@ -5145,29 +5195,31 @@
       const groups = groupModelOptions(MODEL_OPTIONS);
       const target = groups.find(g => g.key === key);
       if (!target || !target.variants.length) return;
-      const prev = MODEL_OPTIONS.find(m => m.id === SELECTED_MODEL);
-      const prevGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL));
+      const curModelId = getActivePickerModelId();
+      const prev = MODEL_OPTIONS.find(m => m.id === curModelId);
+      const prevGroup = groups.find(g => g.variants.some(v => v.id === curModelId));
       const prevEffort = prev && prevGroup
         ? String((prevGroup.variants.find(v => v.id === prev.id) || {}).effort || "").toLowerCase()
         : "";
       EXPANDED_MODEL_FAMILY = target.key;
-      let chosen = target.variants.find(v => v.id === SELECTED_MODEL)
+      let chosen = target.variants.find(v => v.id === curModelId)
         || (prevEffort ? target.variants.find(v => String(v.effort || "").toLowerCase() === prevEffort) : null)
         || target.variants.find(v => String(v.effort || "").toLowerCase() === "medium")
         || target.variants[target.variants.length - 1];
-      if (chosen) setSelectedModel(chosen.id);
+      if (chosen) setActivePickerModelId(chosen.id);
       renderGroupedModelPicker();
     }
 
     function renderGroupedModelPicker() {
       const list = document.getElementById("m3-picker-list");
       const groups = groupModelOptions(MODEL_OPTIONS);
-      const curGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL)) || groups[0];
+      const curModelId = getActivePickerModelId();
+      const curGroup = groups.find(g => g.variants.some(v => v.id === curModelId)) || groups[0];
       if (curGroup) EXPANDED_MODEL_FAMILY = curGroup.key;
 
       list.innerHTML = groups.map(g => {
-        const hasActive = g.variants.some(v => v.id === SELECTED_MODEL);
-        const activeVar = g.variants.find(v => v.id === SELECTED_MODEL)
+        const hasActive = g.variants.some(v => v.id === curModelId);
+        const activeVar = g.variants.find(v => v.id === curModelId)
           || g.variants.find(v => String(v.effort || "").toLowerCase() === "medium")
           || g.variants[g.variants.length - 1];
         const meta = getEffortMeta(activeVar && activeVar.effort);
@@ -5196,10 +5248,11 @@
 
     function pickModelById(id) {
       const chosen = MODEL_OPTIONS.find(m => m.id === id);
+      const toastPrefix = ACTIVE_PICKER_KIND === "review-model" ? "Model Review" : "Model";
       closePicker();
       if (!chosen) return;
-      setSelectedModel(chosen.id);
-      showToast(`Model: ${chosen.label}`);
+      setActivePickerModelId(chosen.id);
+      showToast(`${toastPrefix}: ${chosen.label}`);
     }
 
     let PICKER_CLOSE_TIMER = null;
@@ -5220,14 +5273,15 @@
       const refBtn = document.getElementById("m3-picker-refresh");
       const effortHost = document.getElementById("m3-picker-effort");
       const list = document.getElementById("m3-picker-list");
-      title.textContent = kind === "model" ? "Model" : "Pilih Mode Kerja";
-      if (refBtn) refBtn.classList.toggle("hidden", kind !== "model");
-      if (kind === "model") {
+      title.textContent = kind === "review-model" ? "Model Review" : (kind === "model" ? "Model" : "Pilih Mode Kerja");
+      if (refBtn) refBtn.classList.toggle("hidden", !isModelPickerKind(kind));
+      if (isModelPickerKind(kind)) {
+        const curModelId = getActivePickerModelId();
         const groups = groupModelOptions(MODEL_OPTIONS);
-        const curGroup = groups.find(g => g.variants.some(v => v.id === SELECTED_MODEL)) || groups[0];
+        const curGroup = groups.find(g => g.variants.some(v => v.id === curModelId)) || groups[0];
         EXPANDED_MODEL_FAMILY = curGroup ? curGroup.key : "";
         renderGroupedModelPicker();
-        showPickerEl(true);
+        showPickerEl(kind === "model");
         return;
       }
       if (effortHost) {
@@ -5267,19 +5321,21 @@
 
     async function refreshModelsFromPicker() {
       await loadAgyModels(true);
-      if (ACTIVE_PICKER_KIND === "model" && !document.getElementById("m3-picker").classList.contains("hidden")) {
-        openPicker("model");
+      if (isModelPickerKind(ACTIVE_PICKER_KIND) && !document.getElementById("m3-picker").classList.contains("hidden")) {
+        openPicker(ACTIVE_PICKER_KIND);
       }
     }
 
     function pickM3Option(idx) {
-      const items = ACTIVE_PICKER_KIND === "model" ? MODEL_OPTIONS : MODE_OPTIONS;
+      const isModel = isModelPickerKind(ACTIVE_PICKER_KIND);
+      const items = isModel ? MODEL_OPTIONS : MODE_OPTIONS;
       const chosen = items[idx];
+      const toastPrefix = ACTIVE_PICKER_KIND === "review-model" ? "Model Review" : "Model";
       closePicker();
       if (!chosen) return;
-      if (ACTIVE_PICKER_KIND === "model") {
-        setSelectedModel(chosen.id);
-        showToast(`Model: ${chosen.label}`);
+      if (isModel) {
+        setActivePickerModelId(chosen.id);
+        showToast(`${toastPrefix}: ${chosen.label}`);
       } else {
         setAgentMode(chosen.id);
       }
@@ -6271,6 +6327,7 @@
             setSelectedModel(MODEL_OPTIONS[0].id);
             showToast(`Model sebelumnya tidak tersedia, beralih ke ${MODEL_OPTIONS[0].label}`);
           }
+          setReviewModel(SELECTED_REVIEW_MODEL, { allowFallback: true });
           if (notify) { st.textContent = "Siap"; showToast(`${d.models.length} model dimuat`); }
         } else if (notify) {
           st.textContent = "Siap";
@@ -8878,7 +8935,11 @@
         setVal("rev-cfg-settle", c.reviewIdleSettleSec || 15);
         setVal("rev-cfg-maxage", c.reviewMaxAgeMinutes || 30);
         setVal("rev-cfg-minturns", c.reviewMinTurns || 2);
-        setVal("rev-cfg-model", c.reviewModel || "gemini-4-hydrogen-low");
+        const pickerEl = document.getElementById("m3-picker");
+        const editingReviewModel = ACTIVE_PICKER_KIND === "review-model" && pickerEl && !pickerEl.classList.contains("hidden");
+        if (!editingReviewModel) {
+          setReviewModel(c.reviewModel || "gemini-4-hydrogen-low", { allowFallback: true });
+        }
 
         const pendBox = document.getElementById("rev-pending-box");
         const pendList = document.getElementById("rev-pending-list");
@@ -8933,7 +8994,7 @@
         reviewIdleSettleSec: parseInt(document.getElementById("rev-cfg-settle")?.value, 10) || 15,
         reviewMaxAgeMinutes: parseInt(document.getElementById("rev-cfg-maxage")?.value, 10) || 30,
         reviewMinTurns: parseInt(document.getElementById("rev-cfg-minturns")?.value, 10) || 2,
-        reviewModel: String(document.getElementById("rev-cfg-model")?.value || "gemini-4-hydrogen-low").trim()
+        reviewModel: String(SELECTED_REVIEW_MODEL || document.getElementById("rev-cfg-model")?.value || "gemini-4-hydrogen-low").trim()
       };
       const r = await fetch("/api/agy/brain/save", {
         method: "POST",
