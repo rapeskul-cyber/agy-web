@@ -19,7 +19,7 @@
     "gemini",
     "material-you"
   ],
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "LicenseRef-MITNC-1.0",
   "engines": {
     "node": ">=18.0.0"
   }
