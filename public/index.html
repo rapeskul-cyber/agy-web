@@ -4373,7 +4373,13 @@
       runGen: 0,
       showAllMsgs: false,
       queueDefaultMode: "queue",
-      queuesByConv: {}
+      queuesByConv: (function () {
+        try {
+          const raw = localStorage.getItem("agy_queues_v1");
+          const parsed = raw ? JSON.parse(raw) : {};
+          return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        } catch { return {}; }
+      })()
     };
 
     const SLASH_COMMANDS = [
@@ -5520,6 +5526,17 @@
       return draftKeyFor(CHAT_STATE.convId);
     }
 
+    function saveQueuesToStorage() {
+      try {
+        const clean = {};
+        for (const [k, v] of Object.entries(CHAT_STATE.queuesByConv || {})) {
+          if (Array.isArray(v) && v.length) clean[k] = v;
+        }
+        if (Object.keys(clean).length) localStorage.setItem("agy_queues_v1", JSON.stringify(clean));
+        else localStorage.removeItem("agy_queues_v1");
+      } catch {}
+    }
+
     function migrateQueueKey(oldConvId, newConvId) {
       const oldK = draftKeyFor(oldConvId);
       const newK = draftKeyFor(newConvId);
@@ -5527,6 +5544,7 @@
       if (!CHAT_STATE.queuesByConv[newK]) CHAT_STATE.queuesByConv[newK] = [];
       CHAT_STATE.queuesByConv[newK].push(...CHAT_STATE.queuesByConv[oldK]);
       delete CHAT_STATE.queuesByConv[oldK];
+      saveQueuesToStorage();
       renderQueueStrip();
     }
 
@@ -5537,6 +5555,7 @@
     }
 
     function renderQueueStrip() {
+      saveQueuesToStorage();
       const strip = document.getElementById("chat-queue-strip");
       if (!strip) return;
       const q = getCurrentQueue();

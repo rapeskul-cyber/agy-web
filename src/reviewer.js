@@ -604,7 +604,7 @@ function createReviewManager(cfg, opts = {}) {
     if (trigger === "manual" || changed || !ok) {
       const detailParts = [];
       if (entry.focus) detailParts.push(`Fokus: *${entry.focus}*`);
-      if (rawSummary && (trigger === "manual" || !ok)) detailParts.push(rawSummary.slice(0, 1200));
+      if (rawSummary && (trigger === "manual" || changed || !ok)) detailParts.push(rawSummary.slice(0, 1200));
       chatNote = {
         role: "assistant",
         text: reviewLine,
