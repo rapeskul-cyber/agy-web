@@ -8,9 +8,45 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Handle Web Share Target (POST /share-target) by staging payload in Cache Storage.
+  if (req.method === "POST" && url.pathname === "/share-target") {
+    event.respondWith((async () => {
+      try {
+        const formData = await req.formData();
+        const title = String(formData.get("title") || "").trim();
+        const text = String(formData.get("text") || "").trim();
+        const sharedUrl = String(formData.get("url") || "").trim();
+        const rawFiles = formData.getAll("media").filter((f) => f && typeof f === "object" && "arrayBuffer" in f);
+        const cache = await caches.open("agy-share-cache-v1");
+        const prevKeys = await cache.keys();
+        await Promise.all(prevKeys.map((k) => cache.delete(k)));
+        const filesMeta = [];
+        for (let i = 0; i < rawFiles.length; i++) {
+          const f = rawFiles[i];
+          const key = `/_share_file/${i}`;
+          await cache.put(key, new Response(f, {
+            headers: { "Content-Type": f.type || "application/octet-stream" }
+          }));
+          filesMeta.push({
+            key,
+            name: f.name || `shared-${i + 1}`,
+            type: f.type || "application/octet-stream",
+            size: f.size || 0
+          });
+        }
+        await cache.put("/_share_meta", new Response(JSON.stringify({
+          title, text, url: sharedUrl, files: filesMeta, ts: Date.now()
+        }), { headers: { "Content-Type": "application/json" } }));
+      } catch (_) {}
+      return Response.redirect("/?shared=1", 303);
+    })());
+    return;
+  }
+
+  if (req.method !== "GET") return;
   // Never intercept API, streaming SSE, media, VNC, or Terminal routes.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/vnc") || url.pathname.startsWith("/terminal")) return;
   // Network-only pass-through keeps UI fresh while satisfying PWA installability.

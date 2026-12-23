@@ -11640,6 +11640,56 @@
       });
     }
 
+    async function consumeIncomingShareTarget() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("shared") !== "1") return;
+        params.delete("shared");
+        const cleanQs = params.toString();
+        history.replaceState(null, "", window.location.pathname + (cleanQs ? "?" + cleanQs : "") + window.location.hash);
+        if (!("caches" in window)) return;
+        const cache = await caches.open("agy-share-cache-v1");
+        const metaRes = await cache.match("/_share_meta");
+        if (!metaRes) return;
+        const meta = await metaRes.json();
+        const parts = [];
+        if (meta.title) parts.push(meta.title);
+        if (meta.text && meta.text !== meta.title) parts.push(meta.text);
+        if (meta.url && !parts.some((p) => p.includes(meta.url))) parts.push(meta.url);
+        const files = [];
+        if (Array.isArray(meta.files)) {
+          for (const fm of meta.files) {
+            const fRes = await cache.match(fm.key);
+            if (!fRes) continue;
+            const blob = await fRes.blob();
+            files.push(new File([blob], fm.name || "shared-file", { type: fm.type || blob.type || "application/octet-stream" }));
+          }
+        }
+        await caches.delete("agy-share-cache-v1");
+        const combinedText = parts.join("\n").trim();
+        if (combinedText) {
+          const inp = document.getElementById("chat-input");
+          if (inp) {
+            const cur = inp.value.trim();
+            inp.value = cur ? `${cur}\n${combinedText}` : combinedText;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            inp.focus();
+          }
+        }
+        if (files.length && typeof addPendingFiles === "function") {
+          addPendingFiles(files);
+        }
+        if (combinedText || files.length) {
+          showToast("Konten yang dibagikan siap dikirim");
+        }
+      } catch (_) {}
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => { setTimeout(consumeIncomingShareTarget, 250); });
+    } else {
+      setTimeout(consumeIncomingShareTarget, 250);
+    }
+
     async function toggleNotifyDone() {
       const next = !isNotifyDoneEnabled();
       if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
