@@ -128,11 +128,64 @@ function msgText(m) {
 function filterReviewableMessages(messages) {
   return (Array.isArray(messages) ? messages : []).filter(m => {
     if (!m || (m.role !== "user" && m.role !== "assistant")) return false;
-    if (m.streaming) return false;
+    if (m.streaming || m.isReviewNote) return false;
     const txt = msgText(m);
     const hasTools = Array.isArray(m.toolCalls) && m.toolCalls.length > 0;
     return Boolean(txt || hasTools);
   });
+}
+
+function formatReviewChangeItem(ch) {
+  const target = String(ch?.target || "");
+  const action = String(ch?.action || "updated");
+  const verb = action === "created" ? "created" : (action === "deleted" ? "deleted" : "patched");
+  if (target.startsWith("skills/")) {
+    const rel = target.slice("skills/".length);
+    const parts = rel.split("/").filter(Boolean);
+    const slug = parts[0] || rel;
+    const sub = parts.slice(1).join("/");
+    if (sub && sub !== "SKILL.md") {
+      return `Skill '${slug}' ${verb} (${sub})`;
+    }
+    return `Skill '${slug}' ${verb}`;
+  }
+  if (target === "MEMORY.md" || target === "USER.md") {
+    return `${target} ${action === "created" ? "created" : "updated"}`;
+  }
+  return String(ch?.label || `${target} ${verb}`);
+}
+
+function formatReviewLine(entry) {
+  if (!entry) return "";
+  if (!entry.ok) {
+    const errShort = String(entry.summary || "Gagal").replace(/\s+/g, " ").trim().slice(0, 140);
+    return `⚠️ Self-improvement review failed: ${errShort}`;
+  }
+  if (Array.isArray(entry.changes) && entry.changes.length) {
+    return `💾 Self-improvement review: ${entry.changes.map(formatReviewChangeItem).join(" · ")}`;
+  }
+  return "💾 Self-improvement review: No new updates needed.";
+}
+
+function appendReviewNoteToSession(cfg, sessionId, noteMsg) {
+  const cleanId = String(sessionId || "").trim();
+  if (!cleanId || !noteMsg) return false;
+  try {
+    const db = agy.loadChatSessions(cfg);
+    const sess = (db.sessions || []).find(s => s.id === cleanId);
+    if (!sess) return false;
+    if (!Array.isArray(sess.messages)) sess.messages = [];
+    if (noteMsg.reviewId && sess.messages.some(m => m && m.reviewId === noteMsg.reviewId)) {
+      return false;
+    }
+    sess.messages.push(noteMsg);
+    sess.updatedAt = new Date().toISOString();
+    agy.saveChatSessions(cfg, db);
+    return true;
+  } catch (e) {
+    console.warn("[review] failed to append review note to session:", e?.message || e);
+    return false;
+  }
 }
 
 function countUserTurns(messages) {
@@ -544,6 +597,30 @@ function createReviewManager(cfg, opts = {}) {
     if (ok) {
       lastReviewed.set(snap.sessionId, { msgCount: snap.msgCount, hash: snap.hash, reviewedAt: finishedAt });
     }
+    const reviewLine = formatReviewLine(entry);
+    entry.reviewLine = reviewLine;
+
+    let chatNote = null;
+    if (trigger === "manual" || changed || !ok) {
+      const detailParts = [];
+      if (entry.focus) detailParts.push(`Fokus: *${entry.focus}*`);
+      if (rawSummary && (trigger === "manual" || !ok)) detailParts.push(rawSummary.slice(0, 1200));
+      chatNote = {
+        role: "assistant",
+        text: reviewLine,
+        ...(detailParts.length ? { reviewDetail: detailParts.join("\n\n") } : {}),
+        isReviewNote: true,
+        reviewId: entry.id,
+        reviewTrigger: trigger,
+        reviewOk: ok,
+        reviewChanged: changed,
+        reviewDurationMs: durationMs,
+        reviewCreatedAt: finishedAt,
+        meta: trigger === "manual" ? "/refine" : "Auto-Review"
+      };
+      appendReviewNoteToSession(cfg, snap.sessionId, chatNote);
+    }
+
     const hist = loadReviewHistory(cfg);
     hist.unshift(entry);
     saveReviewHistory(cfg, hist);
@@ -554,7 +631,7 @@ function createReviewManager(cfg, opts = {}) {
       } catch (_) {}
     }
 
-    return { ok: true, runOk: ok, entry };
+    return { ok: true, runOk: ok, entry, chatNote };
   }
 
   async function runRefine(payload = {}) {
@@ -686,5 +763,6 @@ function createReviewManager(cfg, opts = {}) {
 module.exports = {
   createReviewManager,
   digestTranscript,
-  diffBrainSnapshots
+  diffBrainSnapshots,
+  formatReviewLine
 };

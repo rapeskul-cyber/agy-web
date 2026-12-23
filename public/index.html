@@ -7391,6 +7391,33 @@
             </div>`;
         }
 
+        if (m.isReviewNote) {
+          const isErr = m.reviewOk === false;
+          const durTxt = m.reviewDurationMs ? `${(Number(m.reviewDurationMs) / 1000).toFixed(1)}s` : "";
+          const badgeStyle = isErr
+            ? "background:var(--md-err-cont);color:var(--md-on-err-cont);border:1px solid color-mix(in srgb, var(--md-err-text) 25%, var(--md-outline))"
+            : (m.reviewChanged
+              ? "background:color-mix(in srgb, var(--md-pri-cont) 60%, var(--md-surf));color:var(--md-text);border:1px solid color-mix(in srgb, var(--md-primary) 28%, var(--md-outline))"
+              : "background:var(--md-surf-low);color:var(--md-subtext);border:1px solid var(--md-outline)");
+          const innerRow = `<div class="flex items-start justify-between gap-2 text-[11.5px] leading-snug">
+            <span class="min-w-0 break-words font-medium">${esc(String(m.text || ""))}</span>
+            ${durTxt ? `<span class="mono text-[10px] opacity-70 shrink-0 mt-0.5">${esc(durTxt)}</span>` : ""}
+          </div>`;
+          if (m.reviewDetail) {
+            return `
+              <div class="my-1" data-msg-idx="${realIdx}">
+                <details class="rounded-2xl px-3 py-2 transition" style="${badgeStyle}">
+                  <summary class="cursor-pointer list-none">${innerRow}</summary>
+                  <div class="mt-2 pt-2 text-[11.5px] leading-relaxed" style="color:var(--md-subtext);border-top:1px solid var(--md-outline)">${renderMd(String(m.reviewDetail))}</div>
+                </details>
+              </div>`;
+          }
+          return `
+            <div class="my-1" data-msg-idx="${realIdx}">
+              <div class="rounded-2xl px-3 py-2" style="${badgeStyle}">${innerRow}</div>
+            </div>`;
+        }
+
         const toolsHtml = (m.toolCalls && m.toolCalls.length > 0)
           ? `<div class="mb-2.5 space-y-1.5">${m.toolCalls.map(tc => `
               <details ${tc.state === "ACTIVE" ? "open" : ""} class="rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
@@ -7946,7 +7973,17 @@
           if (cmd === "refine" || cmd === "review") {
             if (!CHAT_STATE.convId) return showToast("Belum ada sesi aktif untuk direview", true);
             st.textContent = "Mereview sesi (/refine)...";
-            pushChatSysMsg(`Memulai review sesi${arg ? ` (fokus: **${arg}**)` : ""} untuk memperbarui \`MEMORY.md\`, \`USER.md\`, atau Skill relevan...`, `/${cmd}`);
+            const tmpRevId = "tmp-rev-" + Date.now();
+            CHAT_STATE.messages.push({
+              role: "assistant",
+              text: `💾 Self-improvement review: Menganalisis sesi${arg ? ` (fokus: ${arg})` : ""}...`,
+              isReviewNote: true,
+              reviewId: tmpRevId,
+              reviewOk: true,
+              reviewChanged: false,
+              meta: `/${cmd}`
+            });
+            renderChatMessages({ forceScroll: true });
             try {
               const rr = await fetch("/api/agy/refine", {
                 method: "POST",
@@ -7954,29 +7991,61 @@
                 body: JSON.stringify({ sessionId: CHAT_STATE.convId, focus: arg || "" })
               });
               const rd = await rr.json();
+              const tmpIdx = CHAT_STATE.messages.findIndex(m => m && m.reviewId === tmpRevId);
               if (!rd.ok || !rd.entry) {
                 const errTxt = rd.error || "Gagal menjalankan /refine";
                 showToast(errTxt, true);
-                pushChatSysMsg(`❌ ${errTxt}`, `/${cmd}`);
+                const errNote = {
+                  role: "assistant",
+                  text: `⚠️ Self-improvement review failed: ${errTxt}`,
+                  isReviewNote: true,
+                  reviewId: tmpRevId,
+                  reviewOk: false,
+                  reviewChanged: false,
+                  meta: `/${cmd}`
+                };
+                if (tmpIdx >= 0) CHAT_STATE.messages[tmpIdx] = errNote;
+                else CHAT_STATE.messages.push(errNote);
+                renderChatMessages();
               } else {
                 const entry = rd.entry;
-                const durSec = ((Number(entry.durationMs) || 0) / 1000).toFixed(1);
-                const lines = [
-                  (rd.runOk ?? entry.ok) ? `**Review Selesai** (${durSec} detik)` : `**Review Gagal** (${durSec} detik)`
-                ];
-                if (entry.focus) lines.push(`Fokus: *${entry.focus}*`);
-                if (Array.isArray(entry.changes) && entry.changes.length) {
-                  lines.push("", "**Perubahan Brain:**", ...entry.changes.map(c => `- \`${c.label}\``));
+                const finalNote = rd.chatNote || {
+                  role: "assistant",
+                  text: entry.reviewLine || ((rd.runOk ?? entry.ok) ? "💾 Self-improvement review: Selesai." : "⚠️ Self-improvement review failed."),
+                  ...(entry.summary ? { reviewDetail: entry.summary } : {}),
+                  isReviewNote: true,
+                  reviewId: entry.id,
+                  reviewTrigger: entry.trigger || "manual",
+                  reviewOk: Boolean(rd.runOk ?? entry.ok),
+                  reviewChanged: Boolean(entry.changed),
+                  reviewDurationMs: entry.durationMs,
+                  reviewCreatedAt: entry.finishedAt,
+                  meta: `/${cmd}`
+                };
+                if (tmpIdx >= 0) CHAT_STATE.messages[tmpIdx] = finalNote;
+                else if (!CHAT_STATE.messages.some(m => m && m.reviewId === finalNote.reviewId)) {
+                  CHAT_STATE.messages.push(finalNote);
                 }
-                if (entry.summary) lines.push("", entry.summary);
-                pushChatSysMsg(lines.join("\n"), `/${cmd}`);
+                renderChatMessages();
                 showToast(entry.changed ? `Brain diperbarui (${entry.changes.length} file)` : "Review selesai — tidak ada perubahan baru");
                 if (entry.changed && typeof loadBrainState === "function") loadBrainState();
                 if (typeof loadReviewStatus === "function" && MAIN_VIEW === "brain" && BRAIN_TAB === "review") loadReviewStatus();
               }
             } catch (e) {
+              const tmpIdx = CHAT_STATE.messages.findIndex(m => m && m.reviewId === tmpRevId);
+              const errNote = {
+                role: "assistant",
+                text: `⚠️ Self-improvement review failed: ${e.message}`,
+                isReviewNote: true,
+                reviewId: tmpRevId,
+                reviewOk: false,
+                reviewChanged: false,
+                meta: `/${cmd}`
+              };
+              if (tmpIdx >= 0) CHAT_STATE.messages[tmpIdx] = errNote;
+              else CHAT_STATE.messages.push(errNote);
+              renderChatMessages();
               showToast("Error /refine: " + e.message, true);
-              pushChatSysMsg(`❌ Error /refine: ${e.message}`, `/${cmd}`);
             } finally {
               st.textContent = "Siap";
             }
@@ -11856,21 +11925,50 @@
             newItems.push(h);
           }
           _lastSeenReviewHistoryId = newest.id;
-          if (d.config?.reviewNotifyWeb === false) return;
+          let injectedLiveNote = false;
           for (const item of newItems.slice(0, 5).reverse()) {
+            const shouldPostChat = item.trigger === "manual" || item.changed || !item.ok;
+            if (shouldPostChat && CHAT_STATE.convId && item.sessionId === CHAT_STATE.convId) {
+              const already = CHAT_STATE.messages.some(m => m && m.reviewId === item.id);
+              if (!already) {
+                const fallbackLine = item.ok
+                  ? (Array.isArray(item.changes) && item.changes.length
+                    ? `💾 Self-improvement review: ${item.changes.map(c => c.label).join(" · ")}`
+                    : "💾 Self-improvement review: No new updates needed.")
+                  : `⚠️ Self-improvement review failed: ${String(item.summary || "Gagal").replace(/\s+/g, " ").trim().slice(0, 140)}`;
+                CHAT_STATE.messages.push({
+                  role: "assistant",
+                  text: item.reviewLine || fallbackLine,
+                  ...(item.trigger === "manual" && item.summary ? { reviewDetail: item.summary } : {}),
+                  isReviewNote: true,
+                  reviewId: item.id,
+                  reviewTrigger: item.trigger,
+                  reviewOk: Boolean(item.ok),
+                  reviewChanged: Boolean(item.changed),
+                  reviewDurationMs: item.durationMs,
+                  reviewCreatedAt: item.finishedAt,
+                  meta: item.trigger === "manual" ? "/refine" : "Auto-Review"
+                });
+                injectedLiveNote = true;
+              }
+            }
+            if (d.config?.reviewNotifyWeb === false) continue;
             if (item.trigger !== "idle" || (!item.changed && item.ok)) continue;
             const title = item.ok
               ? `Auto-Review Memperbarui Brain (${(item.changes || []).length})`
               : `Auto-Review Gagal: ${item.sessionTitle || item.sessionId}`;
-            const preview = item.ok && Array.isArray(item.changes) && item.changes.length
-              ? item.changes.map(c => c.label).join(", ").slice(0, 140)
-              : String(item.summary || "").replace(/\s+/g, " ").trim().slice(0, 120);
-            addNotifyHistory({ kind: "review", title, body: preview, convId: "", ok: Boolean(item.ok) });
+            const preview = item.reviewLine
+              ? String(item.reviewLine).slice(0, 140)
+              : (item.ok && Array.isArray(item.changes) && item.changes.length
+                ? item.changes.map(c => c.label).join(", ").slice(0, 140)
+                : String(item.summary || "").replace(/\s+/g, " ").trim().slice(0, 120));
+            addNotifyHistory({ kind: "review", title, body: preview, convId: item.sessionId || "", ok: Boolean(item.ok) });
             if (isNotifyDoneEnabled()) {
               playSoftDoneChime();
-              showSystemNotification(title, preview, "");
+              showSystemNotification(title, preview, item.sessionId || "");
             }
           }
+          if (injectedLiveNote) renderChatMessages();
         }
       } catch (_) {
       } finally {
