@@ -2707,7 +2707,7 @@ function copyCode(btn) {
     }
 
     const PWA_STATIC = {
-      "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json; charset=utf-8", cache: "public, max-age=3600" },
+      "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json; charset=utf-8", cache: "no-store, no-cache, must-revalidate" },
       "/sw.js": { file: "sw.js", type: "application/javascript; charset=utf-8", cache: "no-store, no-cache, must-revalidate" },
       "/icon-192.png": { file: "icon-192.png", type: "image/png", cache: "public, max-age=86400" },
       "/icon-512.png": { file: "icon-512.png", type: "image/png", cache: "public, max-age=86400" },
