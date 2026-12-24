@@ -898,54 +898,78 @@
 
       <!-- Unified Navigation + Chat History -->
       <div id="sidebar-scroll-body" class="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <!-- Segmented Toggle: Sehari-hari / Jelajahi -->
+        <div class="px-2.5 pb-2 shrink-0">
+          <div id="sb-mode-tabs" role="tablist" aria-label="Kategori Menu"
+            class="grid grid-cols-2 p-1 rounded-full text-[12px] font-semibold"
+            style="background:var(--md-surf-high);border:1px solid var(--md-outline)">
+            <button type="button" id="sb-tab-daily" role="tab" aria-selected="true"
+              onclick="setSidebarNavTab('daily')"
+              class="py-1.5 rounded-full transition text-center"
+              style="background:var(--md-surf);color:var(--md-text);box-shadow:0 1px 2px rgba(0,0,0,0.08)">
+              Sehari-hari
+            </button>
+            <button type="button" id="sb-tab-explore" role="tab" aria-selected="false"
+              onclick="setSidebarNavTab('explore')"
+              class="py-1.5 rounded-full transition text-center"
+              style="background:transparent;color:var(--md-subtext)">
+              Jelajahi
+            </button>
+          </div>
+        </div>
+
         <!-- Core Menu Links (1 entry point per feature) -->
         <div id="sidebar-nav-list" class="px-2.5 pb-2 space-y-0.5 shrink-0 text-[12.5px]">
-          <button type="button" data-nav="chat" onclick="setMainView('chat'); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="message-square" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Obrolan</span>
-          </button>
-          <button type="button" data-nav="files" onclick="openFileManagerModal(); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="folder-open" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">File Manager</span>
-          </button>
-          <button type="button" data-nav="gallery" onclick="openGalleryView(); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="images" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Galeri</span>
-          </button>
-          <button type="button" data-nav="cloud" onclick="openCloudView(); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="monitor" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Komputasi Awan</span>
-          </button>
-          <button type="button" data-nav="cron" onclick="openCronModal(); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="clock" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Tugas Terjadwal</span>
-          </button>
-          <button type="button" data-nav="gateway" onclick="openGatewayView(); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="radio" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-              <span class="truncate">Saluran Gateway</span>
-            </span>
-            <span id="sb-gw-dot" class="hidden w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Gateway aktif"></span>
-          </button>
-          <button type="button" data-nav="brain" onclick="openBrainModal(BRAIN_TAB || 'soul'); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="brain" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-              <span class="truncate">Brain &amp; Skills</span>
-            </span>
-            <span id="sb-brain-badge" class="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">ON</span>
-          </button>
-          <button type="button" data-nav="vault" onclick="openVaultModal(VAULT_TAB || 'quota'); if(window.innerWidth<768) toggleSidebar(false);"
-            class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
-            <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
-            <span class="flex-1 truncate">Pengaturan</span>
-          </button>
+          <div id="sb-group-daily" class="space-y-0.5">
+            <button type="button" data-nav="chat" onclick="setMainView('chat'); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="message-square" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">Obrolan</span>
+            </button>
+            <button type="button" data-nav="gateway" onclick="openGatewayView(); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="radio" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+                <span class="truncate">Saluran Gateway</span>
+              </span>
+              <span id="sb-gw-dot" class="hidden w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Gateway aktif"></span>
+            </button>
+            <button type="button" data-nav="brain" onclick="openBrainModal(BRAIN_TAB || 'soul'); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="brain" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+                <span class="truncate">Brain &amp; Skills</span>
+              </span>
+              <span id="sb-brain-badge" class="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">ON</span>
+            </button>
+            <button type="button" data-nav="cron" onclick="openCronModal(); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="clock" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">Tugas Terjadwal</span>
+            </button>
+          </div>
+          <div id="sb-group-explore" class="hidden space-y-0.5">
+            <button type="button" data-nav="files" onclick="openFileManagerModal(); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="folder-open" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">File Manager</span>
+            </button>
+            <button type="button" data-nav="gallery" onclick="openGalleryView(); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="images" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">Galeri</span>
+            </button>
+            <button type="button" data-nav="cloud" onclick="openCloudView(); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="monitor" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">Komputasi Awan</span>
+            </button>
+            <button type="button" data-nav="vault" onclick="openVaultModal(VAULT_TAB || 'quota'); if(window.innerWidth<768) toggleSidebar(false);"
+              class="lv-nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left border border-transparent m3-hover transition">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0" style="color:var(--md-subtext)"></i>
+              <span class="flex-1 truncate">Pengaturan</span>
+            </button>
+          </div>
         </div>
 
         <!-- Chat History Section -->
@@ -3821,6 +3845,37 @@
     }
 
     let LAST_LAN_INFO = null;
+
+    function setSidebarNavTab(tab, persist = true) {
+      const mode = tab === "explore" ? "explore" : "daily";
+      const dailyBtn = document.getElementById("sb-tab-daily");
+      const exploreBtn = document.getElementById("sb-tab-explore");
+      const dailyGroup = document.getElementById("sb-group-daily");
+      const exploreGroup = document.getElementById("sb-group-explore");
+      if (dailyGroup) dailyGroup.classList.toggle("hidden", mode !== "daily");
+      if (exploreGroup) exploreGroup.classList.toggle("hidden", mode !== "explore");
+      if (dailyBtn) {
+        const active = mode === "daily";
+        dailyBtn.setAttribute("aria-selected", active ? "true" : "false");
+        dailyBtn.style.background = active ? "var(--md-surf)" : "transparent";
+        dailyBtn.style.color = active ? "var(--md-text)" : "var(--md-subtext)";
+        dailyBtn.style.boxShadow = active ? "0 1px 2px rgba(0,0,0,0.08)" : "none";
+      }
+      if (exploreBtn) {
+        const active = mode === "explore";
+        exploreBtn.setAttribute("aria-selected", active ? "true" : "false");
+        exploreBtn.style.background = active ? "var(--md-surf)" : "transparent";
+        exploreBtn.style.color = active ? "var(--md-text)" : "var(--md-subtext)";
+        exploreBtn.style.boxShadow = active ? "0 1px 2px rgba(0,0,0,0.08)" : "none";
+      }
+      if (persist) {
+        try { localStorage.setItem("agy_sidebar_tab_v1", mode); } catch (e) {}
+      }
+    }
+    try {
+      const savedSbTab = localStorage.getItem("agy_sidebar_tab_v1");
+      if (savedSbTab === "explore" || savedSbTab === "daily") setSidebarNavTab(savedSbTab, false);
+    } catch (e) {}
 
     function onLanToggleChanged() {
       const enabled = Boolean(document.getElementById("lan-toggle-enabled")?.checked);
