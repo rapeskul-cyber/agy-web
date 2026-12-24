@@ -3,7 +3,7 @@
 const fs = require("fs");
 
 /**
- * Load persistent web preferences (approval mode, confirmations, auto-compact, VNC URL).
+ * Load persistent web preferences (approval mode, confirmations, auto-compact).
  */
 function getDefaultSettings(cfg) {
   return {
@@ -12,8 +12,7 @@ function getDefaultSettings(cfg) {
     autoCompactEnabled: false,
     autoCompactThresholdMsgs: 40,
     autoCompactMaxTokens: 150000,
-    autoCompactKeepRecent: 12,
-    vncUrl: cfg.defaultVncUrl || ""
+    autoCompactKeepRecent: 12
   };
 }
 
@@ -39,8 +38,6 @@ function saveSettings(cfg, patch) {
   next.autoCompactThresholdMsgs = Math.max(10, Math.min(200, parseInt(next.autoCompactThresholdMsgs, 10) || 40));
   next.autoCompactMaxTokens = Math.max(20000, Math.min(1000000, parseInt(next.autoCompactMaxTokens, 10) || 150000));
   next.autoCompactKeepRecent = Math.max(2, Math.min(50, parseInt(next.autoCompactKeepRecent, 10) || 12));
-  const rawVnc = String(next.vncUrl || "").trim();
-  next.vncUrl = rawVnc === "" ? "" : (/^(https?:\/\/|\/)/i.test(rawVnc) ? rawVnc : cur.vncUrl);
 
   if (cfg.settingsPath) {
     const path = require("path");

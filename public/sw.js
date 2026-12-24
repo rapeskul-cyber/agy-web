@@ -47,8 +47,8 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.method !== "GET") return;
-  // Never intercept API, streaming SSE, media, VNC, or Terminal routes.
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/vnc") || url.pathname.startsWith("/terminal")) return;
+  // Never intercept API, streaming SSE, or media routes.
+  if (url.pathname.startsWith("/api/")) return;
   // Network-only pass-through keeps UI fresh while satisfying PWA installability.
   event.respondWith(fetch(req));
 });

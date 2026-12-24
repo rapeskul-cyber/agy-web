@@ -17,8 +17,6 @@ const filesMgr = require("./files");
 const gallery = require("./gallery");
 const cron = require("./cron");
 const gatewayMod = require("./gateway");
-const vncMod = require("./vnc");
-const terminalMod = require("./terminal");
 const updaterMod = require("./updater");
 const usageLog = require("./usage");
 
@@ -434,8 +432,6 @@ function startServer(cfg) {
       gatewayMgr.sendNotification(msg).catch(() => {});
     }
   });
-  const vncMgr = vncMod.createVncManager(cfg);
-  const terminalMgr = terminalMod.createTerminalManager(cfg);
   const updater = updaterMod.createUpdater(cfg);
   const sharesDir = path.join(cfg.dataDir || path.join(cfg.projectRoot, "data"), "shares");
   const escShareHtml = (s) => String(s || "")
@@ -870,28 +866,6 @@ function copyCode(btn) {
     if (url.pathname === "/api/settings/reset" && req.method === "POST") {
       const defaults = settings.getDefaultSettings(cfg);
       return sendJson(res, 200, { ok: true, settings: settings.saveSettings(cfg, defaults) });
-    }
-
-    if (url.pathname === "/api/vnc/status" && req.method === "GET") {
-      return sendJson(res, 200, await vncMgr.getStatus());
-    }
-
-    if (url.pathname === "/api/vnc/start" && req.method === "POST") {
-      const body = await readJsonBody(req);
-      return sendJson(res, 200, await vncMgr.startManaged(body));
-    }
-
-    if (url.pathname === "/api/vnc/stop" && req.method === "POST") {
-      return sendJson(res, 200, vncMgr.stopManaged());
-    }
-
-    if (url.pathname === "/api/vnc/resize" && req.method === "POST") {
-      const body = await readJsonBody(req);
-      return sendJson(res, 200, await vncMgr.resizeDesktop(body));
-    }
-
-    if (url.pathname === "/api/terminal/status" && req.method === "GET") {
-      return sendJson(res, 200, terminalMgr.getStatus());
     }
 
     if (url.pathname === "/api/update/check" && req.method === "GET") {
@@ -2698,14 +2672,6 @@ function copyCode(btn) {
       return;
     }
 
-    if (url.pathname === "/vnc" || url.pathname.startsWith("/vnc/")) {
-      return vncMgr.handleHttp(req, res, url, isAuthed);
-    }
-
-    if (url.pathname === "/terminal" || url.pathname.startsWith("/terminal/")) {
-      return terminalMgr.handleHttp(req, res, url, isAuthed);
-    }
-
     const PWA_STATIC = {
       "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json; charset=utf-8", cache: "no-store, no-cache, must-revalidate" },
       "/sw.js": { file: "sw.js", type: "application/javascript; charset=utf-8", cache: "no-store, no-cache, must-revalidate" },
@@ -2767,14 +2733,6 @@ function copyCode(btn) {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    let pathname = "";
-    try { pathname = new URL(req.url, "http://localhost").pathname; } catch (e) { return socket.destroy(); }
-    if (pathname === "/terminal/ws") {
-      return terminalMgr.handleUpgrade(req, socket, head, isAuthed);
-    }
-    if (pathname.startsWith("/vnc") || pathname === "/websockify") {
-      return vncMgr.handleUpgrade(req, socket, head, isAuthed);
-    }
     socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
     return socket.destroy();
   });
@@ -2784,7 +2742,6 @@ function copyCode(btn) {
   server.stopAllStreams = () => {
     try { cronMgr.stop(); } catch (e) {}
     try { gatewayMgr.shutdown(); } catch (e) {}
-    try { terminalMgr.stopAll(); } catch (e) {}
     for (const ch of activeStreams.values()) {
       ch._abortedByUser = true;
       try { ch.kill("SIGKILL"); } catch (e) {}
@@ -2794,7 +2751,6 @@ function copyCode(btn) {
   server.on("close", () => {
     try { cronMgr.stop(); } catch (e) {}
     try { gatewayMgr.shutdown(); } catch (e) {}
-    try { terminalMgr.stopAll(); } catch (e) {}
   });
 
   server.listen(cfg.port, cfg.host, () => {

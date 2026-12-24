@@ -240,85 +240,6 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* VNC responsive sizing, fullscreen overlay & drag handle */
-    .vnc-fullscreen-panel {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 48 !important;
-      width: 100vw !important;
-      height: 100dvh !important;
-      max-width: none !important;
-      max-height: none !important;
-      border-radius: 0 !important;
-      border: 0 !important;
-      margin: 0 !important;
-      display: flex !important;
-      flex-direction: column !important;
-      background: var(--md-surf-low) !important;
-    }
-    .vnc-fullscreen-panel .vnc-frame-box {
-      flex: 1 1 0% !important;
-      height: auto !important;
-      min-height: 0 !important;
-    }
-    .vnc-fullscreen-panel .vnc-resize-handle {
-      display: none !important;
-    }
-    .vnc-resize-handle {
-      height: 12px;
-      cursor: ns-resize;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--md-surf);
-      border-top: 1px solid var(--md-outline);
-      flex-shrink: 0;
-    }
-    .vnc-resize-handle::after {
-      content: "";
-      width: 44px;
-      height: 4px;
-      border-radius: 999px;
-      background: var(--md-outline);
-      transition: background 140ms ease;
-    }
-    .vnc-resize-handle:hover::after,
-    .vnc-resize-handle:active::after {
-      background: var(--md-primary);
-    }
-    .vnc-ctrl-btn {
-      padding: 3px 8px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 500;
-      line-height: 1.3;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background 130ms ease, color 130ms ease, opacity 130ms ease;
-      color: var(--md-subtext);
-    }
-    .vnc-ctrl-btn:hover { background: var(--md-hover); color: var(--md-text); }
-    .vnc-ctrl-btn[data-active="1"] {
-      background: var(--md-pri-cont);
-      color: var(--md-on-pri-cont);
-      font-weight: 600;
-    }
-    .vnc-ctrl-select {
-      background: var(--md-surf-high);
-      color: var(--md-text);
-      border: 1px solid var(--md-outline);
-      border-radius: 8px;
-      font-size: 11px;
-      padding: 2px 6px;
-      height: 24px;
-      flex-shrink: 0;
-      outline: none;
-    }
-    .vnc-ctrl-select:focus { border-color: var(--md-primary); }
-
     /* Custom subtle scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -1060,23 +981,11 @@
         </div>
       </div>
 
-      <!-- Sidebar Footer: Quick Actions (Terminal + VNC + Theme) & Account Card -->
+      <!-- Sidebar Footer: Quick Actions (Theme) & Account Card -->
       <div id="sidebar-footer" class="relative z-10 p-2.5 shrink-0 space-y-2" style="background:var(--md-surf-low);border-top:1px solid var(--md-outline)">
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="toggleTerminalPanel(); if(window.innerWidth<768) toggleSidebar(false);" id="btn-terminal-toggle"
-            class="flex-[1.25] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
-            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Terminal Root">
-            <i data-lucide="terminal" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="truncate">Terminal</span>
-          </button>
-          <button type="button" onclick="toggleVncPanel(); if(window.innerWidth<768) toggleSidebar(false);" id="btn-vnc-toggle"
-            class="flex-[0.82] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
-            style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Buka/Tutup Desktop VNC di Obrolan">
-            <i data-lucide="monitor" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="truncate">VNC</span>
-          </button>
           <button type="button" onclick="toggleLightDark()" id="btn-theme-toggle"
-            class="flex-[1.1] min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
+            class="flex-1 min-w-0 h-8 px-1.5 rounded-xl flex items-center justify-center gap-1 m3-hover transition text-[11px] font-medium"
             style="color:var(--md-text);background:var(--md-surf);border:1px solid var(--md-outline)" title="Ganti Mode Terang/Gelap">
             <i data-lucide="moon" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="truncate">Gelap</span>
@@ -1234,112 +1143,6 @@
           </button>
         </div>
       </header>
-
-      <!-- Collapsible Split Desktop VNC Drawer -->
-      <div id="vnc-panel" class="hidden shrink-0 flex flex-col overflow-hidden" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
-        <div class="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 text-[11px] shrink-0" style="background:var(--md-surf);border-bottom:1px solid var(--md-outline)">
-          <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span class="font-semibold flex items-center gap-1.5 shrink-0" style="color:var(--md-primary)">
-              <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Desktop </span>VNC
-            </span>
-            <span id="vnc-url-label" class="mono truncate opacity-75 text-[10.5px]">/vnc/</span>
-            <span id="vnc-res-pill" class="hidden mono text-[10px] px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)">-</span>
-            <span id="vnc-host-pill" class="hidden lg:inline-block mono text-[10px] px-2 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)">Disk -</span>
-          </div>
-          <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-            <button type="button" onclick="toggleVncService()" id="btn-vnc-power" class="hidden px-2 py-1 rounded-lg font-medium m3-hover transition"></button>
-            <button type="button" onclick="reloadVncPanel()" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition inline-flex items-center gap-1" title="Muat ulang VNC">
-              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
-              <span class="hidden md:inline">Muat ulang</span>
-            </button>
-            <button type="button" onclick="toggleVncSize()" id="btn-vnc-size" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition inline-flex items-center gap-1" title="Perbesar / perkecil panel">
-              <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 md:hidden"></i>
-              <span class="hidden md:inline" id="btn-vnc-size-lbl">Perbesar</span>
-            </button>
-            <button type="button" onclick="toggleVncFullscreen('panel')" id="btn-vnc-full" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition inline-flex items-center gap-1" title="Layar penuh di dalam aplikasi">
-              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline" id="btn-vnc-full-lbl">Penuh</span>
-            </button>
-            <a id="vnc-ext-link" href="/vnc/" target="_blank" rel="noopener" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition inline-flex items-center gap-1" title="Buka di tab baru">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              <span class="hidden lg:inline">Tab Baru</span>
-            </a>
-            <button type="button" onclick="toggleVncPanel(false)" class="px-1.5 sm:px-2 py-1 rounded-lg font-semibold hover:opacity-80 inline-flex items-center gap-1" style="color:var(--md-err-text)" title="Tutup VNC">
-              <i data-lucide="x" class="w-3.5 h-3.5 sm:hidden"></i>
-              <span class="hidden sm:inline">Tutup</span>
-            </button>
-          </div>
-        </div>
-        <!-- Compact Responsive Display Controls Strip -->
-        <div class="vnc-ctrl-bar px-2.5 sm:px-3 py-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
-          <div class="inline-flex items-center rounded-lg p-0.5 shrink-0" style="background:var(--md-surf-high);border:1px solid var(--md-outline)">
-            <button type="button" data-vnc-mode="scale" onclick="setVncResizeMode('scale')" class="vnc-ctrl-btn" title="Skala pas di layar tanpa terpotong">Pas</button>
-            <button type="button" data-vnc-mode="remote" onclick="setVncResizeMode('remote')" class="vnc-ctrl-btn" title="Otomatis sesuaikan resolusi desktop dengan layar (KasmVNC)">Otomatis</button>
-            <button type="button" data-vnc-mode="off" onclick="setVncResizeMode('off')" class="vnc-ctrl-btn" title="Ukuran asli 1:1 (geser jika lebih besar)">1:1</button>
-          </div>
-          <button type="button" onclick="fitVncToViewport('panel')" class="vnc-builtin-only vnc-ctrl-btn inline-flex items-center gap-1" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" title="Sesuaikan resolusi X11 agar pas & tidak kekecilan di layar ini">
-            <i data-lucide="scan" class="w-3 h-3"></i>
-            <span>Pas Layar</span>
-          </button>
-          <select class="vnc-builtin-only vnc-ctrl-select vnc-res-select mono" onchange="onVncPresetChange(this)" aria-label="Preset resolusi VNC" title="Pilih resolusi desktop">
-            <option value="">Resolusi</option>
-            <option value="544x960">HP Portrait (544×960)</option>
-            <option value="720x1280">HP HD (720×1280)</option>
-            <option value="1024x768">Tablet (1024×768)</option>
-            <option value="1280x720">HD (1280×720)</option>
-            <option value="1440x900">Laptop (1440×900)</option>
-            <option value="1920x1080">Full HD (1920×1080)</option>
-          </select>
-          <select class="vnc-builtin-only vnc-ctrl-select vnc-dpi-select" onchange="onVncDpiChange(this)" aria-label="Skala teks VNC" title="Skala font & ikon XFCE (DPI)">
-            <option value="96">Teks 100%</option>
-            <option value="120">Teks 125%</option>
-            <option value="144">Teks 150%</option>
-            <option value="168">Teks 175%</option>
-            <option value="192">Teks 200%</option>
-          </select>
-          <span class="hidden lg:inline text-[10px] ml-auto shrink-0 opacity-60" style="color:var(--md-subtext)">Tarik garis bawah untuk ubah tinggi</span>
-        </div>
-        <div id="vnc-frame-wrap" class="vnc-frame-box w-full h-[56dvh] sm:h-[62dvh] min-h-[320px] bg-black transition-all">
-          <iframe id="vnc-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
-        </div>
-        <div id="vnc-drag-handle" class="vnc-resize-handle" title="Tarik untuk mengatur tinggi VNC"></div>
-      </div>
-
-      <!-- Collapsible Split Root Terminal Drawer -->
-      <div id="term-panel" class="hidden shrink-0 flex flex-col overflow-hidden" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
-        <div class="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0" style="background:var(--md-surf);border-bottom:1px solid var(--md-outline)">
-          <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span class="font-semibold flex items-center gap-1.5 shrink-0" style="color:var(--md-text)">
-              <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Terminal
-            </span>
-            <span id="term-user-badge" class="mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-err-cont);color:var(--md-err-text)">root</span>
-            <span id="term-status-label" class="hidden sm:inline mono text-[10.5px] truncate" style="color:var(--md-subtext)">Siap</span>
-          </div>
-          <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-            <button type="button" onclick="toggleTermKeys()" id="btn-term-keys" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Tampilkan tombol cepat">
-              <i data-lucide="keyboard" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Keys</span>
-            </button>
-            <button type="button" onclick="reconnectTerminalPanel()" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Sesi Baru">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Reset</span>
-            </button>
-            <button type="button" onclick="toggleTermSize()" id="btn-term-size" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Perbesar / Perkecil">
-              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Perbesar</span>
-            </button>
-            <a href="/terminal/" target="_blank" rel="noopener" class="px-1.5 sm:px-2 py-1 rounded-lg m3-hover transition flex items-center gap-1" style="color:var(--md-subtext)" title="Buka di Tab Baru">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Tab Baru</span>
-            </a>
-            <button type="button" onclick="toggleTerminalPanel(false)" class="px-2 py-1 rounded-lg font-semibold hover:opacity-80" style="color:var(--md-err-text)">Tutup</button>
-          </div>
-        </div>
-        <div id="term-frame-wrap" class="w-full h-[42dvh] sm:h-[46dvh] transition-all" style="background:var(--md-bg)">
-          <iframe id="term-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
-        </div>
-      </div>
 
       <!-- IN-PAGE VIEW: CHAT -->
       <div id="view-chat" class="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -1592,94 +1395,6 @@
           <div id="cloud-storage-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Sesi chat &amp; lampiran</div>
         </div>
       </div>
-
-      <!-- Desktop VNC Controller Card -->
-      <div id="cloud-vnc-card" class="rounded-2xl overflow-hidden flex flex-col" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-        <div class="p-3 sm:p-4 flex items-center justify-between gap-2.5 flex-wrap shrink-0" style="border-bottom:1px solid var(--md-outline)">
-          <div class="min-w-0 space-y-0.5">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="font-bold text-sm">Desktop VNC</span>
-              <span id="cloud-vnc-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:var(--md-surf-high);color:var(--md-subtext)">Memeriksa...</span>
-              <span id="cloud-vnc-res-badge" class="hidden px-2 py-0.5 rounded-full text-[10.5px] mono" style="background:var(--md-surf-high);color:var(--md-subtext)">-</span>
-            </div>
-            <p id="cloud-vnc-sub" class="text-xs mono truncate" style="color:var(--md-subtext)">/vnc/</p>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <button id="cloud-vnc-power" type="button" onclick="toggleCloudVncPower()" class="m3-btn m3-btn-pri px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs">Nyalakan Desktop</button>
-            <button type="button" onclick="openVncSetupModal()" class="m3-btn m3-btn-tonal px-3 py-1.5 sm:py-2 text-xs inline-flex items-center gap-1.5">
-              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-              <span>Panduan</span>
-            </button>
-            <button type="button" onclick="if(VNC_CLOUD_FULL) toggleVncFullscreen('cloud', false); setMainView('chat'); toggleVncPanel(true);" class="m3-btn m3-btn-tonal px-3 py-1.5 sm:py-2 text-xs">Buka di Chat</button>
-            <button type="button" onclick="toggleVncFullscreen('cloud')" id="btn-cloud-vnc-full" class="m3-btn m3-btn-tonal px-3 py-1.5 sm:py-2 text-xs inline-flex items-center gap-1.5">
-              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-              <span id="btn-cloud-vnc-full-lbl">Penuh</span>
-            </button>
-            <a id="cloud-vnc-link" href="/vnc/" target="_blank" rel="noopener" class="m3-btn m3-btn-tonal px-3 py-1.5 sm:py-2 text-xs inline-flex items-center gap-1.5">
-              <span>Tab Baru</span>
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-            </a>
-          </div>
-        </div>
-        <!-- Shared Display Sizing Controls -->
-        <div class="vnc-ctrl-bar px-3 sm:px-4 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0" style="background:var(--md-surf-low);border-bottom:1px solid var(--md-outline)">
-          <div class="inline-flex items-center rounded-lg p-0.5 shrink-0" style="background:var(--md-surf-high);border:1px solid var(--md-outline)">
-            <button type="button" data-vnc-mode="scale" onclick="setVncResizeMode('scale')" class="vnc-ctrl-btn" title="Skala pas di layar tanpa terpotong">Pas</button>
-            <button type="button" data-vnc-mode="remote" onclick="setVncResizeMode('remote')" class="vnc-ctrl-btn" title="Otomatis sesuaikan resolusi desktop dengan layar (KasmVNC)">Otomatis</button>
-            <button type="button" data-vnc-mode="off" onclick="setVncResizeMode('off')" class="vnc-ctrl-btn" title="Ukuran asli 1:1 (geser jika lebih besar)">1:1</button>
-          </div>
-          <button type="button" onclick="fitVncToViewport('cloud')" class="vnc-builtin-only vnc-ctrl-btn inline-flex items-center gap-1" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" title="Sesuaikan resolusi X11 agar pas & tidak kekecilan di layar ini">
-            <i data-lucide="scan" class="w-3 h-3"></i>
-            <span>Pas Layar</span>
-          </button>
-          <select class="vnc-builtin-only vnc-ctrl-select vnc-res-select mono" onchange="onVncPresetChange(this)" aria-label="Preset resolusi VNC" title="Pilih resolusi desktop">
-            <option value="">Resolusi</option>
-            <option value="544x960">HP Portrait (544×960)</option>
-            <option value="720x1280">HP HD (720×1280)</option>
-            <option value="1024x768">Tablet (1024×768)</option>
-            <option value="1280x720">HD (1280×720)</option>
-            <option value="1440x900">Laptop (1440×900)</option>
-            <option value="1920x1080">Full HD (1920×1080)</option>
-          </select>
-          <select class="vnc-builtin-only vnc-ctrl-select vnc-dpi-select" onchange="onVncDpiChange(this)" aria-label="Skala teks VNC" title="Skala font & ikon XFCE (DPI)">
-            <option value="96">Teks 100%</option>
-            <option value="120">Teks 125%</option>
-            <option value="144">Teks 150%</option>
-            <option value="168">Teks 175%</option>
-            <option value="192">Teks 200%</option>
-          </select>
-          <button type="button" onclick="reloadCloudVncFrame()" class="vnc-ctrl-btn inline-flex items-center gap-1 ml-auto" title="Muat ulang preview VNC">
-            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
-            <span class="hidden sm:inline">Muat ulang</span>
-          </button>
-        </div>
-        <div id="cloud-vnc-preview-wrap" class="vnc-frame-box w-full h-[66dvh] sm:h-[74dvh] min-h-[380px] bg-black">
-          <iframe id="cloud-vnc-frame" class="w-full h-full border-0" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
-        </div>
-        <div id="cloud-vnc-drag-handle" class="vnc-resize-handle" title="Tarik untuk mengatur tinggi preview VNC"></div>
-      </div>
-
-      <!-- VNC Setup Tutorial Modal -->
-      <div id="vnc-setup-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" style="background:rgba(0,0,0,0.55);backdrop-filter:blur(3px)" onclick="if(event.target===this) closeVncSetupModal()">
-        <div class="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-          <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0" style="border-bottom:1px solid var(--md-outline)">
-            <div class="flex items-center gap-2 font-bold text-sm">
-              <i data-lucide="monitor" class="w-4 h-4" style="color:var(--md-primary)"></i>
-              <span>Panduan Setup Desktop VNC</span>
-            </div>
-            <button type="button" onclick="closeVncSetupModal()" class="p-1.5 rounded-lg m3-hover" style="color:var(--md-subtext)" aria-label="Tutup">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-          </div>
-          <div class="px-4 pt-3 flex items-center gap-1.5 flex-wrap shrink-0" id="vnc-setup-tabs">
-            <button type="button" data-os="linux" onclick="setVncSetupOs('linux')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Linux</button>
-            <button type="button" data-os="termux" onclick="setVncSetupOs('termux')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Termux (Android)</button>
-            <button type="button" data-os="macos" onclick="setVncSetupOs('macos')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">macOS</button>
-            <button type="button" data-os="windows" onclick="setVncSetupOs('windows')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition">Windows</button>
-          </div>
-          <div id="vnc-setup-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -1850,11 +1565,6 @@
                 <button type="button" id="font-btn-inter" onclick="setFontPreset('inter')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Inter</button>
                 <button type="button" id="font-btn-serif" onclick="setFontPreset('serif')" class="px-3 py-1.5 rounded-full text-[11px] font-medium transition m3-hover" style="background:var(--md-surf);border:1px solid var(--md-outline)">Claude Serif</button>
               </div>
-            </div>
-
-            <div class="p-4 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-              <div class="font-semibold text-xs" style="color:var(--md-primary)">URL VNC</div>
-              <input id="set-vnc-url" type="text" placeholder="Kosong = /vnc/" class="m3-input w-full px-3 py-2 text-xs mono" />
             </div>
 
             <div class="flex items-center justify-between gap-2">
@@ -2914,10 +2624,6 @@
         btn.title = isDark ? "Beralih ke Mode Putih Terang" : "Beralih ke Mode Gelap";
         if (window.lucide) lucide.createIcons();
       }
-      const termFrame = document.getElementById("term-frame");
-      if (termFrame && termFrame.contentWindow && termFrame.src && termFrame.src !== "about:blank") {
-        try { termFrame.contentWindow.postMessage({ type: "agy-theme", theme: t }, location.origin); } catch (e) {}
-      }
     }
     function toggleLightDark() {
       const cur = document.documentElement.getAttribute("data-theme") || "light";
@@ -3017,21 +2723,7 @@
       refreshCloudView();
     }
     async function refreshCloudView() {
-      await Promise.all([loadOverview(), refreshVncStatus()]);
-      const frame = document.getElementById("cloud-vnc-frame");
-      const link = document.getElementById("cloud-vnc-link");
-      const u = buildVncFrameUrl();
-      if (link) link.href = u;
-      syncVncControlBars();
-      applySavedVncHeights();
-      if (frame && (!frame.src || frame.src === "about:blank")) {
-        frame.src = u;
-      }
-    }
-    async function toggleCloudVncPower() {
-      await toggleVncService();
-      const frame = document.getElementById("cloud-vnc-frame");
-      if (frame) frame.src = buildVncFrameUrl();
+      await loadOverview();
     }
     async function pruneStorageUploads() {
       const cnt = OVERVIEW?.host?.storage?.uploadsCount || 0;
@@ -3044,441 +2736,6 @@
       await loadOverview();
       if (MAIN_VIEW === "vault" && VAULT_TAB === "diag") loadDiagnosticsLogs();
     }
-
-    const VNC_SETUP_GUIDES = {
-      linux: [
-        { label: "Rekomendasi: KasmVNC (prebuilt .deb, tanpa compile)", cmd: "sudo apt update && sudo apt install -y xfce4 dbus-x11 ssl-cert && wget -O /tmp/kasmvnc.deb https://github.com/kasmtech/KasmVNC/releases/latest/download/kasmvncserver_jammy_amd64.deb && sudo apt install -y /tmp/kasmvnc.deb" },
-        { label: "Sudah pakai noVNC?", note: "Tidak wajib migrasi & tidak bentrok. AGY Web tetap support TigerVNC + noVNC otomatis. Jika mau beralih ke KasmVNC: install .deb/.rpm sesuai distro/arsitektur dari github.com/kasmtech/KasmVNC/releases (mis. bookworm, noble, arm64), restart AGY Web, klik Matikan Desktop lalu Nyalakan Desktop." },
-        { label: "Fallback enteng: TigerVNC + noVNC (Ubuntu / Debian)", cmd: "sudo apt update && sudo apt install -y tigervnc-standalone-server novnc websockify dbus-x11 xfce4" },
-        { label: "Fallback: Fedora / RHEL / Rocky", cmd: "sudo dnf install -y tigervnc-server novnc python3-websockify xfce4-desktop dbus-x11" },
-        { label: "Fallback: Arch Linux / Manjaro", cmd: "sudo pacman -S --needed tigervnc novnc python-websockify xfce4 dbus" },
-        { label: "Selesai", note: "Setelah terpasang, klik Nyalakan Desktop di atas. AGY Web otomatis melayani desktop di /vnc/." }
-      ],
-      termux: [
-        { label: "Install paket Termux", cmd: "pkg update && pkg install -y x11-repo && pkg install -y tigervnc xfce4" },
-        { label: "Clone noVNC (tanpa compile websockify)", cmd: "git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC" },
-        { label: "Catatan", note: "Jangan jalankan pip install websockify mentah di Termux karena memicu build cmake/numpy. AGY Web memakai bridge WebSocket/RFB bawaan di /vnc/. Jika butuh port custom: pkg install -y python python-numpy && pip install --no-deps websockify." }
-      ],
-      macos: [
-        { label: "Aktifkan Screen Sharing", note: "Buka System Settings → General → Sharing → aktifkan Screen Sharing (port 5900)." },
-        { label: "Bridge ke browser (tanpa compile numpy)", cmd: "pip3 install --no-deps websockify && git clone --depth 1 https://github.com/novnc/noVNC.git ~/noVNC && websockify --web ~/noVNC 6080 localhost:5900" },
-        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
-      ],
-      windows: [
-        { label: "Install TightVNC / TigerVNC Server", cmd: "winget install GlavSoft.TightVNC" },
-        { label: "Bridge ke browser (tanpa compile numpy)", cmd: "pip install --no-deps websockify; git clone --depth 1 https://github.com/novnc/noVNC.git $HOME\\noVNC; websockify --web $HOME\\noVNC 6080 localhost:5900" },
-        { label: "Catatan", note: "Set URL VNC di Pengaturan menjadi http://localhost:6080/vnc.html." }
-      ]
-    };
-    function openVncSetupModal() {
-      const m = document.getElementById("vnc-setup-modal");
-      if (!m) return;
-      m.classList.remove("hidden");
-      setVncSetupOs("linux");
-      if (window.lucide) lucide.createIcons();
-    }
-    function closeVncSetupModal() {
-      const m = document.getElementById("vnc-setup-modal");
-      if (m) m.classList.add("hidden");
-    }
-    function setVncSetupOs(os) {
-      const tabs = document.querySelectorAll("#vnc-setup-tabs button[data-os]");
-      tabs.forEach(btn => {
-        const active = btn.getAttribute("data-os") === os;
-        btn.style.background = active ? "var(--md-primary)" : "var(--md-surf-high)";
-        btn.style.color = active ? "var(--md-on-primary, #fff)" : "var(--md-text)";
-      });
-      const body = document.getElementById("vnc-setup-body");
-      if (!body) return;
-      const steps = VNC_SETUP_GUIDES[os] || VNC_SETUP_GUIDES.linux;
-      body.innerHTML = steps.map(s => {
-        if (s.note && !s.cmd) {
-          return `<div class="p-3 rounded-xl" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-subtext)"><span class="font-semibold" style="color:var(--md-text)">${esc(s.label)}:</span> ${esc(s.note)}</div>`;
-        }
-        const cmdSafe = esc(s.cmd || "");
-        return `<div class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold" style="color:var(--md-text)">${esc(s.label)}</span>
-            <button type="button" onclick="copyText(${JSON.stringify(s.cmd || "")}, this)" class="px-2.5 py-1 rounded-lg text-[10.5px] font-semibold m3-hover" style="background:var(--md-surf-high);color:var(--md-text)">Salin</button>
-          </div>
-          <pre class="p-3 rounded-xl mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all" style="background:var(--md-bg);border:1px solid var(--md-outline);color:var(--md-text)">${cmdSafe}</pre>
-        </div>`;
-      }).join("");
-    }
-    let VNC_OPEN = false;
-    let VNC_EXPANDED = false;
-    let VNC_PANEL_FULL = false;
-    let VNC_CLOUD_FULL = false;
-    let VNC_RESIZE_MODE = (() => {
-      try {
-        const m = localStorage.getItem("agy_vnc_resize_mode");
-        return (m === "scale" || m === "remote" || m === "off") ? m : "scale";
-      } catch (e) { return "scale"; }
-    })();
-    let VNC_STATUS = null;
-    function getVncUrl() {
-      const u = (WEB_SETTINGS && WEB_SETTINGS.vncUrl) ? String(WEB_SETTINGS.vncUrl).trim() : "";
-      return u || "/vnc/";
-    }
-    function isBuiltinVncUrl(u = getVncUrl()) {
-      return String(u || "").startsWith("/");
-    }
-    function buildVncFrameUrl(modeOverride = "") {
-      const raw = getVncUrl();
-      if (!isBuiltinVncUrl(raw)) return raw;
-      const mode = (modeOverride === "scale" || modeOverride === "remote" || modeOverride === "off")
-        ? modeOverride
-        : VNC_RESIZE_MODE;
-      const hashIdx = raw.indexOf("#");
-      const noHash = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
-      const qIdx = noHash.indexOf("?");
-      const base = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
-      const sp = new URLSearchParams(qIdx >= 0 ? noHash.slice(qIdx + 1) : "");
-      if (!sp.has("autoconnect")) sp.set("autoconnect", "1");
-      if (!sp.has("reconnect")) sp.set("reconnect", "1");
-      if (!sp.has("path")) sp.set("path", "vnc/websockify");
-      if (!sp.has("show_control_bar")) sp.set("show_control_bar", "1");
-      sp.set("resize", mode);
-      return `${base}?${sp.toString()}`;
-    }
-    function syncVncControlBars() {
-      const builtin = isBuiltinVncUrl();
-      document.querySelectorAll(".vnc-ctrl-btn[data-vnc-mode]").forEach((el) => {
-        el.setAttribute("data-active", el.getAttribute("data-vnc-mode") === VNC_RESIZE_MODE ? "1" : "0");
-      });
-      document.querySelectorAll(".vnc-builtin-only").forEach((el) => {
-        el.classList.toggle("hidden", !builtin);
-      });
-      const resInfo = VNC_STATUS?.resolution || null;
-      const geom = resInfo?.geometry || "";
-      const dpi = resInfo?.dpi || 96;
-      document.querySelectorAll(".vnc-res-select").forEach((sel) => {
-        const hasOpt = Array.from(sel.options).some((o) => o.value === geom);
-        if (sel.options[0]) sel.options[0].textContent = geom ? `Resolusi (${geom.replace("x", "×")})` : "Resolusi";
-        sel.value = hasOpt ? geom : "";
-      });
-      document.querySelectorAll(".vnc-dpi-select").forEach((sel) => {
-        const target = String([96, 120, 144, 168, 192].reduce((best, d) => Math.abs(d - dpi) < Math.abs(best - dpi) ? d : best, 96));
-        sel.value = target;
-      });
-      const resPill = document.getElementById("vnc-res-pill");
-      if (resPill) {
-        resPill.textContent = geom ? geom.replace("x", "×") : "-";
-        resPill.classList.toggle("hidden", !geom);
-        resPill.classList.toggle("sm:inline-block", Boolean(geom));
-      }
-      const cResBadge = document.getElementById("cloud-vnc-res-badge");
-      if (cResBadge) {
-        cResBadge.textContent = geom ? `${geom.replace("x", "×")} · ${Math.round((dpi / 96) * 100)}%` : "";
-        cResBadge.classList.toggle("hidden", !geom);
-      }
-      const extUrl = buildVncFrameUrl();
-      const extLink = document.getElementById("vnc-ext-link");
-      if (extLink) extLink.href = extUrl;
-      const cloudLink = document.getElementById("cloud-vnc-link");
-      if (cloudLink) cloudLink.href = extUrl;
-    }
-    function setVncResizeMode(mode) {
-      if (mode !== "scale" && mode !== "remote" && mode !== "off") return;
-      VNC_RESIZE_MODE = mode;
-      try { localStorage.setItem("agy_vnc_resize_mode", mode); } catch (e) {}
-      syncVncControlBars();
-      const frames = [document.getElementById("vnc-frame"), document.getElementById("cloud-vnc-frame")]
-        .filter((f) => f && f.src && f.src !== "about:blank");
-      const isKasm = VNC_STATUS?.engine === "KasmVNC";
-      const targetUrl = buildVncFrameUrl(mode);
-      frames.forEach((f) => {
-        if (isKasm && f.contentWindow) {
-          try {
-            f.contentWindow.postMessage({ action: "resize", value: mode }, window.location.origin);
-            return;
-          } catch (e) {}
-        }
-        f.src = targetUrl;
-      });
-      const modeNames = {
-        scale: "Pas (Scale)",
-        remote: "Otomatis ikut layar (atau klik Pas Layar)",
-        off: "1:1 (Asli)"
-      };
-      showToast(`Mode VNC: ${modeNames[mode]}`);
-    }
-    async function applyVncResolution(payload = {}, label = "") {
-      if (!isBuiltinVncUrl()) return showToast("Pengaturan resolusi hanya untuk Desktop VNC bawaan (/vnc/).", true);
-      if (!VNC_STATUS?.running) return showToast("Nyalakan Desktop VNC terlebih dahulu.", true);
-      try {
-        const r = await fetch("/api/vnc/resize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const d = await r.json();
-        if (!d.ok) return showToast(d.error || "Gagal mengubah ukuran VNC", true);
-        if (VNC_STATUS) {
-          VNC_STATUS.resolution = d.resolution || {
-            width: d.width, height: d.height, geometry: d.geometry, dpi: d.dpi, output: d.output
-          };
-        }
-        syncVncControlBars();
-        if (label) {
-          showToast(label);
-        } else if (payload.dpi && !payload.geometry && !payload.width) {
-          showToast(`Skala teks VNC: ${Math.round((d.dpi / 96) * 100)}% (${d.dpi} DPI)`);
-        } else {
-          showToast(`Resolusi VNC: ${(d.geometry || "").replace("x", "×")}`);
-        }
-      } catch (e) {
-        showToast("Gagal menghubungi server untuk mengubah ukuran VNC.", true);
-      }
-    }
-    async function onVncPresetChange(sel) {
-      const val = String(sel?.value || "").trim();
-      if (!val) return;
-      const pretty = val.replace("x", "×");
-      await applyVncResolution({ geometry: val }, `Resolusi VNC diubah ke ${pretty}`);
-      refreshVncStatus();
-    }
-    async function onVncDpiChange(sel) {
-      const dpi = Number(sel?.value || 96);
-      if (!Number.isFinite(dpi) || dpi <= 0) return;
-      await applyVncResolution({ dpi }, `Skala teks VNC: ${Math.round((dpi / 96) * 100)}% (${dpi} DPI)`);
-      refreshVncStatus();
-    }
-    async function fitVncToViewport(target = "panel") {
-      const wrap = document.getElementById(target === "cloud" ? "cloud-vnc-preview-wrap" : "vnc-frame-wrap");
-      const rect = wrap ? wrap.getBoundingClientRect() : null;
-      const viewW = Math.round((rect && rect.width > 120) ? rect.width : window.innerWidth);
-      const viewH = Math.round((rect && rect.height > 120) ? rect.height : Math.max(360, window.innerHeight - 110));
-      let targetW, targetH;
-      if (viewW < 540) {
-        // Mobile portrait: keep width readable (~480–640px) so desktop UI is ~2x bigger than 1280px, with matching aspect ratio (no letterbox)
-        targetW = Math.max(480, Math.min(640, Math.round(viewW * 1.35)));
-        targetH = Math.max(420, Math.min(1600, Math.round(targetW * (viewH / Math.max(1, viewW)))));
-      } else {
-        // Tablet / desktop: 1:1 CSS viewport resolution for razor-sharp rendering
-        targetW = Math.max(640, Math.min(2560, viewW));
-        targetH = Math.max(420, Math.min(1440, viewH));
-      }
-      targetW = Math.round(targetW / 8) * 8;
-      targetH = Math.round(targetH / 2) * 2;
-      await applyVncResolution(
-        { width: targetW, height: targetH },
-        `Resolusi disesuaikan: ${targetW}×${targetH}`
-      );
-      refreshVncStatus();
-    }
-    function toggleVncFullscreen(target = "panel", force = null) {
-      const isCloud = target === "cloud";
-      const next = force !== null ? Boolean(force) : (isCloud ? !VNC_CLOUD_FULL : !VNC_PANEL_FULL);
-      const panel = document.getElementById(isCloud ? "cloud-vnc-card" : "vnc-panel");
-      if (!panel) return;
-      if (isCloud) {
-        VNC_CLOUD_FULL = next;
-        if (next && VNC_PANEL_FULL) toggleVncFullscreen("panel", false);
-      } else {
-        VNC_PANEL_FULL = next;
-        if (next && VNC_CLOUD_FULL) toggleVncFullscreen("cloud", false);
-      }
-      panel.classList.toggle("vnc-fullscreen-panel", next);
-      document.body.style.overflow = (VNC_PANEL_FULL || VNC_CLOUD_FULL) ? "hidden" : "";
-      const sizeBtn = document.getElementById("btn-vnc-size");
-      if (sizeBtn && !isCloud) sizeBtn.classList.toggle("hidden", next);
-      const pBtn = document.getElementById("btn-vnc-full");
-      if (pBtn) {
-        const ico = VNC_PANEL_FULL ? "minimize-2" : "maximize-2";
-        const lbl = VNC_PANEL_FULL ? "Keluar" : "Penuh";
-        pBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${lbl}</span>`;
-        pBtn.title = VNC_PANEL_FULL ? "Keluar dari layar penuh (Esc)" : "Layar penuh di dalam aplikasi";
-      }
-      const cBtn = document.getElementById("btn-cloud-vnc-full");
-      if (cBtn) {
-        const ico = VNC_CLOUD_FULL ? "minimize-2" : "maximize-2";
-        const lbl = VNC_CLOUD_FULL ? "Keluar" : "Penuh";
-        cBtn.innerHTML = `<i data-lucide="${ico}" class="w-3.5 h-3.5"></i><span>${lbl}</span>`;
-        cBtn.title = VNC_CLOUD_FULL ? "Keluar dari layar penuh (Esc)" : "Layar penuh di dalam aplikasi";
-      }
-      const vncNodes = [pBtn, cBtn].filter(Boolean);
-      if (window.lucide && vncNodes.length) lucide.createIcons({ nodes: vncNodes });
-    }
-    function applySavedVncHeights() {
-      const clampH = (val) => Math.max(240, Math.min(Math.max(420, window.innerHeight - 96), val));
-      try {
-        const ph = Number(localStorage.getItem("agy_vnc_panel_h") || 0);
-        const pWrap = document.getElementById("vnc-frame-wrap");
-        if (pWrap && ph >= 240 && !VNC_PANEL_FULL) pWrap.style.height = `${clampH(ph)}px`;
-        const ch = Number(localStorage.getItem("agy_vnc_cloud_h") || 0);
-        const cWrap = document.getElementById("cloud-vnc-preview-wrap");
-        if (cWrap && ch >= 240 && !VNC_CLOUD_FULL) cWrap.style.height = `${clampH(ch)}px`;
-      } catch (e) {}
-    }
-    function initVncResizeHandles() {
-      const bind = (handleId, wrapId, storageKey) => {
-        const handle = document.getElementById(handleId);
-        const wrap = document.getElementById(wrapId);
-        if (!handle || !wrap || handle.dataset.bound === "1") return;
-        handle.dataset.bound = "1";
-        let dragging = false;
-        let startY = 0;
-        let startH = 0;
-        const setFramesPointer = (val) => {
-          ["vnc-frame", "cloud-vnc-frame"].forEach((id) => {
-            const f = document.getElementById(id);
-            if (f) f.style.pointerEvents = val;
-          });
-        };
-        handle.addEventListener("pointerdown", (ev) => {
-          dragging = true;
-          startY = ev.clientY;
-          startH = wrap.getBoundingClientRect().height;
-          wrap.style.transition = "none";
-          setFramesPointer("none");
-          try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
-          ev.preventDefault();
-        });
-        handle.addEventListener("pointermove", (ev) => {
-          if (!dragging) return;
-          const maxH = Math.max(380, window.innerHeight - 96);
-          const nextH = Math.round(Math.max(220, Math.min(maxH, startH + (ev.clientY - startY))));
-          wrap.style.height = `${nextH}px`;
-        });
-        const finish = (ev) => {
-          if (!dragging) return;
-          dragging = false;
-          wrap.style.transition = "";
-          setFramesPointer("");
-          try { handle.releasePointerCapture(ev.pointerId); } catch (e) {}
-          const finalH = Math.round(wrap.getBoundingClientRect().height);
-          if (finalH >= 220) {
-            try { localStorage.setItem(storageKey, String(finalH)); } catch (e) {}
-          }
-        };
-        handle.addEventListener("pointerup", finish);
-        handle.addEventListener("pointercancel", finish);
-      };
-      bind("vnc-drag-handle", "vnc-frame-wrap", "agy_vnc_panel_h");
-      bind("cloud-vnc-drag-handle", "cloud-vnc-preview-wrap", "agy_vnc_cloud_h");
-    }
-    async function refreshVncStatus() {
-      const u = getVncUrl();
-      const isBuiltin = isBuiltinVncUrl(u);
-      const pBtn = document.getElementById("btn-vnc-power");
-      const lbl = document.getElementById("vnc-url-label");
-      const cBadge = document.getElementById("cloud-vnc-badge");
-      const cSub = document.getElementById("cloud-vnc-sub");
-      const cPower = document.getElementById("cloud-vnc-power");
-      if (!isBuiltin) {
-        if (pBtn) pBtn.classList.add("hidden");
-        if (lbl) lbl.textContent = u;
-        if (cBadge) { cBadge.textContent = "Eksternal"; cBadge.style.background = "var(--md-surf-high)"; cBadge.style.color = "var(--md-text)"; }
-        if (cSub) cSub.textContent = u;
-        if (cPower) cPower.classList.add("hidden");
-        syncVncControlBars();
-        return;
-      }
-      try {
-        const r = await fetch("/api/vnc/status");
-        const d = await r.json();
-        VNC_STATUS = d;
-        const eng = d.engine || d.backend?.engine || "";
-        const txt = d.running
-          ? `${eng || "Aktif"} · :${d.backend?.port || ""}`
-          : "Nonaktif";
-        if (lbl) lbl.textContent = d.running ? (eng || "Aktif") : "Nonaktif";
-        if (pBtn) {
-          pBtn.classList.toggle("hidden", !(d.running ? d.managedByAgy : true));
-          pBtn.textContent = d.running ? "Matikan" : "Nyalakan";
-          pBtn.style.color = d.running ? "var(--md-err-text)" : "var(--md-primary)";
-        }
-        if (cBadge) {
-          cBadge.textContent = txt;
-          cBadge.style.background = d.running ? "var(--md-tert-cont)" : "var(--md-surf-high)";
-          cBadge.style.color = d.running ? "var(--md-on-tert-cont)" : "var(--md-subtext)";
-        }
-        if (cSub) {
-          cSub.textContent = d.running
-            ? `/vnc/ · ${eng ? `${eng} · ` : ""}Display ${d.display || ":1"}`
-            : `Belum aktif · /vnc/${d.installed?.kasmvnc ? " · KasmVNC siap" : ""}`;
-        }
-        if (cPower) {
-          cPower.classList.toggle("hidden", Boolean(d.running && !d.managedByAgy));
-          cPower.textContent = d.running ? "Matikan Desktop" : "Nyalakan Desktop";
-          cPower.className = d.running ? "m3-btn m3-btn-err px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs" : "m3-btn m3-btn-pri px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs";
-        }
-        syncVncControlBars();
-      } catch (e) {}
-    }
-    async function toggleVncService() {
-      const pBtn = document.getElementById("btn-vnc-power");
-      if (pBtn) pBtn.disabled = true;
-      try {
-        if (VNC_STATUS?.running && VNC_STATUS?.managedByAgy) {
-          await fetch("/api/vnc/stop", { method: "POST" });
-          showToast("Desktop VNC dimatikan.");
-        } else {
-          showToast("Menyalakan Desktop VNC lokal...");
-          const r = await fetch("/api/vnc/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-          const d = await r.json();
-          if (!d.ok) showToast(d.error || "Gagal menyalakan Desktop VNC", true);
-          else showToast("Desktop VNC aktif!");
-        }
-      } catch (e) {
-        showToast("Gagal mengubah status Desktop VNC", true);
-      } finally {
-        if (pBtn) pBtn.disabled = false;
-        await refreshVncStatus();
-        reloadVncPanel();
-      }
-    }
-    function toggleVncPanel(force = null) {
-      VNC_OPEN = force !== null ? Boolean(force) : !VNC_OPEN;
-      const panel = document.getElementById("vnc-panel");
-      const btn = document.getElementById("btn-vnc-toggle");
-      const frame = document.getElementById("vnc-frame");
-      const u = buildVncFrameUrl();
-      document.getElementById("vnc-url-label").textContent = isBuiltinVncUrl() ? (VNC_STATUS?.engine || "/vnc/") : u;
-      document.getElementById("vnc-ext-link").href = u;
-      if (!VNC_OPEN && VNC_PANEL_FULL) toggleVncFullscreen("panel", false);
-      panel.classList.toggle("hidden", !VNC_OPEN);
-      if (btn) {
-        btn.style.background = VNC_OPEN ? "var(--md-pri-cont)" : "var(--md-surf)";
-        btn.style.color = VNC_OPEN ? "var(--md-on-pri-cont)" : "var(--md-text)";
-      }
-      if (VNC_OPEN) {
-        if (typeof toggleTerminalPanel === "function" && TERM_OPEN) toggleTerminalPanel(false);
-        initVncResizeHandles();
-        applySavedVncHeights();
-        syncVncControlBars();
-        refreshVncStatus();
-        if (!frame.src || frame.src === "about:blank") {
-          frame.src = u;
-        }
-      }
-      lucide.createIcons();
-    }
-    function reloadVncPanel() {
-      const frame = document.getElementById("vnc-frame");
-      if (frame) frame.src = buildVncFrameUrl();
-      refreshVncStatus();
-    }
-    function reloadCloudVncFrame() {
-      const frame = document.getElementById("cloud-vnc-frame");
-      if (frame) frame.src = buildVncFrameUrl();
-      refreshVncStatus();
-    }
-    function toggleVncSize() {
-      VNC_EXPANDED = !VNC_EXPANDED;
-      const wrap = document.getElementById("vnc-frame-wrap");
-      const lbl = document.getElementById("btn-vnc-size-lbl");
-      try { localStorage.removeItem("agy_vnc_panel_h"); } catch (e) {}
-      if (wrap) {
-        wrap.style.height = "";
-        wrap.className = VNC_EXPANDED
-          ? "vnc-frame-box w-full h-[76dvh] sm:h-[78dvh] min-h-[360px] bg-black transition-all"
-          : "vnc-frame-box w-full h-[56dvh] sm:h-[62dvh] min-h-[320px] bg-black transition-all";
-      }
-      if (lbl) lbl.textContent = VNC_EXPANDED ? "Perkecil" : "Perbesar";
-    }
-    initVncResizeHandles();
 
     let UPDATE_INFO = null;
     function escUpdateHtml(s) {
@@ -3890,79 +3147,6 @@
     }
     setTimeout(() => checkForUpdates(false), 2500);
 
-    let TERM_OPEN = false;
-    let TERM_EXPANDED = false;
-    function postToTermFrame(msg) {
-      const frame = document.getElementById("term-frame");
-      if (frame && frame.contentWindow && frame.src && frame.src !== "about:blank") {
-        try { frame.contentWindow.postMessage(msg, location.origin); } catch (e) {}
-      }
-    }
-    function toggleTerminalPanel(force = null) {
-      TERM_OPEN = force !== null ? Boolean(force) : !TERM_OPEN;
-      const panel = document.getElementById("term-panel");
-      const btn = document.getElementById("btn-terminal-toggle");
-      const frame = document.getElementById("term-frame");
-      if (panel) panel.classList.toggle("hidden", !TERM_OPEN);
-      if (btn) {
-        btn.style.background = TERM_OPEN ? "var(--md-pri-cont)" : "var(--md-surf)";
-        btn.style.color = TERM_OPEN ? "var(--md-on-pri-cont)" : "var(--md-text)";
-      }
-      if (TERM_OPEN) {
-        if (VNC_OPEN) toggleVncPanel(false);
-        if (frame && (!frame.src || frame.src === "about:blank")) {
-          const stLbl = document.getElementById("term-status-label");
-          if (stLbl) stLbl.textContent = "Menghubungkan...";
-          frame.src = "/terminal/?embed=1";
-        } else {
-          setTimeout(() => postToTermFrame({ type: "agy-terminal-focus" }), 60);
-        }
-      }
-      lucide.createIcons();
-    }
-    function reconnectTerminalPanel() {
-      const frame = document.getElementById("term-frame");
-      if (!frame) return;
-      if (!frame.src || frame.src === "about:blank") frame.src = "/terminal/?embed=1";
-      else postToTermFrame({ type: "agy-terminal-reconnect" });
-    }
-    function toggleTermKeys() {
-      postToTermFrame({ type: "agy-terminal-toggle-keys" });
-    }
-    function toggleTermSize() {
-      TERM_EXPANDED = !TERM_EXPANDED;
-      const wrap = document.getElementById("term-frame-wrap");
-      const btn = document.getElementById("btn-term-size");
-      if (wrap) wrap.className = TERM_EXPANDED ? "w-full h-[76dvh] transition-all" : "w-full h-[42dvh] sm:h-[46dvh] transition-all";
-      if (btn) {
-        btn.innerHTML = `<i data-lucide="${TERM_EXPANDED ? "minimize-2" : "maximize-2"}" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${TERM_EXPANDED ? "Perkecil" : "Perbesar"}</span>`;
-        if (window.lucide) lucide.createIcons();
-      }
-      setTimeout(() => postToTermFrame({ type: "agy-terminal-resize" }), 180);
-    }
-    window.addEventListener("message", (ev) => {
-      if (ev.origin !== location.origin || !ev.data || ev.data.source !== "agy-terminal") return;
-      const d = ev.data;
-      if (d.type === "status") {
-        const stLbl = document.getElementById("term-status-label");
-        const uBadge = document.getElementById("term-user-badge");
-        if (d.info && uBadge) {
-          uBadge.textContent = d.info.isRoot ? "root" : (d.info.user || "user");
-          uBadge.style.background = d.info.isRoot ? "var(--md-err-cont)" : "var(--md-surf-high)";
-          uBadge.style.color = d.info.isRoot ? "var(--md-err-text)" : "var(--md-subtext)";
-        }
-        if (stLbl) {
-          const map = { connecting: "Menghubungkan...", connected: "Terhubung", closed: "Terputus", error: "Error" };
-          stLbl.textContent = map[d.state] || d.message || "";
-        }
-      } else if (d.type === "keybar") {
-        const kBtn = document.getElementById("btn-term-keys");
-        if (kBtn) {
-          kBtn.style.background = d.open ? "var(--md-pri-cont)" : "transparent";
-          kBtn.style.color = d.open ? "var(--md-on-pri-cont)" : "var(--md-subtext)";
-        }
-      }
-    });
     let VAULT_TAB = "quota";
     function setVaultTab(tab) {
       VAULT_TAB = ["quota", "usage", "settings", "diag"].includes(tab) ? tab : "quota";
@@ -4652,18 +3836,15 @@
       const sSess = document.getElementById("stat-sessions");
       if (sSess) sSess.textContent = fmtNum(d.sessionStats?.count || 0);
 
-      // VNC & File Manager Telemetry Strips
-      const vncPill = document.getElementById("vnc-host-pill");
+      // File Manager Telemetry Strip
       const fmSum = document.getElementById("fm-disk-summary");
       const fmBar = document.getElementById("fm-disk-bar");
       if (disk.ok) {
         const diskColor = disk.usedPct >= 90 ? "var(--md-err-text)" : (disk.usedPct >= 75 ? "#d97706" : "var(--md-primary)");
         if (fmSum) fmSum.textContent = `Sisa Disk: ${disk.availGB} GB (${disk.usedPct}%)`;
         if (fmBar) { fmBar.style.width = `${disk.usedPct}%`; fmBar.style.background = diskColor; }
-        if (vncPill) vncPill.textContent = `Disk ${disk.availGB} GB · RAM ${ramPct}%`;
       } else if (!d.host?.disk) {
         if (fmSum) fmSum.textContent = "Sisa Disk: Perlu restart";
-        if (vncPill) vncPill.textContent = `RAM ${ramPct}% · Perlu Restart`;
       }
 
       // Komputasi Awan Dashboard Cards
@@ -9328,7 +8509,6 @@
         document.getElementById("set-ac-msgs").value = d.settings.autoCompactThresholdMsgs || 40;
         document.getElementById("set-ac-tokens").value = d.settings.autoCompactMaxTokens || 150000;
         document.getElementById("set-ac-keep").value = d.settings.autoCompactKeepRecent || 12;
-        document.getElementById("set-vnc-url").value = d.settings.vncUrl || "";
       } catch (e) {}
     }
 
@@ -9339,8 +8519,7 @@
         autoCompactEnabled: document.getElementById("set-autocompact").checked,
         autoCompactThresholdMsgs: Number(document.getElementById("set-ac-msgs").value) || 40,
         autoCompactMaxTokens: Number(document.getElementById("set-ac-tokens").value) || 150000,
-        autoCompactKeepRecent: Number(document.getElementById("set-ac-keep").value) || 12,
-        vncUrl: document.getElementById("set-vnc-url").value.trim()
+        autoCompactKeepRecent: Number(document.getElementById("set-ac-keep").value) || 12
       };
       const r = await fetch("/api/settings", {
         method: "POST",
@@ -9352,10 +8531,6 @@
         WEB_SETTINGS = d.settings;
         const m = d.settings.defaultApprovalMode === "auto" ? "" : d.settings.defaultApprovalMode;
         setAgentMode(m, true);
-        if (VNC_OPEN) {
-          document.getElementById("vnc-ext-link").href = buildVncFrameUrl();
-          reloadVncPanel();
-        }
         showToast("Pengaturan berhasil disimpan!");
       } else {
         showToast(d.error || "Gagal menyimpan pengaturan", true);
@@ -9363,13 +8538,12 @@
     }
 
     async function resetSettingsDefault() {
-      if (!await m3Confirm("Pulihkan Pengaturan Default?", "Mode persetujuan, batas auto-compact, dan URL VNC akan dikembalikan ke bawaan.", "Pulihkan", false)) return;
+      if (!await m3Confirm("Pulihkan Pengaturan Default?", "Mode persetujuan dan batas auto-compact akan dikembalikan ke bawaan.", "Pulihkan", false)) return;
       const r = await fetch("/api/settings/reset", { method: "POST" });
       const d = await r.json();
       if (d.ok && d.settings) {
         await loadSettingsUI();
         setAgentMode("", true);
-        if (VNC_OPEN) reloadVncPanel();
         showToast("Pengaturan dipulihkan ke default.");
       } else {
         showToast(d.error || "Gagal mereset pengaturan", true);
@@ -9462,8 +8636,6 @@
       if (ev.key !== "Escape") return;
       const updModalOpen = !document.getElementById("update-modal")?.classList.contains("hidden");
       if (updModalOpen) { ev.preventDefault(); closeUpdateModal(); return; }
-      if (VNC_PANEL_FULL) { ev.preventDefault(); toggleVncFullscreen("panel", false); return; }
-      if (VNC_CLOUD_FULL) { ev.preventDefault(); toggleVncFullscreen("cloud", false); return; }
       if (MAIN_VIEW !== "gallery" || !GAL_STATE.selectMode) return;
       const fmOpen = !document.getElementById("m3-file-modal")?.classList.contains("hidden");
       const modalOpen = !document.getElementById("m3-modal")?.classList.contains("hidden");
