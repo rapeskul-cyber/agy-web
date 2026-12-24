@@ -1265,10 +1265,12 @@ function copyCode(btn) {
           if (failed) return;
           failed = true;
           try { ws.destroy(); fs.unlinkSync(dest); } catch (e) {}
-          sendJson(res, 500, { ok: false, error: "Upload ke folder gagal." });
+          if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Upload ke folder gagal." });
           resolve();
         };
         req.on("error", onFail);
+        req.on("aborted", onFail);
+        req.on("close", () => { if (!req.readableEnded && !failed) onFail(); });
         ws.on("error", onFail);
       });
       return;
@@ -2127,10 +2129,12 @@ function copyCode(btn) {
           if (settled) return;
           settled = true;
           cleanup();
-          sendJson(res, 500, { ok: false, error: "Upload gagal." });
+          if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Upload gagal." });
           resolve();
         };
         req.on("error", onFail);
+        req.on("aborted", onFail);
+        req.on("close", () => { if (!req.readableEnded && !settled) onFail(); });
         ws.on("error", onFail);
       });
       return;
