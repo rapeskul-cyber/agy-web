@@ -1798,15 +1798,25 @@
             <button type="button" onclick="toggleNewSkillForm()" class="m3-btn m3-btn-pri px-3.5 py-2 text-xs shrink-0">+ Buat Skill</button>
           </div>
 
-          <div id="brain-new-skill-box" class="hidden p-3.5 rounded-2xl space-y-2.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input id="brain-ns-name" type="text" placeholder="deploy-vps" class="px-3 py-2 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
-              <input id="brain-ns-desc" type="text" placeholder="Deskripsi singkat" class="px-3 py-2 rounded-xl text-xs outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)" />
-            </div>
-            <textarea id="brain-ns-content" rows="5" placeholder="Markdown atau YAML SKILL.md..." class="w-full p-3 rounded-xl text-xs mono outline-none" style="background:var(--md-surf);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
-            <div class="flex justify-end gap-2">
-              <button type="button" onclick="toggleNewSkillForm(false)" class="m3-btn m3-btn-tonal px-3 py-1.5 text-xs">Batal</button>
-              <button type="button" onclick="submitNewSkill()" class="m3-btn m3-btn-pri px-3.5 py-1.5 text-xs">Simpan SKILL.md</button>
+          <div id="brain-new-skill-box" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5 bg-black/50 backdrop-blur-[2px]" onclick="if(event.target===this) toggleNewSkillForm(false)">
+            <div class="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl p-4 sm:p-5 gap-3 shadow-2xl overflow-hidden" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+              <div class="flex items-center justify-between gap-2 shrink-0">
+                <h3 id="brain-ns-title" class="text-sm font-bold truncate" style="color:var(--md-text)">Buat Skill Baru</h3>
+                <button type="button" onclick="toggleNewSkillForm(false)" class="w-8 h-8 rounded-full flex items-center justify-center m3-hover transition shrink-0" style="color:var(--md-subtext)" aria-label="Tutup">
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <div class="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input id="brain-ns-name" type="text" placeholder="deploy-vps" class="px-3 py-2 rounded-xl text-xs mono outline-none" style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)" />
+                  <input id="brain-ns-desc" type="text" placeholder="Deskripsi singkat" class="px-3 py-2 rounded-xl text-xs outline-none" style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)" />
+                </div>
+                <textarea id="brain-ns-content" rows="10" placeholder="Markdown atau YAML SKILL.md..." class="w-full p-3 rounded-xl text-xs mono outline-none resize-y min-h-[200px]" style="background:var(--md-surf-low);color:var(--md-text);border:1px solid var(--md-outline)"></textarea>
+              </div>
+              <div class="flex justify-end gap-2 shrink-0 pt-2" style="border-top:1px solid var(--md-outline)">
+                <button type="button" onclick="toggleNewSkillForm(false)" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Batal</button>
+                <button type="button" onclick="submitNewSkill()" class="m3-btn m3-btn-pri px-4 py-2 text-xs font-semibold">Simpan SKILL.md</button>
+              </div>
             </div>
           </div>
 
@@ -8700,10 +8710,27 @@
       }
     }
 
-    function toggleNewSkillForm(forceVal = null) {
+    function toggleNewSkillForm(forceVal = null, titleText = null) {
       const box = document.getElementById("brain-new-skill-box");
+      if (!box) return;
       const show = forceVal !== null ? forceVal : box.classList.contains("hidden");
       box.classList.toggle("hidden", !show);
+      const titleEl = document.getElementById("brain-ns-title");
+      if (show) {
+        if (titleEl) titleEl.textContent = titleText || "Buat Skill Baru";
+        if (!titleText) {
+          document.getElementById("brain-ns-name").value = "";
+          document.getElementById("brain-ns-desc").value = "";
+          document.getElementById("brain-ns-content").value = "";
+        }
+        try { lucide.createIcons({ nodes: [box] }); } catch (e) {}
+        setTimeout(() => {
+          const target = titleText
+            ? document.getElementById("brain-ns-content")
+            : document.getElementById("brain-ns-name");
+          try { target?.focus({ preventScroll: true }); } catch (e) {}
+        }, 60);
+      }
     }
 
     async function submitNewSkill() {
@@ -8740,7 +8767,7 @@
         document.getElementById("brain-ns-name").value = s.slug || s.name;
         document.getElementById("brain-ns-desc").value = s.description || "";
         document.getElementById("brain-ns-content").value = d.skill.content || "";
-        toggleNewSkillForm(true);
+        toggleNewSkillForm(true, `Edit Skill: ${s.slug || s.name}`);
       } else {
         openFilePreviewModal(s.path, `SKILL: ${s.name}`);
       }
