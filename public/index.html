@@ -1395,6 +1395,20 @@
           <div id="cloud-storage-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Sesi chat &amp; lampiran</div>
         </div>
       </div>
+
+      <!-- LAN / Mobile Access Card -->
+      <div id="cloud-lan-card" class="rounded-2xl p-3.5 sm:p-4 space-y-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 font-semibold text-sm">
+            <i data-lucide="smartphone" class="w-4 h-4" style="color:var(--md-primary)"></i>
+            <span>Akses dari HP / LAN</span>
+          </div>
+          <span id="cloud-lan-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold mono" style="background:var(--md-surf-high);color:var(--md-subtext)">-</span>
+        </div>
+        <div id="cloud-lan-list" class="space-y-2 text-xs">
+          <div class="opacity-70" style="color:var(--md-subtext)">Memuat alamat jaringan...</div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3751,6 +3765,51 @@
       }
     }
 
+    function renderCloudLanAccess(info) {
+      const badge = document.getElementById("cloud-lan-badge");
+      const list = document.getElementById("cloud-lan-list");
+      if (!list) return;
+      if (!info) {
+        if (badge) badge.textContent = "Perlu restart";
+        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Restart layanan AGY Web untuk memuat link akses LAN.</div>`;
+        return;
+      }
+      const urls = Array.isArray(info.urls) ? info.urls : [];
+      if (badge) {
+        badge.textContent = info.isLoopback ? "Localhost" : `${info.bindHost}:${info.port}`;
+        badge.style.background = info.isLoopback ? "var(--md-surf-high)" : "var(--md-pri-cont)";
+        badge.style.color = info.isLoopback ? "var(--md-subtext)" : "var(--md-on-pri-cont)";
+      }
+      if (info.isLoopback) {
+        const cmd = `agy-web --host 0.0.0.0 --port ${info.port || 8095}`;
+        list.innerHTML = `
+          <div style="color:var(--md-subtext)">Saat ini hanya aktif di laptop (<span class="mono">127.0.0.1</span>). Jalankan dengan perintah ini agar bisa dibuka dari HP di Wi-Fi yang sama:</div>
+          <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <code class="mono text-[11.5px] flex-1 min-w-0 break-all" style="color:var(--md-text)">${esc(cmd)}</code>
+            <button type="button" onclick="copyText('${esc(cmd)}', 'Perintah disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
+          </div>`;
+        return;
+      }
+      if (!urls.length) {
+        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Tidak ada IP LAN/Tailscale terdeteksi.</div>`;
+        return;
+      }
+      const rows = urls.map(item => {
+        const tag = item.kind === "tailscale" ? "Tailscale" : "Wi-Fi / LAN";
+        const u = String(item.url || "");
+        return `
+          <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">${esc(tag)}</span>
+            <a href="${esc(u)}" target="_blank" rel="noopener" class="mono text-[11.5px] flex-1 min-w-0 truncate hover:underline" style="color:var(--md-primary)">${esc(u)}</a>
+            <button type="button" onclick="copyText('${esc(u)}', 'Link disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
+          </div>`;
+      }).join("");
+      const authNote = info.authEnabled
+        ? `<div class="text-[11px] opacity-80" style="color:var(--md-subtext)">Auth aktif — perangkat lain di Wi-Fi perlu login.</div>`
+        : `<div class="text-[11px]" style="color:var(--md-err-text)">Auth nonaktif — set <span class="mono">AGY_WEB_PASSWORD</span> jika Wi-Fi dipakai ramai.</div>`;
+      list.innerHTML = rows + authNote;
+    }
+
     async function loadOverview() {
       const r = await fetch("/api/overview");
       if (r.status === 401) return checkSession();
@@ -3884,6 +3943,7 @@
       const cStgDet = document.getElementById("cloud-storage-detail");
       if (cStgVal) cStgVal.textContent = `${(stg.uploadsBytes / (1024 * 1024)).toFixed(1)} MB`;
       if (cStgDet) cStgDet.textContent = `${stg.uploadsCount} file upload · DB chat ${(stg.sessionsBytes / 1024).toFixed(0)} KB`;
+      renderCloudLanAccess(d.host?.lanAccess || null);
       if (d.settings) {
         const firstLoad = !WEB_SETTINGS;
         WEB_SETTINGS = d.settings;

@@ -277,6 +277,32 @@ function getHostDiskStats(targetPath) {
   return { ok: false, path: dir, totalBytes: 0, usedBytes: 0, availBytes: 0, totalGB: 0, usedGB: 0, availGB: 0, usedPct: 0 };
 }
 
+function getLanAccessInfo(cfg) {
+  const bindHost = String(cfg.host || "127.0.0.1");
+  const port = Number(cfg.port || 8095);
+  const isLoopback = bindHost === "127.0.0.1" || bindHost === "localhost" || bindHost === "::1";
+  const urls = [];
+  try {
+    const nets = os.networkInterfaces();
+    for (const [iface, list] of Object.entries(nets || {})) {
+      for (const addr of (list || [])) {
+        if (!addr || addr.internal) continue;
+        const isV4 = addr.family === "IPv4" || addr.family === 4;
+        if (!isV4 || !addr.address) continue;
+        const ip = addr.address;
+        if (ip.startsWith("169.254.")) continue;
+        const parts = ip.split(".").map(Number);
+        const isTailscale = /^tailscale/i.test(iface) || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127);
+        const isPrivateLan = parts[0] === 192 && parts[1] === 168 || parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31);
+        if (!isTailscale && !isPrivateLan) continue;
+        urls.push({ iface, ip, kind: isTailscale ? "tailscale" : "lan", url: `http://${ip}:${port}` });
+      }
+    }
+  } catch (e) {}
+  urls.sort((a, b) => (a.kind === b.kind ? a.ip.localeCompare(b.ip) : (a.kind === "lan" ? -1 : 1)));
+  return { bindHost, port, isLoopback, authEnabled: Boolean(cfg.authEnabled), urls };
+}
+
 function getStorageSummary(cfg) {
   let uploadsCount = 0;
   let uploadsBytes = 0;
@@ -806,6 +832,7 @@ function copyCode(btn) {
       const ram = getHostRamMB();
       const disk = getHostDiskStats(cfg.workspaceDir || cfg.homeDir);
       const storage = getStorageSummary(cfg);
+      const lanAccess = getLanAccessInfo(cfg);
       return sendJson(res, 200, {
         ok: true,
         bootId,
@@ -821,7 +848,8 @@ function copyCode(btn) {
           uptimeSec: Math.round(os.uptime()),
           ram,
           disk,
-          storage
+          storage,
+          lanAccess
         },
         agyLoggedIn: vaultInfo.loggedIn,
         agyEmail: vaultInfo.email,
@@ -2756,9 +2784,18 @@ function copyCode(btn) {
   server.listen(cfg.port, cfg.host, () => {
     try { gatewayMgr.autoStart(); } catch (e) {}
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;
+    const lanInfo = getLanAccessInfo(cfg);
     console.log("");
     console.log(`  AGY Web running at http://${shownHost}:${cfg.port}`);
     console.log(`  Bind      : ${cfg.host}:${cfg.port}`);
+    if (lanInfo.isLoopback) {
+      console.log(`  Akses HP  : jalankan dengan --host 0.0.0.0 untuk akses LAN/Wi-Fi`);
+    } else if (lanInfo.urls.length > 0) {
+      for (const item of lanInfo.urls) {
+        const lbl = item.kind === "tailscale" ? "Tailscale" : "LAN (HP) ";
+        console.log(`  ${lbl} : ${item.url}`);
+      }
+    }
     console.log(`  Workspace : ${cfg.workspaceDir}`);
     console.log(`  Data dir  : ${cfg.dataDir}`);
     console.log(`  AGY CLI   : ${cfg.agyBin}`);
