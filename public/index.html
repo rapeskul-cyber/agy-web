@@ -6559,9 +6559,15 @@
 
       const prevScrollHeight = scrollWrap.scrollHeight;
       const shouldScroll = opts.forceScroll === true || (opts.preserveScroll !== true && CHAT_PIN_BOTTOM);
-      for (const det of box.querySelectorAll("details[data-detail-key]")) {
-        const dk = det.dataset.detailKey;
-        if (dk) CHAT_DETAILS_OPEN.set(dk, det.open);
+      if (!box._detailsBound) {
+        box._detailsBound = true;
+        box.addEventListener("click", (ev) => {
+          const sum = ev.target && ev.target.closest ? ev.target.closest("details[data-detail-key] > summary") : null;
+          if (!sum) return;
+          const det = sum.parentElement;
+          const dk = det && det.dataset ? det.dataset.detailKey : "";
+          if (dk) CHAT_DETAILS_OPEN.set(dk, !det.open);
+        });
       }
 
       const renderOneMsg = (m, realIdx) => {
