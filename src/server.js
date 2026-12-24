@@ -277,6 +277,101 @@ function getHostDiskStats(targetPath) {
   return { ok: false, path: dir, totalBytes: 0, usedBytes: 0, availBytes: 0, totalGB: 0, usedGB: 0, availGB: 0, usedPct: 0 };
 }
 
+function updateEnvFile(envPath, updates) {
+  if (!envPath) throw new Error("Path .env tidak tersedia.");
+  const dir = path.dirname(envPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const existingLines = fs.existsSync(envPath)
+    ? fs.readFileSync(envPath, "utf8").split(/\r?\n/)
+    : [];
+  const remaining = new Map();
+  for (const [k, v] of Object.entries(updates || {})) {
+    if (!/^[A-Z0-9_]+$/.test(k)) continue;
+    if (v !== null && v !== undefined) {
+      const s = String(v);
+      if (/[\r\n]/.test(s)) throw new Error(`Nilai ${k} tidak boleh mengandung baris baru.`);
+      remaining.set(k, s);
+    } else {
+      remaining.set(k, null);
+    }
+  }
+  const outLines = [];
+  const seen = new Set();
+  for (const rawLine of existingLines) {
+    const m = rawLine.match(/^\s*([A-Z0-9_]+)\s*=/);
+    if (m && remaining.has(m[1])) {
+      const key = m[1];
+      seen.add(key);
+      const val = remaining.get(key);
+      if (val !== null) {
+        const needsQuote = /[\s#"']/.test(val);
+        outLines.push(`${key}=${needsQuote ? JSON.stringify(val) : val}`);
+      }
+      continue;
+    }
+    outLines.push(rawLine);
+  }
+  while (outLines.length > 0 && outLines[outLines.length - 1] === "") outLines.pop();
+  for (const [key, val] of remaining.entries()) {
+    if (seen.has(key) || val === null) continue;
+    const needsQuote = /[\s#"']/.test(val);
+    outLines.push(`${key}=${needsQuote ? JSON.stringify(val) : val}`);
+  }
+  const tmp = path.join(dir, `.${path.basename(envPath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, outLines.join("\n") + "\n", { mode: 0o600 });
+  try {
+    fs.renameSync(tmp, envPath);
+    if (process.platform !== "win32") {
+      try { fs.chmodSync(envPath, 0o600); } catch (_) {}
+    }
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
+
+function scheduleServerRestart(cfg, override = {}) {
+  const isSystemd = Boolean(process.env.INVOCATION_ID);
+  setTimeout(() => {
+    try { server.stopAllStreams?.(); } catch (e) {}
+    if (isSystemd && process.platform === "linux") {
+      const ch = spawn("systemctl", ["restart", "agy-web"], { detached: true, stdio: "ignore" });
+      ch.unref();
+      return;
+    }
+    const cliEntry = path.join(cfg.projectRoot, "bin", "agy-web.js");
+    const nextHost = override.host || cfg.host;
+    const restartArgs = [
+      cliEntry, "restart",
+      "-H", nextHost,
+      "-p", String(cfg.port),
+      "-d", cfg.workspaceDir,
+      "--data-dir", cfg.dataDir
+    ];
+    const restartEnv = { ...process.env };
+    // Pass password via env instead of argv so it is not exposed in process listings.
+    const nextPass = override.password !== undefined
+      ? String(override.password || "")
+      : (cfg.authEnabled && cfg.password && !cfg.generatedPassword ? cfg.password : "");
+    if (nextPass) {
+      restartEnv.AGY_WEB_PASSWORD = nextPass;
+      delete restartEnv.AGY_WEB_NO_AUTH;
+    } else {
+      delete restartEnv.AGY_WEB_PASSWORD;
+      if (override.noAuth) restartEnv.AGY_WEB_NO_AUTH = "1";
+      else delete restartEnv.AGY_WEB_NO_AUTH;
+    }
+    const ch = spawn(process.execPath, restartArgs, {
+      cwd: cfg.projectRoot,
+      env: restartEnv,
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    ch.unref();
+  }, 350);
+}
+
 function getLanAccessInfo(cfg) {
   const bindHost = String(cfg.host || "127.0.0.1");
   const port = Number(cfg.port || 8095);
@@ -300,7 +395,16 @@ function getLanAccessInfo(cfg) {
     }
   } catch (e) {}
   urls.sort((a, b) => (a.kind === b.kind ? a.ip.localeCompare(b.ip) : (a.kind === "lan" ? -1 : 1)));
-  return { bindHost, port, isLoopback, authEnabled: Boolean(cfg.authEnabled), urls };
+  return {
+    bindHost,
+    port,
+    isLoopback,
+    enabled: !isLoopback,
+    authEnabled: Boolean(cfg.authEnabled),
+    hasCustomPassword: Boolean(cfg.authEnabled && cfg.password && !cfg.generatedPassword),
+    mode: process.env.INVOCATION_ID ? "systemd" : "daemon",
+    urls
+  };
 }
 
 function getStorageSummary(cfg) {
@@ -785,36 +889,62 @@ function copyCode(btn) {
         mode: isSystemd ? "systemd" : "daemon",
         message: "Server AGY Web sedang restart..."
       });
-      setTimeout(() => {
-        try { server.stopAllStreams?.(); } catch (e) {}
-        if (isSystemd && process.platform === "linux") {
-          const ch = spawn("systemctl", ["restart", "agy-web"], { detached: true, stdio: "ignore" });
-          ch.unref();
-          return;
-        }
-        const cliEntry = path.join(cfg.projectRoot, "bin", "agy-web.js");
-        const restartArgs = [
-          cliEntry, "restart",
-          "-H", cfg.host,
-          "-p", String(cfg.port),
-          "-d", cfg.workspaceDir,
-          "--data-dir", cfg.dataDir
-        ];
-        const restartEnv = { ...process.env };
-        // Pass password via env instead of argv so it is not exposed in process listings.
-        if (cfg.authEnabled && cfg.password && !cfg.generatedPassword) {
-          restartEnv.AGY_WEB_PASSWORD = cfg.password;
-        }
-        const ch = spawn(process.execPath, restartArgs, {
-          cwd: cfg.projectRoot,
-          env: restartEnv,
-          detached: true,
-          stdio: "ignore",
-          windowsHide: true
-        });
-        ch.unref();
-      }, 350);
+      scheduleServerRestart(cfg);
       return;
+    }
+
+    if (url.pathname === "/api/server/lan-access" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const enabled = Boolean(body?.enabled);
+        const clearPassword = Boolean(body?.clearPassword);
+        const allowNoAuth = Boolean(body?.allowNoAuth);
+        const rawPass = typeof body?.password === "string" ? body.password.trim() : "";
+        if (rawPass && (rawPass.length < 4 || rawPass.length > 128)) {
+          return sendJson(res, 400, { ok: false, error: "Password harus 4–128 karakter." });
+        }
+        if (/[\r\n]/.test(rawPass)) {
+          return sendJson(res, 400, { ok: false, error: "Password tidak boleh mengandung baris baru." });
+        }
+        const existingCustomPass = (cfg.authEnabled && cfg.password && !cfg.generatedPassword)
+          ? String(cfg.password)
+          : "";
+        let nextPassword = existingCustomPass;
+        if (clearPassword) nextPassword = "";
+        if (rawPass) nextPassword = rawPass;
+
+        if (enabled && !nextPassword && !allowNoAuth) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "Isi password akses (min. 4 karakter) atau centang 'Izinkan tanpa password' untuk Wi-Fi pribadi."
+          });
+        }
+
+        const nextHost = enabled ? "0.0.0.0" : "127.0.0.1";
+        const nextNoAuth = !nextPassword && allowNoAuth;
+        updateEnvFile(cfg.envFilePath, {
+          HOST: nextHost,
+          AGY_WEB_PASSWORD: nextPassword || null,
+          AGY_WEB_NO_AUTH: nextNoAuth ? "1" : null
+        });
+
+        const isSystemd = Boolean(process.env.INVOCATION_ID);
+        sendJson(res, 200, {
+          ok: true,
+          restarting: true,
+          mode: isSystemd ? "systemd" : "daemon",
+          enabled,
+          host: nextHost,
+          authEnabled: Boolean(nextPassword),
+          message: enabled
+            ? "Akses HP / LAN disimpan. Server sedang restart..."
+            : "Akses HP / LAN dimatikan. Server sedang restart..."
+        });
+        scheduleServerRestart(cfg, { host: nextHost, password: nextPassword, noAuth: nextNoAuth });
+        return;
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e.message || "Gagal menyimpan pengaturan LAN." });
+      }
     }
 
     if (url.pathname === "/api/overview" && req.method === "GET") {

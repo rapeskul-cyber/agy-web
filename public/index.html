@@ -1397,7 +1397,7 @@
       </div>
 
       <!-- LAN / Mobile Access Card -->
-      <div id="cloud-lan-card" class="rounded-2xl p-3.5 sm:p-4 space-y-2.5" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+      <div id="cloud-lan-card" class="rounded-2xl p-3.5 sm:p-4 space-y-3" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2 font-semibold text-sm">
             <i data-lucide="smartphone" class="w-4 h-4" style="color:var(--md-primary)"></i>
@@ -1407,6 +1407,36 @@
         </div>
         <div id="cloud-lan-list" class="space-y-2 text-xs">
           <div class="opacity-70" style="color:var(--md-subtext)">Memuat alamat jaringan...</div>
+        </div>
+        <div id="cloud-lan-controls" class="hidden pt-2.5 space-y-2.5 text-xs" style="border-top:1px solid var(--md-outline)">
+          <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+            <div class="min-w-0">
+              <div class="font-semibold" style="color:var(--md-text)">Izinkan akses dari HP / Wi-Fi lain</div>
+              <div class="text-[11px]" style="color:var(--md-subtext)">Mati = hanya laptop ini · Aktif = bisa dibuka dari HP di Wi-Fi sama</div>
+            </div>
+            <input id="lan-toggle-enabled" type="checkbox" onchange="onLanToggleChanged()" class="w-4 h-4 accent-[var(--md-primary)] shrink-0 cursor-pointer" />
+          </label>
+          <div id="lan-security-panel" class="hidden rounded-xl p-3 space-y-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="flex items-center justify-between gap-2">
+              <label for="lan-password-input" class="font-semibold text-[11.5px]" style="color:var(--md-text)">Password login HP</label>
+              <button type="button" onclick="generateRandomLanPass()" class="text-[11px] font-semibold hover:underline" style="color:var(--md-primary)">Buat Acak</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="lan-password-input" type="password" autocomplete="new-password" placeholder="Min. 4 karakter (disarankan)" class="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs mono outline-none" style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)" />
+              <button type="button" onclick="toggleLanPassVis()" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-[11px] shrink-0" title="Lihat/Sembunyikan">
+                <i id="lan-pass-eye" data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer select-none text-[11px]" style="color:var(--md-subtext)">
+              <input id="lan-allow-no-auth" type="checkbox" onchange="onLanNoAuthChanged()" class="w-3.5 h-3.5 accent-[var(--md-primary)] shrink-0 cursor-pointer" />
+              <span>Izinkan tanpa password (hanya untuk Wi-Fi rumah/pribadi)</span>
+            </label>
+            <div id="lan-auth-status" class="text-[11px]" style="color:var(--md-subtext)"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span id="lan-save-hint" class="text-[11px]" style="color:var(--md-subtext)">Perubahan otomatis me-restart AGY Web.</span>
+            <button id="btn-save-lan" type="button" onclick="saveLanAccessSettings()" class="m3-btn m3-btn-filled px-3.5 py-1.5 text-xs font-semibold shrink-0">Simpan &amp; Terapkan</button>
+          </div>
         </div>
       </div>
     </div>
@@ -3790,33 +3820,164 @@
       }
     }
 
+    let LAST_LAN_INFO = null;
+
+    function onLanToggleChanged() {
+      const enabled = Boolean(document.getElementById("lan-toggle-enabled")?.checked);
+      const panel = document.getElementById("lan-security-panel");
+      if (panel) panel.classList.toggle("hidden", !enabled);
+    }
+
+    function onLanNoAuthChanged() {
+      const noAuth = Boolean(document.getElementById("lan-allow-no-auth")?.checked);
+      const input = document.getElementById("lan-password-input");
+      if (input && noAuth) input.value = "";
+    }
+
+    function toggleLanPassVis() {
+      const input = document.getElementById("lan-password-input");
+      const eye = document.getElementById("lan-pass-eye");
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      if (eye) eye.setAttribute("data-lucide", show ? "eye-off" : "eye");
+      try { lucide.createIcons(); } catch (e) {}
+    }
+
+    function generateRandomLanPass() {
+      const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+      let out = "";
+      if (window.crypto && crypto.getRandomValues) {
+        const buf = new Uint32Array(8);
+        crypto.getRandomValues(buf);
+        for (let i = 0; i < buf.length; i++) out += chars[buf[i] % chars.length];
+      } else {
+        for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      const input = document.getElementById("lan-password-input");
+      const noAuth = document.getElementById("lan-allow-no-auth");
+      if (noAuth) noAuth.checked = false;
+      if (input) {
+        input.value = out;
+        input.type = "text";
+        const eye = document.getElementById("lan-pass-eye");
+        if (eye) eye.setAttribute("data-lucide", "eye-off");
+        try { lucide.createIcons(); } catch (e) {}
+      }
+      showToast("Password acak dibuat — klik Simpan & Terapkan.");
+    }
+
+    async function saveLanAccessSettings() {
+      const btn = document.getElementById("btn-save-lan");
+      const hint = document.getElementById("lan-save-hint");
+      const enabled = Boolean(document.getElementById("lan-toggle-enabled")?.checked);
+      const allowNoAuth = Boolean(document.getElementById("lan-allow-no-auth")?.checked);
+      const passInput = document.getElementById("lan-password-input");
+      const password = String(passInput?.value || "").trim();
+      const clearPassword = enabled && allowNoAuth && !password;
+
+      if (enabled && password && password.length < 4) {
+        showToast("Password minimal 4 karakter.", true);
+        return;
+      }
+      if (enabled && !password && !allowNoAuth && !LAST_LAN_INFO?.hasCustomPassword) {
+        showToast("Isi password atau centang 'Izinkan tanpa password'.", true);
+        return;
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
+      if (hint) hint.textContent = "Menyimpan & me-restart server...";
+      try {
+        const r = await fetch("/api/server/lan-access", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled, password, clearPassword, allowNoAuth })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || "Gagal menyimpan pengaturan.");
+        showToast(d.message || "Tersimpan! Me-restart server...");
+        if (passInput) passInput.value = "";
+        const deadline = Date.now() + 25000;
+        let ready = false;
+        while (Date.now() < deadline) {
+          await new Promise(res => setTimeout(res, 900));
+          try {
+            const chk = await fetch("/api/session", { cache: "no-store" });
+            if (chk.ok || chk.status === 401) { ready = true; break; }
+          } catch (_) {}
+        }
+        if (ready) {
+          await loadOverview();
+          showToast(enabled ? "Akses HP / LAN aktif!" : "Akses HP / LAN dimatikan.");
+        } else {
+          showToast("Server sedang mulai ulang, refresh halaman sebentar lagi.");
+        }
+      } catch (e) {
+        showToast(e.message || "Gagal menyimpan pengaturan LAN.", true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Simpan & Terapkan"; }
+        if (hint) hint.textContent = "Perubahan otomatis me-restart AGY Web.";
+      }
+    }
+
     function renderCloudLanAccess(info) {
+      LAST_LAN_INFO = info || null;
       const badge = document.getElementById("cloud-lan-badge");
       const list = document.getElementById("cloud-lan-list");
+      const controls = document.getElementById("cloud-lan-controls");
       if (!list) return;
       if (!info) {
-        if (badge) badge.textContent = "Perlu restart";
-        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Restart layanan AGY Web untuk memuat link akses LAN.</div>`;
+        if (badge) {
+          badge.textContent = "Perlu restart";
+          badge.style.background = "var(--md-surf-high)";
+          badge.style.color = "var(--md-subtext)";
+        }
+        if (controls) controls.classList.add("hidden");
+        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Restart layanan AGY Web untuk memuat kontrol &amp; link akses LAN.</div>`;
         return;
+      }
+      if (controls) {
+        controls.classList.remove("hidden");
+        const toggle = document.getElementById("lan-toggle-enabled");
+        if (toggle && document.activeElement !== toggle) toggle.checked = !info.isLoopback;
+        const panel = document.getElementById("lan-security-panel");
+        if (panel) panel.classList.toggle("hidden", !toggle?.checked);
+        const passInput = document.getElementById("lan-password-input");
+        if (passInput) {
+          passInput.placeholder = info.hasCustomPassword
+            ? "Kosongkan untuk pakai password lama"
+            : "Min. 4 karakter (disarankan)";
+        }
+        const noAuth = document.getElementById("lan-allow-no-auth");
+        if (noAuth && document.activeElement !== noAuth) {
+          noAuth.checked = !info.authEnabled && !info.hasCustomPassword;
+        }
+        const authSt = document.getElementById("lan-auth-status");
+        if (authSt) {
+          if (info.hasCustomPassword) {
+            authSt.textContent = "Status: Password aktif (perangkat lain perlu login).";
+            authSt.style.color = "var(--md-primary)";
+          } else if (info.authEnabled) {
+            authSt.textContent = "Status: Password acak sementara aktif — sebaiknya atur password sendiri di atas.";
+            authSt.style.color = "var(--md-err-text)";
+          } else {
+            authSt.textContent = "Status: Tanpa password.";
+            authSt.style.color = "var(--md-subtext)";
+          }
+        }
       }
       const urls = Array.isArray(info.urls) ? info.urls : [];
       if (badge) {
-        badge.textContent = info.isLoopback ? "Localhost" : `${info.bindHost}:${info.port}`;
+        badge.textContent = info.isLoopback ? "Mati (Localhost)" : `Aktif · :${info.port}`;
         badge.style.background = info.isLoopback ? "var(--md-surf-high)" : "var(--md-pri-cont)";
         badge.style.color = info.isLoopback ? "var(--md-subtext)" : "var(--md-on-pri-cont)";
       }
       if (info.isLoopback) {
-        const cmd = `agy-web --host 0.0.0.0 --port ${info.port || 8095}`;
-        list.innerHTML = `
-          <div style="color:var(--md-subtext)">Saat ini hanya aktif di laptop (<span class="mono">127.0.0.1</span>). Jalankan dengan perintah ini agar bisa dibuka dari HP di Wi-Fi yang sama:</div>
-          <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
-            <code class="mono text-[11.5px] flex-1 min-w-0 break-all" style="color:var(--md-text)">${esc(cmd)}</code>
-            <button type="button" onclick="copyText('${esc(cmd)}', 'Perintah disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
-          </div>`;
+        list.innerHTML = `<div style="color:var(--md-subtext)">Saat ini hanya bisa dibuka dari perangkat ini (<span class="mono">127.0.0.1</span>). Nyalakan toggle di bawah untuk membuka AGY Web dari HP.</div>`;
         return;
       }
       if (!urls.length) {
-        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Tidak ada IP LAN/Tailscale terdeteksi.</div>`;
+        list.innerHTML = `<div class="opacity-70" style="color:var(--md-subtext)">Tidak ada IP Wi-Fi/LAN atau Tailscale terdeteksi.</div>`;
         return;
       }
       const rows = urls.map(item => {
@@ -3829,10 +3990,7 @@
             <button type="button" onclick="copyText('${esc(u)}', 'Link disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
           </div>`;
       }).join("");
-      const authNote = info.authEnabled
-        ? `<div class="text-[11px] opacity-80" style="color:var(--md-subtext)">Auth aktif — perangkat lain di Wi-Fi perlu login.</div>`
-        : `<div class="text-[11px]" style="color:var(--md-err-text)">Auth nonaktif — set <span class="mono">AGY_WEB_PASSWORD</span> jika Wi-Fi dipakai ramai.</div>`;
-      list.innerHTML = rows + authNote;
+      list.innerHTML = rows + `<div class="text-[11px]" style="color:var(--md-subtext)">Buka link di atas pada browser HP (pastikan satu Wi-Fi atau jaringan Tailscale).</div>`;
     }
 
     async function loadOverview() {
