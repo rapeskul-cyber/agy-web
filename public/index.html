@@ -7332,6 +7332,7 @@
 
     const CHAT_NEAR_BOTTOM_PX = 100;
     let CHAT_PIN_BOTTOM = true;
+    const CHAT_DETAILS_OPEN = new Map();
 
     function updateChatScrollBtn() {
       const btn = document.getElementById("chat-scroll-btn");
@@ -7377,6 +7378,10 @@
 
       const prevScrollHeight = scrollWrap.scrollHeight;
       const shouldScroll = opts.forceScroll === true || (opts.preserveScroll !== true && CHAT_PIN_BOTTOM);
+      for (const det of box.querySelectorAll("details[data-detail-key]")) {
+        const dk = det.dataset.detailKey;
+        if (dk) CHAT_DETAILS_OPEN.set(dk, det.open);
+      }
 
       const renderOneMsg = (m, realIdx) => {
         if (m.role === "user") {
@@ -7438,8 +7443,11 @@
         }
 
         const toolsHtml = (m.toolCalls && m.toolCalls.length > 0)
-          ? `<div class="mb-2.5 space-y-1.5">${m.toolCalls.map(tc => `
-              <details ${tc.state === "ACTIVE" ? "open" : ""} class="rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+          ? `<div class="mb-2.5 space-y-1.5">${m.toolCalls.map((tc, tcIdx) => {
+              const dk = `tool:${realIdx}:${tc.id || tcIdx}`;
+              const isOpen = CHAT_DETAILS_OPEN.has(dk) ? CHAT_DETAILS_OPEN.get(dk) : (tc.state === "ACTIVE");
+              return `
+              <details data-detail-key="${esc(dk)}" ${isOpen ? "open" : ""} class="rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                 <summary class="cursor-pointer font-medium mono flex items-center gap-1.5" style="color:var(--md-primary)">
                   <span class="inline-flex items-center gap-1.5">${tc.state === "ACTIVE" ? `${UI_SVG.loader} Menjalankan:` : UI_SVG.check}</span>
                   <span>${esc(tc.name)}</span>
@@ -7449,7 +7457,8 @@
                   <div class="break-all">Args: ${esc(JSON.stringify(tc.parameters))}</div>
                   ${tc.output ? `<pre class="p-2.5 rounded-xl overflow-auto max-h-40 whitespace-pre-wrap" style="background:var(--md-bg);color:var(--md-text)">${esc(tc.output)}</pre>` : ""}
                 </div>
-              </details>`).join("")}</div>`
+              </details>`;
+            }).join("")}</div>`
           : "";
 
         const legacy = extractLegacyReasoning(m.text, { streaming: Boolean(m.streaming) });
@@ -7460,10 +7469,12 @@
         if (legacy.reasoning && legacy.reasoning !== nativeThinking) reasoningParts.push(legacy.reasoning);
         const reasoningText = reasoningParts.join("\n\n").trim();
         const reasoningOpen = Boolean(m.streaming && (legacy.open || (nativeThinking && !displayText.trim())));
+        const rKey = `reason:${realIdx}`;
+        const reasoningIsOpen = CHAT_DETAILS_OPEN.has(rKey) ? CHAT_DETAILS_OPEN.get(rKey) : reasoningOpen;
 
         const reasoningHtml = (SHOW_REASONING && (reasoningText || m.thinkingTokens))
           ? (reasoningText
-            ? `<details ${reasoningOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
+            ? `<details data-detail-key="${esc(rKey)}" ${reasoningIsOpen ? "open" : ""} class="mb-2.5 rounded-2xl px-3 py-2 text-xs" style="background:var(--md-surf);border:1px solid var(--md-outline)">
                 <summary class="cursor-pointer font-medium flex items-center gap-1.5" style="color:var(--md-primary)">
                   <span class="inline-flex items-center gap-1.5">${reasoningOpen ? `${UI_SVG.loader} Menalar...` : `${UI_SVG.brain} Reasoning`}</span>
                   ${m.thinkingTokens ? `<span class="mono text-[10.5px] opacity-70">${fmtNum(m.thinkingTokens)} tok</span>` : ""}
