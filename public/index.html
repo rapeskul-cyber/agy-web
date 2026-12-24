@@ -7061,10 +7061,10 @@
     }
 
     async function uploadPendingItem(item) {
-      const DIRECT_LIMIT = 1024 * 1024;
-      const FLOOR_CHUNK = 256 * 1024;
-      const MIN_CHUNK = 512 * 1024;
-      const MAX_CHUNK = 2 * 1024 * 1024;
+      const DIRECT_LIMIT = 256 * 1024;
+      const FLOOR_CHUNK = 128 * 1024;
+      const MIN_CHUNK = 256 * 1024;
+      const MAX_CHUNK = 1024 * 1024;
       let chunkSize = MIN_CHUNK;
       item.status = "uploading";
       item.error = "";
