@@ -3981,7 +3981,9 @@
         return;
       }
       const rows = urls.map(item => {
-        const tag = item.kind === "tailscale" ? "Tailscale" : "Wi-Fi / LAN";
+        const tag = item.kind === "tailscale"
+          ? "Tailscale"
+          : (item.kind === "public" ? "IP Publik (VPS)" : "Wi-Fi / LAN");
         const u = String(item.url || "");
         return `
           <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
@@ -3990,7 +3992,11 @@
             <button type="button" onclick="copyText('${esc(u)}', 'Link disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
           </div>`;
       }).join("");
-      list.innerHTML = rows + `<div class="text-[11px]" style="color:var(--md-subtext)">Buka link di atas pada browser HP (pastikan satu Wi-Fi atau jaringan Tailscale).</div>`;
+      const hasPublic = urls.some(item => item.kind === "public");
+      const tip = hasPublic
+        ? `<div class="text-[11px]" style="color:var(--md-subtext)">Pada VPS, gunakan <b>IP Publik</b> (pastikan port <span class="mono">${esc(info.port)}</span> dibuka di firewall) atau <b>Tailscale</b>.</div>`
+        : `<div class="text-[11px]" style="color:var(--md-subtext)">Buka link di atas pada browser HP (pastikan satu Wi-Fi atau jaringan Tailscale).</div>`;
+      list.innerHTML = rows + tip;
     }
 
     async function loadOverview() {

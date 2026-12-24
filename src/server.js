@@ -372,29 +372,88 @@ function scheduleServerRestart(cfg, override = {}) {
   }, 350);
 }
 
-function getLanAccessInfo(cfg) {
+let _cachedPublicIp = { ip: "", checkedAt: 0, pending: null };
+
+function isValidIpv4(s) {
+  const ip = String(s || "").trim();
+  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  return m.slice(1).every(n => Number(n) >= 0 && Number(n) <= 255);
+}
+
+async function detectPublicIpv4(force = false) {
+  const now = Date.now();
+  if (!force && _cachedPublicIp.checkedAt && (now - _cachedPublicIp.checkedAt) < 10 * 60 * 1000) {
+    return _cachedPublicIp.ip;
+  }
+  if (_cachedPublicIp.pending) return _cachedPublicIp.pending;
+  const run = (async () => {
+    const endpoints = ["https://api.ipify.org", "https://ifconfig.me/ip"];
+    for (const ep of endpoints) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 2500);
+        const r = await fetch(ep, { signal: ctrl.signal, headers: { Accept: "text/plain" } });
+        clearTimeout(t);
+        if (!r.ok) continue;
+        const txt = (await r.text()).trim();
+        if (isValidIpv4(txt)) {
+          _cachedPublicIp = { ip: txt, checkedAt: Date.now(), pending: null };
+          return txt;
+        }
+      } catch (_) {}
+    }
+    _cachedPublicIp = { ip: _cachedPublicIp.ip || "", checkedAt: Date.now(), pending: null };
+    return _cachedPublicIp.ip;
+  })();
+  _cachedPublicIp.pending = run;
+  return run;
+}
+
+function isVirtualIface(name) {
+  return /^(docker|br-|veth|virbr|cni|flannel|kube|podman|dummy|lo)/i.test(String(name || ""));
+}
+
+async function getLanAccessInfo(cfg) {
   const bindHost = String(cfg.host || "127.0.0.1");
   const port = Number(cfg.port || 8095);
   const isLoopback = bindHost === "127.0.0.1" || bindHost === "localhost" || bindHost === "::1";
   const urls = [];
+  const seenIps = new Set();
   try {
     const nets = os.networkInterfaces();
     for (const [iface, list] of Object.entries(nets || {})) {
+      if (isVirtualIface(iface)) continue;
       for (const addr of (list || [])) {
         if (!addr || addr.internal) continue;
         const isV4 = addr.family === "IPv4" || addr.family === 4;
         if (!isV4 || !addr.address) continue;
         const ip = addr.address;
-        if (ip.startsWith("169.254.")) continue;
+        if (ip.startsWith("169.254.") || seenIps.has(ip)) continue;
         const parts = ip.split(".").map(Number);
         const isTailscale = /^tailscale/i.test(iface) || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127);
         const isPrivateLan = parts[0] === 192 && parts[1] === 168 || parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31);
-        if (!isTailscale && !isPrivateLan) continue;
-        urls.push({ iface, ip, kind: isTailscale ? "tailscale" : "lan", url: `http://${ip}:${port}` });
+        const isPublicDirect = !isTailscale && !isPrivateLan;
+        seenIps.add(ip);
+        urls.push({
+          iface,
+          ip,
+          kind: isTailscale ? "tailscale" : (isPublicDirect ? "public" : "lan"),
+          url: `http://${ip}:${port}`
+        });
       }
     }
   } catch (e) {}
-  urls.sort((a, b) => (a.kind === b.kind ? a.ip.localeCompare(b.ip) : (a.kind === "lan" ? -1 : 1)));
+
+  if (!isLoopback) {
+    const pubIp = await detectPublicIpv4();
+    if (pubIp && !seenIps.has(pubIp)) {
+      urls.push({ iface: "public", ip: pubIp, kind: "public", url: `http://${pubIp}:${port}` });
+    }
+  }
+
+  const order = { lan: 0, tailscale: 1, public: 2 };
+  urls.sort((a, b) => ((order[a.kind] ?? 9) - (order[b.kind] ?? 9)) || a.ip.localeCompare(b.ip));
   return {
     bindHost,
     port,
@@ -962,7 +1021,7 @@ function copyCode(btn) {
       const ram = getHostRamMB();
       const disk = getHostDiskStats(cfg.workspaceDir || cfg.homeDir);
       const storage = getStorageSummary(cfg);
-      const lanAccess = getLanAccessInfo(cfg);
+      const lanAccess = await getLanAccessInfo(cfg);
       return sendJson(res, 200, {
         ok: true,
         bootId,
@@ -2911,10 +2970,10 @@ function copyCode(btn) {
     try { gatewayMgr.shutdown(); } catch (e) {}
   });
 
-  server.listen(cfg.port, cfg.host, () => {
+  server.listen(cfg.port, cfg.host, async () => {
     try { gatewayMgr.autoStart(); } catch (e) {}
     const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;
-    const lanInfo = getLanAccessInfo(cfg);
+    const lanInfo = await getLanAccessInfo(cfg);
     console.log("");
     console.log(`  AGY Web running at http://${shownHost}:${cfg.port}`);
     console.log(`  Bind      : ${cfg.host}:${cfg.port}`);
@@ -2922,7 +2981,7 @@ function copyCode(btn) {
       console.log(`  Akses HP  : jalankan dengan --host 0.0.0.0 untuk akses LAN/Wi-Fi`);
     } else if (lanInfo.urls.length > 0) {
       for (const item of lanInfo.urls) {
-        const lbl = item.kind === "tailscale" ? "Tailscale" : "LAN (HP) ";
+        const lbl = item.kind === "tailscale" ? "Tailscale" : (item.kind === "public" ? "Public   " : "LAN (HP) ");
         console.log(`  ${lbl} : ${item.url}`);
       }
     }
