@@ -3765,6 +3765,31 @@
       }
     }
 
+    function copyText(str, okMsg = "Disalin!") {
+      const s = String(str || "");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(s).then(() => showToast(okMsg)).catch(() => {
+          const ta = document.createElement("textarea");
+          ta.value = s;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); showToast(okMsg); } catch (e) { showToast("Gagal menyalin", true); }
+          ta.remove();
+        });
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = s;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); showToast(okMsg); } catch (e) { showToast("Gagal menyalin", true); }
+        ta.remove();
+      }
+    }
+
     function renderCloudLanAccess(info) {
       const badge = document.getElementById("cloud-lan-badge");
       const list = document.getElementById("cloud-lan-list");
