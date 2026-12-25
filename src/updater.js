@@ -52,11 +52,13 @@ function gitExecAsync(projectRoot, args, timeout = 30000) {
   });
 }
 
-function fetchJson(urlStr, timeout = 6000) {
+function fetchJson(urlStr, timeout = 6000, redirectsLeft = 3) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
+    if (u.protocol !== "https:") return reject(new Error("Invalid redirect protocol"));
     const req = https.request({
       hostname: u.hostname,
+      port: u.port || 443,
       path: u.pathname + u.search,
       method: "GET",
       timeout,
@@ -65,10 +67,21 @@ function fetchJson(urlStr, timeout = 6000) {
         "User-Agent": "agy-web-updater"
       }
     }, (res) => {
+      const code = Number(res.statusCode || 0);
+      if ([301, 302, 303, 307, 308].includes(code) && res.headers.location) {
+        res.resume();
+        if (redirectsLeft <= 0) return reject(new Error(`HTTP ${code} (too many redirects)`));
+        try {
+          const nextUrl = new URL(res.headers.location, u).toString();
+          return resolve(fetchJson(nextUrl, timeout, redirectsLeft - 1));
+        } catch (e) {
+          return reject(e);
+        }
+      }
       let body = "";
       res.on("data", (c) => { body += c; if (body.length > 1048576) res.destroy(); });
       res.on("end", () => {
-        if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+        if (code !== 200) return reject(new Error(`HTTP ${code}`));
         try {
           resolve(JSON.parse(body));
         } catch (e) {
