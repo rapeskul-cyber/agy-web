@@ -16,6 +16,7 @@ const settings = require("./settings");
 const filesMgr = require("./files");
 const gallery = require("./gallery");
 const cron = require("./cron");
+const diveMod = require("./dive");
 const gatewayMod = require("./gateway");
 const updaterMod = require("./updater");
 const usageLog = require("./usage");
@@ -622,6 +623,7 @@ function startServer(cfg) {
     }
   });
   const updater = updaterMod.createUpdater(cfg);
+  const diveMgr = diveMod.createDiveManager(cfg);
   const sharesDir = path.join(cfg.dataDir || path.join(cfg.projectRoot, "data"), "shares");
   const escShareHtml = (s) => String(s || "")
     .replace(/&/g, "&amp;")
@@ -871,8 +873,59 @@ function copyCode(btn) {
       }
     }
 
+    // AgyDive Android Bridge endpoints (Bearer token auth, bypass web cookie login)
+    if (url.pathname === "/api/dive/poll" && req.method === "GET") {
+      if (!diveMgr.verifyBearer(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+      const cmd = diveMgr.poll(url.searchParams.get("deviceId"), {
+        model: url.searchParams.get("model") || "Android",
+        paused: url.searchParams.get("paused") === "1"
+      });
+      if (!cmd) {
+        res.writeHead(204, { "Cache-Control": "no-store" });
+        return res.end();
+      }
+      return sendJson(res, 200, { ok: true, command: cmd });
+    }
+
+    if (url.pathname === "/api/dive/result" && req.method === "POST") {
+      if (!diveMgr.verifyBearer(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+      const body = await readJsonBody(req);
+      diveMgr.submitResult(body?.deviceId, body?.id, body?.result || {}, { model: body?.model });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (url.pathname === "/api/dive/voice" && req.method === "POST") {
+      if (!diveMgr.verifyBearer(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+      const body = await readJsonBody(req);
+      const saved = diveMgr.pushVoicePrompt(body?.deviceId, body?.prompt, { model: body?.model });
+      if (!saved.ok) return sendJson(res, 400, saved);
+      try {
+        gatewayMgr.sendNotification(`AgyDive (${saved.entry.model}): ${saved.entry.prompt}`).catch(() => {});
+      } catch (_) {}
+      return sendJson(res, 200, { ok: true, message: "Perintah diterima di AGY Web!", entry: saved.entry });
+    }
+
     if (url.pathname.startsWith("/api/") && !isAuthed(req)) {
       return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+    }
+
+    if (url.pathname === "/api/dive/status" && req.method === "GET") {
+      return sendJson(res, 200, diveMgr.getStatus());
+    }
+
+    if (url.pathname === "/api/dive/token/rotate" && req.method === "POST") {
+      const next = diveMgr.rotateToken();
+      return sendJson(res, 200, { ok: true, token: next.token, createdAt: next.createdAt });
+    }
+
+    if (url.pathname === "/api/dive/voice/inbox" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, items: diveMgr.listVoicePrompts() });
+    }
+
+    if (url.pathname === "/api/dive/send" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const out = await diveMgr.sendCommand(body || {});
+      return sendJson(res, out.ok ? 200 : 400, out);
     }
 
     if (url.pathname === "/api/share" && req.method === "POST") {

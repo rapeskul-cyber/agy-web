@@ -1463,6 +1463,46 @@
           </div>
         </div>
       </div>
+
+      <!-- AgyDive Android Control Card -->
+      <div id="cloud-dive-card" class="rounded-2xl p-3.5 sm:p-4 space-y-3" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 font-semibold text-sm">
+            <i data-lucide="smartphone-nfc" class="w-4 h-4" style="color:var(--md-primary)"></i>
+            <span>AgyDive (Kontrol Android)</span>
+          </div>
+          <span id="cloud-dive-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold mono" style="background:var(--md-surf-high);color:var(--md-subtext)">Memuat...</span>
+        </div>
+        <div class="text-xs" style="color:var(--md-subtext)">
+          Kendalikan HP Android via APK <span class="mono">AgyDive</span> (tanpa Muse, tanpa ESP32, tanpa ADB). Masukkan Server URL &amp; Pairing Token di aplikasi HP.
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div class="rounded-xl px-3 py-2 flex items-center gap-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="flex-1 min-w-0">
+              <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:var(--md-subtext)">Server URL</div>
+              <div id="dive-server-url" class="mono text-[11.5px] truncate" style="color:var(--md-text)">-</div>
+            </div>
+            <button type="button" onclick="copyText(document.getElementById('dive-server-url').textContent, 'URL disalin!')" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
+          </div>
+          <div class="rounded-xl px-3 py-2 flex items-center gap-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+            <div class="flex-1 min-w-0">
+              <div class="text-[10px] font-semibold uppercase tracking-wide" style="color:var(--md-subtext)">Pairing Token</div>
+              <div id="dive-token-val" class="mono text-[11.5px] truncate" style="color:var(--md-text)">-</div>
+            </div>
+            <button type="button" onclick="copyDiveToken()" class="m3-btn m3-btn-tonal px-2.5 py-1 text-[11px] shrink-0">Salin</button>
+            <button type="button" onclick="rotateDiveToken()" class="m3-btn m3-btn-tonal px-2 py-1 text-[11px] shrink-0" title="Putar Token Baru">↻</button>
+          </div>
+        </div>
+        <div id="dive-devices-list" class="text-[11.5px]" style="color:var(--md-subtext)">Belum ada HP terhubung.</div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="testDiveAction('health')" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px]">Cek HP</button>
+          <button type="button" onclick="testDiveAction('read_screen')" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px]">Baca Layar</button>
+          <button type="button" onclick="testDiveAction('screenshot')" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px]">Screenshot</button>
+          <button type="button" onclick="refreshDiveStatus()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px]">Refresh</button>
+        </div>
+        <pre id="dive-test-output" class="hidden rounded-xl p-2.5 text-[10.5px] mono overflow-x-auto max-h-48" style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-text)"></pre>
+        <div id="dive-shot-wrap" class="hidden"></div>
+      </div>
     </div>
   </div>
 
@@ -3854,6 +3894,92 @@
       }
     }
 
+    let DIVE_TOKEN_FULL = "";
+
+    function copyDiveToken() {
+      if (!DIVE_TOKEN_FULL) return showToast("Token belum termuat.", true);
+      copyText(DIVE_TOKEN_FULL, "Pairing Token disalin!");
+    }
+
+    async function refreshDiveStatus() {
+      const badge = document.getElementById("cloud-dive-badge");
+      const urlEl = document.getElementById("dive-server-url");
+      const tokEl = document.getElementById("dive-token-val");
+      const listEl = document.getElementById("dive-devices-list");
+      if (!badge || !listEl) return;
+      if (urlEl) urlEl.textContent = location.origin;
+      try {
+        const r = await fetch("/api/dive/status");
+        if (!r.ok) {
+          badge.textContent = "Perlu restart";
+          badge.style.background = "var(--md-surf-high)";
+          badge.style.color = "var(--md-subtext)";
+          listEl.textContent = "Restart AGY Web lewat tombol ↻ untuk mengaktifkan AgyDive.";
+          return;
+        }
+        const d = await r.json();
+        DIVE_TOKEN_FULL = String(d.token || "");
+        if (tokEl) tokEl.textContent = DIVE_TOKEN_FULL ? `${DIVE_TOKEN_FULL.slice(0, 6)}••••••${DIVE_TOKEN_FULL.slice(-4)}` : "-";
+        const devs = Array.isArray(d.devices) ? d.devices : [];
+        const onlineCnt = devs.filter(x => x.online).length;
+        badge.textContent = onlineCnt > 0 ? `${onlineCnt} HP Online` : "Menunggu HP";
+        badge.style.background = onlineCnt > 0 ? "var(--md-tert-cont)" : "var(--md-surf-high)";
+        badge.style.color = onlineCnt > 0 ? "var(--md-on-tert-cont)" : "var(--md-subtext)";
+        if (!devs.length) {
+          listEl.textContent = "Belum ada HP terhubung.";
+        } else {
+          listEl.innerHTML = devs.map(x => {
+            const st = x.paused ? "Dijeda (Safety)" : (x.online ? "Online" : "Offline");
+            const color = x.paused ? "var(--md-err-text)" : (x.online ? "var(--md-primary)" : "var(--md-subtext)");
+            return `<div class="flex items-center justify-between gap-2 py-1"><span><b>${esc(x.model || "Android")}</b> <span class="mono opacity-70">(${esc(x.deviceId)})</span></span><span class="font-semibold" style="color:${color}">${esc(st)}</span></div>`;
+          }).join("");
+        }
+      } catch (e) {
+        badge.textContent = "Error";
+      }
+    }
+
+    async function rotateDiveToken() {
+      if (!confirm("Putar Pairing Token baru? HP lama perlu memasukkan token baru.")) return;
+      try {
+        const r = await fetch("/api/dive/token/rotate", { method: "POST" });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "Gagal");
+        showToast("Pairing Token baru dibuat.");
+        await refreshDiveStatus();
+      } catch (e) {
+        showToast(e.message || "Gagal memutar token.", true);
+      }
+    }
+
+    async function testDiveAction(action) {
+      const outEl = document.getElementById("dive-test-output");
+      const shotWrap = document.getElementById("dive-shot-wrap");
+      if (outEl) {
+        outEl.classList.remove("hidden");
+        outEl.textContent = `Mengirim '${action}' ke HP...`;
+      }
+      if (shotWrap) { shotWrap.classList.add("hidden"); shotWrap.innerHTML = ""; }
+      try {
+        const r = await fetch("/api/dive/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, timeoutMs: 15000 })
+        });
+        const d = await r.json();
+        const res = d.result || d;
+        if (action === "screenshot" && res.ok && res.data_base64 && shotWrap) {
+          shotWrap.innerHTML = `<img src="data:image/jpeg;base64,${res.data_base64}" class="max-h-96 rounded-xl border" style="border-color:var(--md-outline)" alt="Screenshot HP" />`;
+          shotWrap.classList.remove("hidden");
+          if (outEl) outEl.textContent = JSON.stringify({ ok: true, width: res.width, height: res.height, bytes: res.bytes }, null, 2);
+        } else if (outEl) {
+          outEl.textContent = JSON.stringify(res, null, 2);
+        }
+      } catch (e) {
+        if (outEl) outEl.textContent = `Error: ${e.message}`;
+      }
+    }
+
     let LAST_LAN_INFO = null;
 
     function setSidebarNavTab(tab, persist = true) {
@@ -4198,6 +4324,7 @@
       if (cStgVal) cStgVal.textContent = `${(stg.uploadsBytes / (1024 * 1024)).toFixed(1)} MB`;
       if (cStgDet) cStgDet.textContent = `${stg.uploadsCount} file upload · DB chat ${(stg.sessionsBytes / 1024).toFixed(0)} KB`;
       renderCloudLanAccess(d.host?.lanAccess || null);
+      refreshDiveStatus();
       if (d.settings) {
         const firstLoad = !WEB_SETTINGS;
         WEB_SETTINGS = d.settings;

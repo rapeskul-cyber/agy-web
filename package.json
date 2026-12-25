@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node bin/agy-web.js",
-    "check": "node --check bin/agy-web.js && node --check src/config.js && node --check src/agy.js && node --check src/importer.js && node --check src/brain.js && node --check src/reviewer.js && node --check src/settings.js && node --check src/files.js && node --check src/gallery.js && node --check src/gateway.js && node --check src/cron.js && node --check src/updater.js && node --check src/usage.js && node --check src/setup.js && node --check src/server.js && node --check public/sw.js && node -e \"const fs=require('fs'),vm=require('vm'),h=fs.readFileSync('public/index.html','utf8'),re=/<script\\\\b([^>]*)>([\\\\s\\\\S]*?)<\\\\/script>/gi;let m,i=0;while((m=re.exec(h))){if(/src=/i.test(m[1]))continue;i++;new vm.Script(m[2],{filename:'inline-'+i+'.js'});}console.log('inline scripts ok:',i);\""
+    "check": "node --check bin/agy-web.js && node --check src/config.js && node --check src/agy.js && node --check src/importer.js && node --check src/brain.js && node --check src/reviewer.js && node --check src/settings.js && node --check src/files.js && node --check src/gallery.js && node --check src/gateway.js && node --check src/cron.js && node --check src/dive.js && node --check src/updater.js && node --check src/usage.js && node --check src/setup.js && node --check src/server.js && node --check public/sw.js && node -e \"const fs=require('fs'),vm=require('vm'),h=fs.readFileSync('public/index.html','utf8'),re=/<script\\\\b([^>]*)>([\\\\s\\\\S]*?)<\\\\/script>/gi;let m,i=0;while((m=re.exec(h))){if(/src=/i.test(m[1]))continue;i++;new vm.Script(m[2],{filename:'inline-'+i+'.js'});}console.log('inline scripts ok:',i);\""
   },
   "keywords": [
     "antigravity",
