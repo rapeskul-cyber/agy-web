@@ -9,7 +9,7 @@ const agy = require("./agy");
 const brain = require("./brain");
 
 const MAX_HISTORY_ITEMS = 40;
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 15000;
 const REVIEW_TIMEOUT_MS = 180000;
 const MAX_TRANSCRIPT_CHARS = 38000;
 
