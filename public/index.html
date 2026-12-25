@@ -3138,7 +3138,46 @@
         bodyEl.innerHTML = html.join("");
       }
     }
+    const UPDATE_POLL_INTERVAL_MS = 15 * 60 * 1000;
+    let LAST_UPDATE_CHECK_MS = 0;
+
+    function notifyUpdateAvailable(d, fromForce = false) {
+      if (!d || !d.updateAvailable) return;
+      const key = `${d.remoteVersion || ""}:${d.remoteSha || ""}`;
+      let prevKey = "";
+      try { prevKey = localStorage.getItem("agy_last_notified_update_v1") || ""; } catch (_) {}
+      const isNew = Boolean(key && key !== prevKey);
+      if (key) {
+        try { localStorage.setItem("agy_last_notified_update_v1", key); } catch (_) {}
+      }
+      if (!isNew) return;
+      const n = d.aheadBy || d.changelog?.length || 1;
+      const remoteVer = d.remoteVersion ? `v${d.remoteVersion}` : (d.remoteSha || "terbaru");
+      const summary = (d.changelog && d.changelog[0]?.title) || d.remoteMessage || "Klik untuk melihat & memasang pembaruan.";
+      if (!fromForce) {
+        showToast(`Update tersedia: ${remoteVer} (+${n} commit)`);
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          const notif = new Notification(`AGY Web · Update ${remoteVer} tersedia`, {
+            body: summary,
+            icon: "/icon-192.png",
+            tag: "agy-web-update",
+          });
+          notif.onclick = () => {
+            try { window.focus(); } catch (_) {}
+            openUpdateModal("latest");
+            notif.close();
+          };
+        } catch (_) {}
+      }
+    }
+
     async function checkForUpdates(force = false) {
+      if (force && "Notification" in window && Notification.permission === "default") {
+        try { Notification.requestPermission().catch(() => {}); } catch (_) {}
+      }
+      LAST_UPDATE_CHECK_MS = Date.now();
       const btn = document.getElementById("btn-check-update");
       const verEl = document.getElementById("sb-repo-ver");
       const shaEl = document.getElementById("sb-repo-sha");
@@ -3193,6 +3232,7 @@
             if (window.lucide) lucide.createIcons();
           }
           if (force) showToast(`Update tersedia: ${remoteVer} (+${n} commit)!`);
+          notifyUpdateAvailable(d, force);
         } else {
           if (btn) {
             btn.textContent = "Cek";
@@ -3264,6 +3304,14 @@
       }
     }
     setTimeout(() => checkForUpdates(false), 2500);
+    setInterval(() => {
+      if (document.visibilityState === "visible") checkForUpdates(false);
+    }, UPDATE_POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && Date.now() - LAST_UPDATE_CHECK_MS >= UPDATE_POLL_INTERVAL_MS) {
+        checkForUpdates(false);
+      }
+    });
 
     let VAULT_TAB = "quota";
     function setVaultTab(tab) {
