@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <script defer src="https://unpkg.com/lucide@1.94.0/dist/umd/lucide.min.js" onload="window.lucide&&window.lucide.createIcons()"></script>
+  <script defer src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
   <script>window.lucide = window.lucide || { createIcons: function(){} };</script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <style>
@@ -1474,7 +1475,26 @@
           <span id="cloud-dive-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold mono" style="background:var(--md-surf-high);color:var(--md-subtext)">Memuat...</span>
         </div>
         <div class="text-xs" style="color:var(--md-subtext)">
-          Kendalikan HP Android via APK <span class="mono">AgyDive</span> (tanpa Muse, tanpa ESP32, tanpa ADB). Masukkan Server URL &amp; Pairing Token di aplikasi HP.
+          Kendalikan HP Android via APK <span class="mono">AgyDive</span> (tanpa Muse, tanpa ESP32, tanpa ADB). Pairing cukup 1 ketuk dari HP atau scan QR Code dari PC.
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <a id="dive-pair-deeplink" href="#" onclick="return openDiveQuickPair(event)" class="m3-btn m3-btn-filled px-3 py-1.5 text-[11.5px] inline-flex items-center gap-1.5 no-underline">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span>Sambungkan di HP ini (1 Ketuk)</span>
+          </a>
+          <button type="button" onclick="toggleDiveQr()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] inline-flex items-center gap-1.5">
+            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+            <span>QR Code</span>
+          </button>
+          <button type="button" onclick="copyDivePairLink()" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px]">Salin Link Pairing</button>
+          <a href="https://rapiuw.ai.id/agydive-debug.apk" target="_blank" rel="noopener" class="m3-btn m3-btn-tonal px-3 py-1.5 text-[11.5px] no-underline">Unduh APK</a>
+        </div>
+        <div id="dive-qr-wrap" class="hidden rounded-xl p-3.5 flex flex-col sm:flex-row items-center gap-3.5" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
+          <div id="dive-qr-box" class="bg-white p-2 rounded-xl shrink-0 border" style="border-color:#e5e7eb"></div>
+          <div class="text-xs space-y-1 text-center sm:text-left">
+            <div class="font-semibold" style="color:var(--md-text)">Scan pakai Kamera HP / Google Lens</div>
+            <div style="color:var(--md-subtext)">Arahkan kamera ke QR di samping, lalu ketuk link yang muncul untuk langsung menyambungkan <b>AgyDive</b> tanpa ketik token.</div>
+          </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div class="rounded-xl px-3 py-2 flex items-center gap-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
@@ -3944,6 +3964,66 @@
 
     let DIVE_TOKEN_FULL = "";
 
+    function getDiveDeepLink() {
+      if (!DIVE_TOKEN_FULL) return "";
+      return `agydive://pair?url=${encodeURIComponent(location.origin)}&token=${encodeURIComponent(DIVE_TOKEN_FULL)}`;
+    }
+
+    function getDiveSharePairUrl() {
+      if (!DIVE_TOKEN_FULL) return "";
+      return `https://rapiuw.ai.id/pair.html#url=${encodeURIComponent(location.origin)}&token=${encodeURIComponent(DIVE_TOKEN_FULL)}`;
+    }
+
+    function openDiveQuickPair(ev) {
+      const dl = getDiveDeepLink();
+      if (!dl) {
+        if (ev) ev.preventDefault();
+        showToast("Token belum termuat.", true);
+        return false;
+      }
+      const el = document.getElementById("dive-pair-deeplink");
+      if (el) el.href = dl;
+      return true;
+    }
+
+    function copyDivePairLink() {
+      const dl = getDiveDeepLink();
+      if (!dl) return showToast("Token belum termuat.", true);
+      copyText(dl, "Link pairing disalin! Tempel di AgyDive.");
+    }
+
+    function renderDiveQr() {
+      const box = document.getElementById("dive-qr-box");
+      if (!box) return;
+      const pairUrl = getDiveSharePairUrl();
+      if (!pairUrl) {
+        box.innerHTML = `<div class="text-[11px] text-gray-500 p-4">Token belum siap</div>`;
+        return;
+      }
+      if (typeof window.qrcode !== "function") {
+        box.innerHTML = `<div class="text-[11px] text-gray-600 p-3 max-w-[160px]">Generator QR sedang dimuat, coba klik QR lagi atau gunakan Salin Link.</div>`;
+        return;
+      }
+      const qr = window.qrcode(0, "M");
+      qr.addData(pairUrl);
+      qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      const svg = box.querySelector("svg");
+      if (svg) {
+        svg.style.width = "144px";
+        svg.style.height = "144px";
+        svg.style.display = "block";
+      }
+    }
+
+    function toggleDiveQr() {
+      const wrap = document.getElementById("dive-qr-wrap");
+      if (!wrap) return;
+      const willShow = wrap.classList.contains("hidden");
+      wrap.classList.toggle("hidden", !willShow);
+      if (willShow) renderDiveQr();
+    }
+
     function copyDiveToken() {
       if (!DIVE_TOKEN_FULL) return showToast("Token belum termuat.", true);
       copyText(DIVE_TOKEN_FULL, "Pairing Token disalin!");
@@ -3967,6 +4047,10 @@
         }
         const d = await r.json();
         DIVE_TOKEN_FULL = String(d.token || "");
+        const dlBtn = document.getElementById("dive-pair-deeplink");
+        if (dlBtn && DIVE_TOKEN_FULL) dlBtn.href = getDiveDeepLink();
+        const qrWrap = document.getElementById("dive-qr-wrap");
+        if (qrWrap && !qrWrap.classList.contains("hidden")) renderDiveQr();
         if (tokEl) tokEl.textContent = DIVE_TOKEN_FULL ? `${DIVE_TOKEN_FULL.slice(0, 6)}••••••${DIVE_TOKEN_FULL.slice(-4)}` : "-";
         const devs = Array.isArray(d.devices) ? d.devices : [];
         const onlineCnt = devs.filter(x => x.online).length;
