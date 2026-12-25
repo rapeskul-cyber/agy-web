@@ -905,7 +905,15 @@ function copyCode(btn) {
       return sendJson(res, 200, { ok: true, message: "Perintah diterima di AGY Web!", entry: saved.entry });
     }
 
-    if (url.pathname.startsWith("/api/") && !isAuthed(req)) {
+    const DIVE_SHARED_API_PATHS = new Set([
+      "/api/agy/chat/sessions",
+      "/api/agy/chat/sessions/get",
+      "/api/agy/chat/stream",
+      "/api/agy/chat/abort",
+      "/api/agy/models"
+    ]);
+    const isDiveSharedReq = DIVE_SHARED_API_PATHS.has(url.pathname) && diveMgr.verifyBearer(req);
+    if (url.pathname.startsWith("/api/") && !isAuthed(req) && !isDiveSharedReq) {
       return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     }
 
