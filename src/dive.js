@@ -14,7 +14,6 @@ function createDiveManager(cfg) {
   const configPath = path.join(cfg.dataDir, "dive_config.json");
   const queues = new Map();     // deviceId -> [cmd]
   const waiters = new Map();    // cmdId -> { resolve, timer }
-  const pollWaiters = new Map(); // deviceId -> { resolve, timer }
   const devices = new Map();    // deviceId -> { deviceId, model, lastSeen, paused, lastResult }
   const voiceInbox = [];        // ring buffer perintah suara dari Floating Bubble (max 30)
 
@@ -71,24 +70,12 @@ function createDiveManager(cfg) {
     return String(raw || "default").replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64) || "default";
   }
 
-  function pruneDevices() {
-    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-    for (const [id, info] of devices.entries()) {
-      const ts = Date.parse(info.lastSeen || 0);
-      if (Number.isFinite(ts) && ts < cutoff) {
-        devices.delete(id);
-        queues.delete(id);
-      }
-    }
-  }
-
   function listDevices() {
-    pruneDevices();
     const now = Date.now();
     const out = [];
     for (const info of devices.values()) {
       const ageMs = now - Date.parse(info.lastSeen || 0);
-      out.push({ ...info, online: Number.isFinite(ageMs) && ageMs < 35000 });
+      out.push({ ...info, online: Number.isFinite(ageMs) && ageMs < 25000 });
     }
     out.sort((a, b) => (b.online - a.online) || String(b.lastSeen || "").localeCompare(String(a.lastSeen || "")));
     return out;
@@ -117,40 +104,6 @@ function createDiveManager(cfg) {
     });
     const q = queues.get(deviceId) || [];
     return q.length ? q.shift() : null;
-  }
-
-  function pollWait(deviceIdRaw, meta = {}, waitMs = 0) {
-    const deviceId = sanitizeDeviceId(deviceIdRaw);
-    const immediate = poll(deviceId, meta);
-    if (immediate) return { promise: Promise.resolve(immediate), cancel: () => {} };
-    const ms = Math.min(20000, Math.max(0, Number(waitMs) || 0));
-    if (ms <= 0) return { promise: Promise.resolve(null), cancel: () => {} };
-
-    const prevWaiter = pollWaiters.get(deviceId);
-    if (prevWaiter) {
-      clearTimeout(prevWaiter.timer);
-      pollWaiters.delete(deviceId);
-      prevWaiter.resolve(null);
-    }
-
-    let settled = false;
-    let cancelFn = () => {};
-    const promise = new Promise((resolve) => {
-      const done = (val) => {
-        if (settled) return;
-        settled = true;
-        pollWaiters.delete(deviceId);
-        resolve(val || null);
-      };
-      const timer = setTimeout(() => done(null), ms);
-      if (timer.unref) timer.unref();
-      pollWaiters.set(deviceId, { resolve: done, timer });
-      cancelFn = () => {
-        clearTimeout(timer);
-        done(null);
-      };
-    });
-    return { promise, cancel: cancelFn };
   }
 
   function submitResult(deviceIdRaw, cmdId, result, meta = {}) {
@@ -200,15 +153,6 @@ function createDiveManager(cfg) {
     q.push(cmd);
     queues.set(deviceId, q);
 
-    // Bangunkan long-poll client seketika bila sedang menunggu
-    const pw = pollWaiters.get(deviceId);
-    if (pw) {
-      clearTimeout(pw.timer);
-      pollWaiters.delete(deviceId);
-      const nextCmd = q.shift() || null;
-      pw.resolve(nextCmd);
-    }
-
     const waitMs = Math.min(25000, Math.max(1500, Number(payload.timeoutMs || 15000)));
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -245,7 +189,6 @@ function createDiveManager(cfg) {
     getStatus,
     listDevices,
     poll,
-    pollWait,
     submitResult,
     sendCommand,
     pushVoicePrompt,

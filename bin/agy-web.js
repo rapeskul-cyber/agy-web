@@ -122,12 +122,7 @@ async function startDaemon() {
   } catch (e) {}
 
   const outFd = fs.openSync(cfg.logPath, "a");
-  const hasHeapFlag = process.execArgv.some(a => a.includes("max-old-space-size"))
-    || String(process.env.NODE_OPTIONS || "").includes("max-old-space-size");
-  const nodeArgs = hasHeapFlag
-    ? [__filename, "run", ...stripSubcommand(argv)]
-    : ["--max-old-space-size=256", __filename, "run", ...stripSubcommand(argv)];
-  const child = spawn(process.execPath, nodeArgs, {
+  const child = spawn(process.execPath, [__filename, "run", ...stripSubcommand(argv)], {
     cwd: cfg.projectRoot,
     detached: true,
     stdio: ["ignore", outFd, outFd],

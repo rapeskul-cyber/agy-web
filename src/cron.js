@@ -52,7 +52,6 @@ function computeNextRunAt(job, fromMs = Date.now()) {
 function createCronManager(cfg, opts = {}) {
   const runningIds = new Set();
   const onJobFinished = typeof opts.onJobFinished === "function" ? opts.onJobFinished : null;
-  let hasEnabledJobs = loadCronDb(cfg).jobs.some(j => j && j.enabled);
 
   async function executeJob(jobId, trigger = "schedule") {
     const db = loadCronDb(cfg);
@@ -176,7 +175,6 @@ function createCronManager(cfg, opts = {}) {
     job.updatedAt = now;
     job.nextRunAt = computeNextRunAt(job, Date.now());
     saveCronDb(cfg, db);
-    hasEnabledJobs = db.jobs.some(j => j && j.enabled);
     return { ok: true, job };
   }
 
@@ -187,7 +185,6 @@ function createCronManager(cfg, opts = {}) {
     job.enabled = Boolean(enabled);
     job.nextRunAt = computeNextRunAt(job, Date.now());
     saveCronDb(cfg, db);
-    hasEnabledJobs = db.jobs.some(j => j && j.enabled);
     return { ok: true, job };
   }
 
@@ -197,7 +194,6 @@ function createCronManager(cfg, opts = {}) {
     db.jobs = db.jobs.filter(j => j.id !== id);
     if (db.jobs.length === before) return { ok: false, error: "Jadwal tidak ditemukan." };
     saveCronDb(cfg, db);
-    hasEnabledJobs = db.jobs.some(j => j && j.enabled);
     return { ok: true };
   }
 
@@ -222,11 +218,8 @@ function createCronManager(cfg, opts = {}) {
   }
 
   const timer = setInterval(() => {
-    if (!hasEnabledJobs) return;
     const now = Date.now();
     const db = loadCronDb(cfg);
-    hasEnabledJobs = db.jobs.some(j => j && j.enabled);
-    if (!hasEnabledJobs) return;
     let dirty = false;
     for (const job of db.jobs) {
       if (!job.enabled) continue;
@@ -242,7 +235,7 @@ function createCronManager(cfg, opts = {}) {
       }
     }
     if (dirty) saveCronDb(cfg, db);
-  }, 30000);
+  }, 15000);
   if (timer.unref) timer.unref();
 
   return { list, save, toggle, remove, removeHistory, clearHistory, executeJob, stop: () => clearInterval(timer) };

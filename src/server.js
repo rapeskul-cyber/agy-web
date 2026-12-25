@@ -876,23 +876,10 @@ function copyCode(btn) {
     // AgyDive Android Bridge endpoints (Bearer token auth, bypass web cookie login)
     if (url.pathname === "/api/dive/poll" && req.method === "GET") {
       if (!diveMgr.verifyBearer(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
-      const rawWait = Number(url.searchParams.get("wait") || 0);
-      const waitMs = rawWait === 1 ? 20000 : Math.min(20000, Math.max(0, rawWait));
-      const { promise, cancel } = diveMgr.pollWait(
-        url.searchParams.get("deviceId"),
-        {
-          model: url.searchParams.get("model") || "Android",
-          paused: url.searchParams.get("paused") === "1"
-        },
-        waitMs
-      );
-      let closed = false;
-      req.on("close", () => {
-        closed = true;
-        cancel();
+      const cmd = diveMgr.poll(url.searchParams.get("deviceId"), {
+        model: url.searchParams.get("model") || "Android",
+        paused: url.searchParams.get("paused") === "1"
       });
-      const cmd = await promise;
-      if (closed || res.writableEnded) return;
       if (!cmd) {
         res.writeHead(204, { "Cache-Control": "no-store" });
         return res.end();
