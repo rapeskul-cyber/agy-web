@@ -1368,55 +1368,55 @@
       </div>
 
       <!-- 4 Live Host Telemetry Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-        <div class="p-4 rounded-2xl space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold flex items-center gap-1.5" style="color:var(--md-subtext)">
-              <i data-lucide="hard-drive" class="w-4 h-4" style="color:var(--md-primary)"></i> Sisa Disk
+      <div class="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pb-1 lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:pb-0 text-xs">
+        <div class="shrink-0 w-[158px] snap-start p-3 lg:w-auto lg:p-4 rounded-2xl space-y-1.5 lg:space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-semibold flex items-center gap-1.5 truncate" style="color:var(--md-subtext)">
+              <i data-lucide="hard-drive" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i> Disk
             </span>
-            <span id="cloud-disk-pct" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">-</span>
+            <span id="cloud-disk-pct" class="mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-pri-cont);color:var(--md-on-pri-cont)">-</span>
           </div>
-          <div id="cloud-disk-free" class="text-xl font-bold mono tracking-tight">-</div>
-          <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--md-surf-high)">
+          <div id="cloud-disk-free" class="text-base lg:text-xl font-bold mono tracking-tight truncate">-</div>
+          <div class="w-full h-1.5 lg:h-2 rounded-full overflow-hidden" style="background:var(--md-surf-high)">
             <div id="cloud-disk-bar" class="h-full rounded-full transition-all" style="width:0%;background:var(--md-primary)"></div>
           </div>
-          <div id="cloud-disk-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Memuat penyimpanan...</div>
+          <div id="cloud-disk-detail" class="text-[10.5px] lg:text-[11px] mono truncate" style="color:var(--md-subtext)">Memuat penyimpanan...</div>
         </div>
 
-        <div class="p-4 rounded-2xl space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold flex items-center gap-1.5" style="color:var(--md-subtext)">
-              <i data-lucide="cpu" class="w-4 h-4" style="color:var(--md-primary)"></i> Memori RAM
+        <div class="shrink-0 w-[158px] snap-start p-3 lg:w-auto lg:p-4 rounded-2xl space-y-1.5 lg:space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-semibold flex items-center gap-1.5 truncate" style="color:var(--md-subtext)">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i> RAM
             </span>
-            <span id="cloud-ram-pct" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-text)">-</span>
+            <span id="cloud-ram-pct" class="mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-text)">-</span>
           </div>
-          <div id="cloud-ram-free" class="text-xl font-bold mono tracking-tight">-</div>
-          <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--md-surf-high)">
+          <div id="cloud-ram-free" class="text-base lg:text-xl font-bold mono tracking-tight truncate">-</div>
+          <div class="w-full h-1.5 lg:h-2 rounded-full overflow-hidden" style="background:var(--md-surf-high)">
             <div id="cloud-ram-bar" class="h-full rounded-full transition-all" style="width:0%;background:var(--md-primary)"></div>
           </div>
-          <div id="cloud-ram-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Memuat RAM...</div>
+          <div id="cloud-ram-detail" class="text-[10.5px] lg:text-[11px] mono truncate" style="color:var(--md-subtext)">Memuat RAM...</div>
         </div>
 
-        <div class="p-4 rounded-2xl space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold flex items-center gap-1.5" style="color:var(--md-subtext)">
-              <i data-lucide="activity" class="w-4 h-4" style="color:var(--md-primary)"></i> CPU &amp; Uptime
+        <div class="shrink-0 w-[158px] snap-start p-3 lg:w-auto lg:p-4 rounded-2xl space-y-1.5 lg:space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-semibold flex items-center gap-1.5 truncate" style="color:var(--md-subtext)">
+              <i data-lucide="activity" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i> CPU
             </span>
-            <span id="cloud-cpu-cores" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background:var(--md-surf-high);color:var(--md-text)">-</span>
+            <span id="cloud-cpu-cores" class="mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-text)">-</span>
           </div>
-          <div id="cloud-load-val" class="text-xl font-bold mono tracking-tight">-</div>
-          <div id="cloud-uptime-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Load avg 1m/5m/15m</div>
+          <div id="cloud-load-val" class="text-base lg:text-xl font-bold mono tracking-tight truncate">-</div>
+          <div id="cloud-uptime-detail" class="text-[10.5px] lg:text-[11px] mono truncate" style="color:var(--md-subtext)">Load avg 1m/5m/15m</div>
         </div>
 
-        <div class="p-4 rounded-2xl space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold flex items-center gap-1.5" style="color:var(--md-subtext)">
-              <i data-lucide="folder-archive" class="w-4 h-4" style="color:var(--md-primary)"></i> Data Upload
+        <div class="shrink-0 w-[158px] snap-start p-3 lg:w-auto lg:p-4 rounded-2xl space-y-1.5 lg:space-y-2" style="background:var(--md-surf);border:1px solid var(--md-outline);box-shadow:var(--md-card-shadow)">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-semibold flex items-center gap-1.5 truncate" style="color:var(--md-subtext)">
+              <i data-lucide="folder-archive" class="w-3.5 h-3.5 shrink-0" style="color:var(--md-primary)"></i> Upload
             </span>
-            <button type="button" onclick="pruneStorageUploads()" class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full m3-hover" style="background:var(--md-err-cont);color:var(--md-on-err-cont)" title="Hapus semua file lampiran upload lama">Bersihkan</button>
+            <button type="button" onclick="pruneStorageUploads()" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full m3-hover shrink-0" style="background:var(--md-err-cont);color:var(--md-on-err-cont)" title="Hapus semua file lampiran upload lama">Bersihkan</button>
           </div>
-          <div id="cloud-storage-val" class="text-xl font-bold mono tracking-tight">-</div>
-          <div id="cloud-storage-detail" class="text-[11px] mono truncate" style="color:var(--md-subtext)">Sesi chat &amp; lampiran</div>
+          <div id="cloud-storage-val" class="text-base lg:text-xl font-bold mono tracking-tight truncate">-</div>
+          <div id="cloud-storage-detail" class="text-[10.5px] lg:text-[11px] mono truncate" style="color:var(--md-subtext)">Sesi chat &amp; lampiran</div>
         </div>
       </div>
 
