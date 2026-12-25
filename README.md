@@ -46,6 +46,14 @@ Measured on Linux (Node.js `>= 18`, 2 vCPU VPS, ~7 hours uptime — excluding ac
 
 ---
 
+## Quick Tunnel (`trycloudflare.com`) & Remote Access
+
+Open **Cloud → Quick Tunnel (trycloudflare.com)** inside AGY Web and click **Aktifkan Quick Tunnel** to get a temporary HTTPS URL for opening AGY Web on your phone or another device without configuring a custom domain or port forwarding. *(Requires `cloudflared` installed on the host.)*
+
+You can also enable **LAN / Tailscale** access right above it inside **Cloud → Akses dari HP / LAN**.
+
+---
+
 ## Installation (All OS & Global Install)
 
 ### 1. Global Install via NPM / NPX (All OS)
