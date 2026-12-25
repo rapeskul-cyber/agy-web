@@ -19,6 +19,22 @@ const cron = require("./cron");
 const gatewayMod = require("./gateway");
 const updaterMod = require("./updater");
 const usageLog = require("./usage");
+const { createQuickTunnelManager } = require("./quick-tunnel");
+
+let _webQuickTunnel = null;
+function getQuickTunnel(cfg) {
+  if (!_webQuickTunnel) {
+    _webQuickTunnel = createQuickTunnelManager({
+      port: cfg?.port || 8096,
+      host: cfg?.host || "127.0.0.1",
+    });
+    const clean = () => { try { _webQuickTunnel?.stop?.(); } catch (_) {} };
+    process.once("SIGTERM", clean);
+    process.once("SIGINT", clean);
+    process.once("exit", clean);
+  }
+  return _webQuickTunnel;
+}
 
 const MIME_MEDIA = {
   ".png": "image/png",
@@ -950,6 +966,22 @@ function copyCode(btn) {
       });
       scheduleServerRestart(cfg);
       return;
+    }
+
+    if (url.pathname === "/api/server/tunnel" && req.method === "GET") {
+      const qt = getQuickTunnel(cfg);
+      return sendJson(res, 200, qt.getStatus());
+    }
+
+    if (url.pathname === "/api/server/tunnel/start" && req.method === "POST") {
+      const qt = getQuickTunnel(cfg);
+      const st = await qt.start();
+      return sendJson(res, st.url ? 200 : 500, { ...st, ok: Boolean(st.url) });
+    }
+
+    if (url.pathname === "/api/server/tunnel/stop" && req.method === "POST") {
+      const qt = getQuickTunnel(cfg);
+      return sendJson(res, 200, qt.stop());
     }
 
     if (url.pathname === "/api/server/lan-access" && req.method === "POST") {
