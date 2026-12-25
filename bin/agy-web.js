@@ -6,7 +6,7 @@ const path = require("path");
 const { spawn, execFileSync } = require("child_process");
 const { createConfig } = require("../src/config");
 const { startServer } = require("../src/server");
-const { runSetupWizard } = require("../src/setup");
+const { runSetupWizard, box, C } = require("../src/setup");
 
 const argv = process.argv.slice(2);
 const cfg = createConfig(argv);
@@ -106,24 +106,24 @@ async function stopDaemon() {
   return true;
 }
 
-async function startDaemon() {
+async function startDaemon(targetCfg = cfg) {
   const existing = readRunningPid();
-  const shownHost = cfg.host === "0.0.0.0" ? "127.0.0.1" : cfg.host;
+  const shownHost = targetCfg.host === "0.0.0.0" ? "127.0.0.1" : targetCfg.host;
   if (existing) {
-    console.log(`AGY Web sudah berjalan (PID ${existing}) di http://${shownHost}:${cfg.port}`);
+    console.log(`AGY Web sudah berjalan (PID ${existing}) di http://${shownHost}:${targetCfg.port}`);
     return;
   }
   try {
-    const chk = await fetch(`http://${shownHost}:${cfg.port}/api/session`);
+    const chk = await fetch(`http://${shownHost}:${targetCfg.port}/api/session`);
     if (chk.ok) {
-      console.log(`Port ${cfg.port} sudah aktif melayani AGY Web di http://${shownHost}:${cfg.port}`);
+      console.log(`Port ${targetCfg.port} sudah aktif melayani AGY Web di http://${shownHost}:${targetCfg.port}`);
       return;
     }
   } catch (e) {}
 
-  const outFd = fs.openSync(cfg.logPath, "a");
+  const outFd = fs.openSync(targetCfg.logPath, "a");
   const child = spawn(process.execPath, [__filename, "run", ...stripSubcommand(argv)], {
-    cwd: cfg.projectRoot,
+    cwd: targetCfg.projectRoot,
     detached: true,
     stdio: ["ignore", outFd, outFd],
     windowsHide: true
@@ -131,27 +131,27 @@ async function startDaemon() {
   fs.closeSync(outFd);
   child.unref();
 
-  fs.writeFileSync(cfg.pidPath, String(child.pid));
+  fs.writeFileSync(targetCfg.pidPath, String(child.pid));
 
   let ready = false;
   const deadline = Date.now() + 3500;
   while (Date.now() < deadline) {
     if (!isPidAlive(child.pid)) break;
     try {
-      const r = await fetch(`http://${shownHost}:${cfg.port}/api/session`);
+      const r = await fetch(`http://${shownHost}:${targetCfg.port}/api/session`);
       if (r.ok) { ready = true; break; }
     } catch (e) {}
     await new Promise(r => setTimeout(r, 200));
   }
 
   if (ready) {
-    console.log(`AGY Web aktif (PID ${child.pid}) -> http://${shownHost}:${cfg.port}`);
-    console.log(`Log: ${cfg.logPath}`);
+    console.log(`AGY Web aktif (PID ${child.pid}) -> http://${shownHost}:${targetCfg.port}`);
+    console.log(`Log: ${targetCfg.logPath}`);
   } else if (isPidAlive(child.pid)) {
-    console.log(`AGY Web dimulai (PID ${child.pid}) -> http://${shownHost}:${cfg.port}`);
+    console.log(`AGY Web dimulai (PID ${child.pid}) -> http://${shownHost}:${targetCfg.port}`);
   } else {
-    try { fs.unlinkSync(cfg.pidPath); } catch (e) {}
-    console.error(`Gagal menjalankan AGY Web. Cek log: ${cfg.logPath}`);
+    try { fs.unlinkSync(targetCfg.pidPath); } catch (e) {}
+    console.error(`Gagal menjalankan AGY Web. Cek log: ${targetCfg.logPath}`);
     process.exit(1);
   }
 }
@@ -165,13 +165,14 @@ async function showStatus() {
     httpOk = r.ok;
   } catch (e) {}
 
+  box("AGY Web Status", `Node ${process.version} · ${process.platform}`);
   if (pid || httpOk) {
-    console.log(`Status : AKTIF${pid ? ` (PID ${pid})` : ""}`);
-    console.log(`URL    : http://${shownHost}:${cfg.port}`);
-    console.log(`Log    : ${cfg.logPath}`);
+    console.log(`  Status : ${C.green}● AKTIF${C.reset}${pid ? ` (PID ${pid})` : ""}`);
+    console.log(`  URL    : ${C.cyan}http://${shownHost}:${cfg.port}${C.reset}`);
+    console.log(`  Log    : ${cfg.logPath}\n`);
   } else {
-    console.log("Status : MATI");
-    console.log("Jalankan: agy-web start");
+    console.log(`  Status : ${C.red}○ MATI${C.reset}`);
+    console.log(`  Start  : ${C.cyan}agy-web start${C.reset}\n`);
   }
 }
 
@@ -249,6 +250,9 @@ Options:
       "--dir", res.workspaceDir,
       ...(res.password ? ["--password", res.password] : [])
     ]);
+    if (res.mode === "background") {
+      return startDaemon(nextCfg);
+    }
     return runForeground(nextCfg);
   }
   runForeground(cfg);

@@ -7,6 +7,47 @@ const { spawnSync } = require("child_process");
 
 const agy = require("./agy");
 
+const isTTY = Boolean(process.stdout.isTTY);
+const C = isTTY
+  ? {
+      reset: "\x1b[0m",
+      bold: "\x1b[1m",
+      dim: "\x1b[2m",
+      red: "\x1b[31m",
+      green: "\x1b[32m",
+      yellow: "\x1b[33m",
+      blue: "\x1b[34m",
+      cyan: "\x1b[36m",
+    }
+  : { reset: "", bold: "", dim: "", red: "", green: "", yellow: "", blue: "", cyan: "" };
+
+function box(title, subtitle = "") {
+  const w = 48;
+  const bar = "─".repeat(w);
+  console.log(`\n${C.cyan}╭${bar}╮${C.reset}`);
+  const tPad = Math.max(0, w - 2 - title.length);
+  console.log(`${C.cyan}│${C.reset} ${C.bold}${title}${C.reset}${" ".repeat(tPad)} ${C.cyan}│${C.reset}`);
+  if (subtitle) {
+    const s = subtitle.slice(0, w - 2);
+    const sPad = Math.max(0, w - 2 - s.length);
+    console.log(`${C.cyan}│${C.reset} ${C.dim}${s}${C.reset}${" ".repeat(sPad)} ${C.cyan}│${C.reset}`);
+  }
+  console.log(`${C.cyan}╰${bar}╯${C.reset}`);
+}
+
+function isTermuxEnv() {
+  return Boolean(
+    process.env.TERMUX_VERSION ||
+      (process.env.PREFIX && process.env.PREFIX.includes("com.termux")) ||
+      fs.existsSync("/data/data/com.termux")
+  );
+}
+
+function platformLabel() {
+  if (isTermuxEnv()) return "Termux / Android";
+  return `${process.platform} (${process.arch})`;
+}
+
 function createPromptHelper() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const queue = [];
@@ -32,7 +73,7 @@ function createPromptHelper() {
   };
 
   const ask = async (question, defaultVal = "") => {
-    const suffix = defaultVal ? ` [${defaultVal}]` : "";
+    const suffix = defaultVal ? ` ${C.dim}[${defaultVal}]${C.reset}` : "";
     process.stdout.write(`${question}${suffix}: `);
     const raw = await nextLine();
     if (raw === null) {
@@ -43,11 +84,21 @@ function createPromptHelper() {
     return trimmed || defaultVal;
   };
 
+  const askRaw = async (question) => {
+    process.stdout.write(`${question}: `);
+    const raw = await nextLine();
+    if (raw === null) {
+      process.stdout.write("\n");
+      return "";
+    }
+    return String(raw).trim();
+  };
+
   const close = () => { try { rl.close(); } catch (e) {} };
   const pause = () => { try { rl.pause(); } catch (e) {} };
   const resume = () => { try { rl.resume(); } catch (e) {} };
 
-  return { ask, close, pause, resume };
+  return { ask, askRaw, close, pause, resume };
 }
 
 function serializeEnv(entries) {
@@ -59,27 +110,24 @@ function serializeEnv(entries) {
 async function runSetupWizard(cfg) {
   const prompt = createPromptHelper();
   try {
-    console.log("");
-    console.log("  ==========================================");
-    console.log("    AGY Web - Setup Wizard");
-    console.log("  ==========================================");
-    console.log(`  OS        : ${process.platform} (${process.arch})`);
-    console.log(`  Node.js   : ${process.version}`);
-    console.log(`  AGY CLI   : ${cfg.agyBin}`);
+    box("AGY Web — Setup Wizard", `${platformLabel()} · Node ${process.version}`);
 
     let agyVer = await agy.getAgyVersion(cfg);
-    if (agyVer && agyVer !== "unknown") {
-      console.log(`  AGY Ver   : ${agyVer}`);
-    } else {
-      console.log("  Warning   : Binary 'agy' belum terdeteksi / tidak bisa dijalankan.");
-      const isTermux = Boolean(process.env.TERMUX_VERSION || fs.existsSync("/data/data/com.termux"));
+    const hasAgy = Boolean(agyVer && agyVer !== "unknown");
+    console.log(`  ${C.dim}OS / Arch${C.reset}  : ${platformLabel()}`);
+    console.log(`  ${C.dim}AGY CLI${C.reset}    : ${hasAgy ? `${C.green}✓ ${cfg.agyBin} (${agyVer})${C.reset}` : `${C.yellow}! belum terdeteksi (${cfg.agyBin})${C.reset}`}`);
+
+    if (!hasAgy) {
+      console.log("");
+      console.log(`${C.bold}1) Install AGY CLI${C.reset}`);
+      const isTermux = isTermuxEnv();
       const isWin = process.platform === "win32";
       if (isTermux) {
-        console.log("  Info      : Termux terdeteksi (installer resmi Google belum mendukung Bionic/VA39).");
-        console.log("              [1] Install native Termux (komunitas non-resmi: wallentx/antigravity-cli-termux)");
-        console.log("              [2] Tampilkan panduan proot-distro (Ubuntu/Debian + installer resmi)");
-        console.log("              [Enter] Lewati");
-        const choice = await prompt.ask("Pilih opsi install agy CLI (1/2)", "");
+        console.log(`   ${C.dim}Termux terdeteksi (installer resmi Google belum mendukung Bionic/VA39).${C.reset}`);
+        console.log(`   ${C.cyan}[1]${C.reset} Install native Termux (komunitas: wallentx/antigravity-cli-termux)`);
+        console.log(`   ${C.cyan}[2]${C.reset} Tampilkan panduan proot-distro (Ubuntu/Debian + installer resmi)`);
+        console.log(`   ${C.cyan}[0]${C.reset} Lewati`);
+        const choice = await prompt.ask("   Pilih opsi", "0");
         if (choice === "1") {
           prompt.pause();
           spawnSync("bash", ["-c", "curl -fsSL https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh | bash"], {
@@ -88,13 +136,15 @@ async function runSetupWizard(cfg) {
           });
           prompt.resume();
           agyVer = await agy.getAgyVersion(cfg);
-          console.log(agyVer && agyVer !== "unknown" ? `  OK: AGY CLI terpasang (${agyVer})` : "  Catatan: Buka ulang terminal Termux jika PATH 'agy' belum aktif.");
+          console.log(agyVer && agyVer !== "unknown"
+            ? `   ${C.green}[ok]${C.reset} AGY CLI terpasang (${agyVer})`
+            : `   ${C.yellow}[warn]${C.reset} Buka ulang terminal Termux jika PATH 'agy' belum aktif.`);
         } else if (choice === "2") {
-          console.log("  pkg install -y proot-distro && proot-distro install ubuntu && proot-distro login ubuntu");
-          console.log("  curl -fsSL https://antigravity.google/cli/install.sh | bash");
+          console.log(`   ${C.cyan}pkg install -y proot-distro && proot-distro install ubuntu && proot-distro login ubuntu${C.reset}`);
+          console.log(`   ${C.cyan}curl -fsSL https://antigravity.google/cli/install.sh | bash${C.reset}`);
         }
       } else {
-        const doInstall = await prompt.ask("Download & install 'agy' CLI resmi versi terbaru sekarang? (y/N)", "N");
+        const doInstall = await prompt.ask("   Download & install 'agy' CLI resmi sekarang? (y/N)", "N");
         if (/^y(es|a)?$/i.test(doInstall)) {
           prompt.pause();
           if (isWin) {
@@ -110,19 +160,19 @@ async function runSetupWizard(cfg) {
           }
           prompt.resume();
           agyVer = await agy.getAgyVersion(cfg);
-          console.log(agyVer && agyVer !== "unknown" ? `  OK: AGY CLI terpasang (${agyVer})` : "  Catatan: Buka terminal baru jika PATH 'agy' belum termuat.");
-        } else {
-          console.log("              Pastikan Antigravity CLI resmi ('agy') sudah terpasang.");
+          console.log(agyVer && agyVer !== "unknown"
+            ? `   ${C.green}[ok]${C.reset} AGY CLI terpasang (${agyVer})`
+            : `   ${C.yellow}[warn]${C.reset} Buka terminal baru jika PATH 'agy' belum termuat.`);
         }
       }
     }
 
     const vaultInfo = agy.getVaultStatus(cfg);
-    console.log(`  Akun AGY  : ${vaultInfo.loggedIn ? (vaultInfo.email || "Aktif") : "Belum login"}`);
-    console.log("");
+    console.log(`  ${C.dim}Akun AGY${C.reset}   : ${vaultInfo.loggedIn ? `${C.green}✓ ${vaultInfo.email || "Aktif"}${C.reset}` : `${C.yellow}belum login${C.reset}`}`);
 
     if (!vaultInfo.loggedIn && agyVer && agyVer !== "unknown") {
-      const doLogin = await prompt.ask("Belum ada akun AGY aktif. Login sekarang via CLI? (y/N)", "N");
+      console.log("");
+      const doLogin = await prompt.ask("   Login akun AGY sekarang via CLI? (y/N)", "N");
       if (/^y(es|a)?$/i.test(doLogin)) {
         agy.ensureSessionMarker(cfg);
         prompt.pause();
@@ -134,25 +184,60 @@ async function runSetupWizard(cfg) {
         });
         prompt.resume();
         const after = agy.getVaultStatus(cfg);
-        console.log(after.loggedIn ? `  OK: Login sebagai ${after.email || "aktif"}` : "  Login dilewati / belum selesai (bisa login nanti dari Web UI).");
-        console.log("");
+        console.log(after.loggedIn
+          ? `   ${C.green}[ok]${C.reset} Login sebagai ${after.email || "aktif"}`
+          : `   ${C.dim}Login dilewati (bisa login nanti dari Web UI).${C.reset}`);
       }
     }
 
-    const portAns = await prompt.ask("1. Port HTTP", String(cfg.port || 8095));
-    const port = Math.max(1, Math.min(65535, parseInt(portAns, 10) || 8095));
+    console.log(`\n${C.bold}Jaringan & Workspace${C.reset}`);
+    let port = cfg.port || 8095;
+    while (true) {
+      const portAns = await prompt.ask("   Port HTTP", String(port));
+      const parsed = parseInt(portAns, 10);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 65535) {
+        port = parsed;
+        break;
+      }
+      console.log(`   ${C.yellow}[warn]${C.reset} Port tidak valid. Masukkan angka 1–65535.`);
+    }
 
-    const wsAns = await prompt.ask("2. Folder workspace default", cfg.workspaceDir);
-    const workspaceDir = fs.existsSync(wsAns) ? path.resolve(wsAns) : cfg.workspaceDir;
+    let workspaceDir = cfg.workspaceDir;
+    while (true) {
+      const wsAns = await prompt.ask("   Folder workspace default", workspaceDir);
+      const resolved = path.resolve(wsAns);
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+        workspaceDir = resolved;
+        break;
+      }
+      console.log(`   ${C.yellow}[warn]${C.reset} Folder tidak ditemukan: ${resolved}`);
+    }
 
-    const hostAns = await prompt.ask("3. Bind address (127.0.0.1 = lokal saja, 0.0.0.0 = LAN/public)", cfg.host || "127.0.0.1");
-    const host = hostAns || "127.0.0.1";
+    console.log(`   ${C.cyan}[1]${C.reset} 127.0.0.1 (hanya perangkat ini / aman)`);
+    console.log(`   ${C.cyan}[2]${C.reset} 0.0.0.0 (LAN / akses dari HP/PC lain)`);
+    const bindDefault = cfg.host === "0.0.0.0" ? "2" : "1";
+    const bindPick = await prompt.ask("   Bind address (1/2 atau ketik IP)", bindDefault);
+    const host = bindPick === "1" ? "127.0.0.1" : bindPick === "2" ? "0.0.0.0" : (bindPick || "127.0.0.1");
     const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
 
-    const passHint = isLoopback
-      ? "4. Password web (kosong = tanpa password di localhost)"
-      : "4. Password web (disarankan isi saat bind non-localhost)";
-    const password = await prompt.ask(passHint, cfg.password || "");
+    console.log(`\n${C.bold}Keamanan (Password Web)${C.reset}`);
+    let password = cfg.password || "";
+    if (password) {
+      console.log(`   ${C.cyan}[1]${C.reset} Pertahankan password saat ini`);
+      console.log(`   ${C.cyan}[2]${C.reset} Ganti password baru`);
+      console.log(`   ${C.cyan}[3]${C.reset} Hapus password`);
+      const pChoice = await prompt.ask("   Pilih", "1");
+      if (pChoice === "2") {
+        password = await prompt.askRaw("   Password web baru");
+      } else if (pChoice === "3") {
+        password = "";
+      }
+    } else {
+      const hint = isLoopback
+        ? "   Password web (Enter = tanpa password di localhost)"
+        : "   Password web (disarankan isi untuk akses non-localhost)";
+      password = await prompt.askRaw(hint);
+    }
 
     const envDir = path.dirname(cfg.envFilePath);
     fs.mkdirSync(envDir, { recursive: true });
@@ -164,16 +249,40 @@ async function runSetupWizard(cfg) {
       AGY_WEB_NO_AUTH: !password && isLoopback ? "0" : (!password ? "1" : "0"),
       AGY_BIN: cfg.agyBin !== "agy" ? cfg.agyBin : ""
     }), { mode: 0o600 });
+    try { fs.chmodSync(cfg.envFilePath, 0o600); } catch (e) {}
 
-    console.log("");
-    console.log(`  Konfigurasi tersimpan ke: ${cfg.envFilePath}`);
-    const startNow = await prompt.ask("Jalankan AGY Web sekarang? (Y/n)", "Y");
+    console.log(`\n   ${C.green}[ok]${C.reset} Konfigurasi tersimpan ke: ${cfg.envFilePath}`);
+
+    const shownHost = host === "0.0.0.0" ? "127.0.0.1" : host;
+    console.log(`\n${C.bold}Jalankan AGY Web?${C.reset}`);
+    console.log(`   ${C.cyan}[1]${C.reset} Jalankan di background (daemon: agy-web start)`);
+    console.log(`   ${C.cyan}[2]${C.reset} Jalankan di foreground (Ctrl+C untuk berhenti)`);
+    console.log(`   ${C.cyan}[0]${C.reset} Selesai tanpa menjalankan`);
+    const runChoice = await prompt.ask("   Pilih", "1");
+
+    box("Setup Selesai", `http://${shownHost}:${port}`);
+    console.log(`  URL       : ${C.cyan}http://${shownHost}:${port}${C.reset}`);
+    console.log(`  Workspace : ${workspaceDir}`);
+    console.log(`  Auth      : ${password ? `${C.green}Password aktif${C.reset}` : `${C.yellow}Tanpa password${C.reset}`}`);
+    console.log(`\n  Perintah cepat:`);
+    console.log(`    ${C.cyan}agy-web status${C.reset}   Cek status server`);
+    console.log(`    ${C.cyan}agy-web logs${C.reset}     Lihat log terbaru`);
+    console.log(`    ${C.cyan}agy-web restart${C.reset}  Restart background server`);
+    console.log(`    ${C.cyan}agy-web stop${C.reset}     Hentikan background server\n`);
+
     prompt.close();
-    return /^n(o|ggak)?$/i.test(startNow) ? null : { host, port, workspaceDir, password };
+    if (runChoice === "0") return null;
+    return {
+      host,
+      port,
+      workspaceDir,
+      password,
+      mode: runChoice === "2" ? "foreground" : "background"
+    };
   } catch (e) {
     prompt.close();
     throw e;
   }
 }
 
-module.exports = { runSetupWizard };
+module.exports = { runSetupWizard, box, C };
