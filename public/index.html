@@ -4048,7 +4048,7 @@
       const rows = urls.map(item => {
         const tag = item.kind === "tailscale"
           ? "Tailscale"
-          : (item.kind === "public" ? "IP Publik (VPS)" : "Wi-Fi / LAN");
+          : (item.kind === "public" ? "IP Public" : "Wi-Fi / LAN");
         const u = String(item.url || "");
         return `
           <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--md-surf-low);border:1px solid var(--md-outline)">
