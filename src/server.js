@@ -1655,6 +1655,60 @@ function copyCode(btn) {
       return sendJson(res, resDel.ok ? 200 : 400, { ...resDel, skills: brain.scanSkills(cfg, false) });
     }
 
+    if (url.pathname === "/api/agy/brain/export" && req.method === "GET") {
+      const includeAllSkills = url.searchParams.get("all") === "1";
+      const bundle = brain.buildBrainExportBundle(cfg, { includeAllSkills });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const filename = `agy-web-brain-backup-${dateTag}.json`;
+      const payload = JSON.stringify(bundle, null, 2);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+        "Content-Length": Buffer.byteLength(payload, "utf8")
+      });
+      return res.end(payload);
+    }
+
+    if (url.pathname === "/api/agy/brain/export-file" && req.method === "GET") {
+      const type = String(url.searchParams.get("type") || "").toLowerCase();
+      const paths = brain.ensureBrainFiles(cfg);
+      const map = {
+        soul: { filePath: paths.soulPath, filename: "SOUL.md" },
+        memory: { filePath: paths.memoryPath, filename: "MEMORY.md" },
+        user: { filePath: paths.userPath, filename: "USER.md" }
+      };
+      const target = map[type];
+      if (!target) return sendJson(res, 400, { ok: false, error: "Tipe file harus soul, memory, atau user." });
+      const content = fs.readFileSync(target.filePath, "utf8");
+      res.writeHead(200, {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${target.filename}"`,
+        "Cache-Control": "no-store",
+        "Content-Length": Buffer.byteLength(content, "utf8")
+      });
+      return res.end(content);
+    }
+
+    if (url.pathname === "/api/agy/brain/skill/export" && req.method === "POST") {
+      const { path: targetPath, slug } = await readJsonBody(req);
+      const all = brain.scanSkills(cfg, true);
+      const found = targetPath
+        ? all.find(s => s.path === targetPath)
+        : all.find(s => s.slug === slug || s.name === slug);
+      if (!found) return sendJson(res, 404, { ok: false, error: "Skill tidak ditemukan." });
+      const safeSlug = String(found.slug || found.name || "skill").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "skill";
+      const filename = `${safeSlug}-SKILL.md`;
+      const content = String(found.content || "");
+      res.writeHead(200, {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+        "Content-Length": Buffer.byteLength(content, "utf8")
+      });
+      return res.end(content);
+    }
+
     if (url.pathname === "/api/agy/review/status" && req.method === "GET") {
       return sendJson(res, 200, reviewMgr.getStatus());
     }
@@ -1826,6 +1880,94 @@ function copyCode(btn) {
       }
       agy.saveChatSessions(cfg, db);
       return sendJson(res, 200, { ok: true, pinned: Boolean(sess.pinned), session: sess });
+    }
+
+    if (url.pathname === "/api/agy/chat/sessions/export" && req.method === "GET") {
+      const id = String(url.searchParams.get("id") || "").trim();
+      const format = String(url.searchParams.get("format") || "md").toLowerCase() === "json" ? "json" : "md";
+      const resolvedId = idAliases.get(id) || id;
+      const db = agy.loadChatSessions(cfg);
+      const sess = db.sessions.find(x => x.id === resolvedId) || db.sessions.find(x => x.id === id);
+      if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
+      const rawTitle = String(sess.title || `session-${String(sess.id || "").slice(0, 8)}`).trim();
+      const safeTitle = rawTitle.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "session";
+      if (format === "json") {
+        const filename = `${safeTitle}-${String(sess.id || "").slice(0, 8)}.json`;
+        const payload = JSON.stringify({
+          format: "agy-web-session-export",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          session: sess
+        }, null, 2);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "no-store",
+          "Content-Length": Buffer.byteLength(payload, "utf8")
+        });
+        return res.end(payload);
+      }
+      const lines = [
+        `# ${sess.title || "Percakapan AGY Web"}`,
+        "",
+        `- **ID:** \`${sess.id}\``,
+        `- **Model:** \`${sess.model || "-"}\``,
+        `- **Updated:** ${sess.updatedAt || "-"}`,
+        `- **Pesan:** ${(sess.messages || []).length}`,
+        "",
+        "---",
+        ""
+      ];
+      for (const m of (sess.messages || [])) {
+        if (!m) continue;
+        const roleLabel = m.role === "user" ? "User" : (m.isReviewNote ? "Review Note" : "Assistant");
+        const ts = m.ts || m.timestamp || m.createdAt || "";
+        lines.push(`## ${roleLabel}${ts ? ` (${ts})` : ""}`, "");
+        if (m.attachments && Array.isArray(m.attachments) && m.attachments.length) {
+          lines.push(`*Lampiran:* ${m.attachments.map(a => a.name || a.path || "file").join(", ")}`, "");
+        }
+        if (m.thinking) {
+          lines.push("<details>", "<summary>Thinking</summary>", "", String(m.thinking).trim(), "", "</details>", "");
+        }
+        if (Array.isArray(m.toolCalls) && m.toolCalls.length) {
+          lines.push("<details>", `<summary>Tool calls (${m.toolCalls.length})</summary>`, "");
+          for (const tc of m.toolCalls) {
+            const name = tc?.name || tc?.tool || "tool";
+            lines.push(`- \`${name}\`${tc?.status ? ` (${tc.status})` : ""}`);
+          }
+          lines.push("", "</details>", "");
+        }
+        lines.push(String(m.text || "").trim(), "", "---", "");
+      }
+      const filename = `${safeTitle}-${String(sess.id || "").slice(0, 8)}.md`;
+      const mdPayload = lines.join("\n");
+      res.writeHead(200, {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+        "Content-Length": Buffer.byteLength(mdPayload, "utf8")
+      });
+      return res.end(mdPayload);
+    }
+
+    if (url.pathname === "/api/agy/chat/sessions/export-all" && req.method === "GET") {
+      const db = agy.loadChatSessions(cfg);
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const filename = `agy-web-sessions-backup-${dateTag}.json`;
+      const payload = JSON.stringify({
+        format: "agy-web-sessions-backup",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        count: (db.sessions || []).length,
+        sessions: db.sessions || []
+      }, null, 2);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+        "Content-Length": Buffer.byteLength(payload, "utf8")
+      });
+      return res.end(payload);
     }
 
     if (url.pathname === "/api/agy/chat/sessions/rename" && req.method === "POST") {

@@ -393,6 +393,33 @@ function buildBrainPromptBlock(cfg) {
   return sections.join("\n\n");
 }
 
+function buildBrainExportBundle(cfg, opts = {}) {
+  const paths = ensureBrainFiles(cfg);
+  const config = loadBrainConfig(cfg);
+  const soul = fs.readFileSync(paths.soulPath, "utf8");
+  const memory = fs.readFileSync(paths.memoryPath, "utf8");
+  const user = fs.readFileSync(paths.userPath, "utf8");
+  const includeAllSkills = Boolean(opts.includeAllSkills);
+  const allSkills = scanSkills(cfg, true);
+  const skills = (includeAllSkills ? allSkills : allSkills.filter(s => s.editable)).map(s => ({
+    name: s.name,
+    slug: s.slug || s.name,
+    category: s.category || "general",
+    description: s.description || "",
+    source: s.source || "brain",
+    editable: Boolean(s.editable),
+    content: s.content || ""
+  }));
+  return {
+    format: "agy-web-brain-backup",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    config,
+    files: { soul, memory, user },
+    skills
+  };
+}
+
 module.exports = {
   DEFAULT_CONFIG,
   DEFAULT_SOUL_MD,
@@ -408,5 +435,6 @@ module.exports = {
   saveCustomSkill,
   deleteCustomSkill,
   buildBrainPromptBlock,
+  buildBrainExportBundle,
   syncToGeminiMd
 };

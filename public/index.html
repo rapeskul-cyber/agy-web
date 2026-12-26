@@ -983,6 +983,12 @@
                 <i data-lucide="download" class="w-3 h-3"></i>
                 <span>Import</span>
               </button>
+              <button type="button" onclick="exportAllChatSessions();"
+                class="h-6 px-2 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
+                style="color:var(--md-subtext)" title="Export semua sesi chat (JSON)">
+                <i data-lucide="upload" class="w-3 h-3"></i>
+                <span>Export</span>
+              </button>
               <button type="button" onclick="resetAgyChat(); if(window.innerWidth<768) toggleSidebar(false);"
                 class="w-6 h-6 rounded-lg flex items-center justify-center m3-hover transition"
                 style="color:var(--md-text)" title="Chat Baru">
@@ -1764,6 +1770,12 @@
                 class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold underline decoration-dotted hover:bg-black/10 transition"
                 style="color:var(--md-primary)" title="Buka & edit ~/.gemini/GEMINI.md">Buka</button>
             </div>
+            <button type="button" onclick="exportBrainFull()"
+              class="m3-btn m3-btn-tonal px-2.5 py-1 text-[10.5px] inline-flex items-center gap-1 shrink-0"
+              title="Export full konfigurasi Brain + semua custom skill (JSON)">
+              <i data-lucide="download" class="w-3 h-3"></i>
+              <span>Export Full</span>
+            </button>
           </div>
         </div>
 
@@ -1795,6 +1807,10 @@
           <div class="flex items-center justify-between gap-2">
             <button id="brain-btn-reset-soul" type="button" onclick="resetSoulDefault()" class="hidden m3-btn m3-btn-tonal px-3.5 py-2 text-xs">Reset Default Proaktif</button>
             <div class="ml-auto flex items-center gap-2">
+              <button type="button" onclick="exportCurrentBrainFile()" class="m3-btn m3-btn-tonal px-3.5 py-2 text-xs inline-flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Export .md</span>
+              </button>
               <button type="button" onclick="saveBrainFile()" class="m3-btn m3-btn-pri px-4 py-2 text-xs">Simpan Perubahan</button>
             </div>
           </div>
@@ -2443,6 +2459,18 @@
         style="color:var(--md-text)">
         <i data-lucide="upload" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
         <span>Bagikan</span>
+      </button>
+      <button type="button" id="session-sheet-export-md"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="file-text" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Export Markdown (.md)</span>
+      </button>
+      <button type="button" id="session-sheet-export-json"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="file-json" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Export JSON (.json)</span>
       </button>
       <button type="button" id="session-sheet-pin"
         class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
@@ -5472,6 +5500,8 @@
       const pinLbl = document.getElementById("session-sheet-pin-label");
       const pinBtn = document.getElementById("session-sheet-pin");
       const shareBtn = document.getElementById("session-sheet-share");
+      const exportMdBtn = document.getElementById("session-sheet-export-md");
+      const exportJsonBtn = document.getElementById("session-sheet-export-json");
       const renameBtn = document.getElementById("session-sheet-rename");
       const delBtn = document.getElementById("session-sheet-delete");
       if (!sheet) return;
@@ -5489,6 +5519,18 @@
         shareBtn.onclick = () => {
           closeSessionActionSheet();
           shareChatSession(s.id, s.title);
+        };
+      }
+      if (exportMdBtn) {
+        exportMdBtn.onclick = () => {
+          closeSessionActionSheet();
+          exportChatSession(s.id, "md");
+        };
+      }
+      if (exportJsonBtn) {
+        exportJsonBtn.onclick = () => {
+          closeSessionActionSheet();
+          exportChatSession(s.id, "json");
         };
       }
       if (renameBtn) {
@@ -8872,6 +8914,122 @@
       }
     }
 
+    function triggerFileDownload(url, fallbackName = "") {
+      const a = document.createElement("a");
+      a.href = url;
+      if (fallbackName) a.download = fallbackName;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function exportBrainFull() {
+      try {
+        const r = await fetch("/api/agy/brain/export");
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          return showToast(d.error || "Gagal export Brain", true);
+        }
+        const blob = await r.blob();
+        const cd = r.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/i);
+        const fname = m ? m[1] : `agy-web-brain-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        const url = URL.createObjectURL(blob);
+        triggerFileDownload(url, fname);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`Exported: ${fname}`);
+      } catch (e) {
+        showToast("Gagal export Brain", true);
+      }
+    }
+
+    async function exportCurrentBrainFile() {
+      const t = ["soul", "memory", "user"].includes(BRAIN_TAB) ? BRAIN_TAB : "soul";
+      try {
+        const r = await fetch(`/api/agy/brain/export-file?type=${encodeURIComponent(t)}`);
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          return showToast(d.error || "Gagal export file", true);
+        }
+        const blob = await r.blob();
+        const fname = `${t.toUpperCase()}.md`;
+        const url = URL.createObjectURL(blob);
+        triggerFileDownload(url, fname);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`Exported: ${fname}`);
+      } catch (e) {
+        showToast("Gagal export file", true);
+      }
+    }
+
+    async function exportSkillItem(idx) {
+      const s = BRAIN_VISIBLE_SKILLS[idx];
+      if (!s) return;
+      try {
+        const r = await fetch("/api/agy/brain/skill/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: s.path, slug: s.slug || s.name })
+        });
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          return showToast(d.error || "Gagal export skill", true);
+        }
+        const blob = await r.blob();
+        const cd = r.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/i);
+        const fname = m ? m[1] : `${s.slug || s.name}-SKILL.md`;
+        const url = URL.createObjectURL(blob);
+        triggerFileDownload(url, fname);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`Exported: ${fname}`);
+      } catch (e) {
+        showToast("Gagal export skill", true);
+      }
+    }
+
+    async function exportChatSession(id, format = "md") {
+      if (!id) return;
+      try {
+        const r = await fetch(`/api/agy/chat/sessions/export?id=${encodeURIComponent(id)}&format=${encodeURIComponent(format)}`);
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          return showToast(d.error || "Gagal export sesi", true);
+        }
+        const blob = await r.blob();
+        const cd = r.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/i);
+        const fname = m ? m[1] : `session-${id.slice(0, 8)}.${format === "json" ? "json" : "md"}`;
+        const url = URL.createObjectURL(blob);
+        triggerFileDownload(url, fname);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`Exported: ${fname}`);
+      } catch (e) {
+        showToast("Gagal export sesi", true);
+      }
+    }
+
+    async function exportAllChatSessions() {
+      try {
+        const r = await fetch("/api/agy/chat/sessions/export-all");
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          return showToast(d.error || "Gagal export semua sesi", true);
+        }
+        const blob = await r.blob();
+        const cd = r.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/i);
+        const fname = m ? m[1] : `agy-web-sessions-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        const url = URL.createObjectURL(blob);
+        triggerFileDownload(url, fname);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`Exported: ${fname}`);
+      } catch (e) {
+        showToast("Gagal export semua sesi", true);
+      }
+    }
+
     let SKILL_FILTER = "all";
     function setSkillFilter(f) {
       SKILL_FILTER = ["all", "custom", "builtin"].includes(f) ? f : "all";
@@ -8912,6 +9070,7 @@
             <div class="text-[10px] mono truncate opacity-75" style="color:var(--md-subtext)">${esc(s.path)}</div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="exportSkillItem(${idx})" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-[11px]" title="Export SKILL.md">Export</button>
             <button type="button" onclick="viewSkillDetail(${idx})" class="m3-btn m3-btn-tonal px-2.5 py-1.5 text-[11px]">${s.editable ? "Edit" : "Lihat"}</button>
             ${s.editable ? `<button type="button" onclick="removeCustomSkill('${esc(s.slug || s.name)}')" class="m3-btn m3-btn-err px-2.5 py-1.5 text-[11px]">✕</button>` : ""}
           </div>
