@@ -3848,8 +3848,13 @@
     function syncUrlConvId(id) {
       try {
         const u = new URL(location.href);
-        if (id) u.searchParams.set("c", id);
-        else u.searchParams.delete("c");
+        if (id) {
+          u.searchParams.set("c", id);
+          try { localStorage.setItem("agy_last_conv_v1", String(id)); } catch (_) {}
+        } else {
+          u.searchParams.delete("c");
+          try { localStorage.removeItem("agy_last_conv_v1"); } catch (_) {}
+        }
         history.replaceState(null, "", u.pathname + u.search + u.hash);
       } catch (e) {}
     }
@@ -3892,7 +3897,10 @@
           OVERVIEW_POLL_TIMER = setInterval(() => {
             if (!document.hidden) loadOverview().catch(() => {});
           }, 15000);
-          const urlConv = new URLSearchParams(location.search).get("c");
+          let urlConv = new URLSearchParams(location.search).get("c");
+          if (!urlConv) {
+            try { urlConv = localStorage.getItem("agy_last_conv_v1") || ""; } catch (_) {}
+          }
           if (urlConv && CHAT_STATE.convId !== urlConv) {
             await openChatSession(urlConv, { silentMissing: true }).catch(() => {});
           }
