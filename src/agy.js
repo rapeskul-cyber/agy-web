@@ -165,9 +165,13 @@ function getVaultStatus(cfg) {
 function loadChatSessions(cfg) {
   try {
     const d = JSON.parse(fs.readFileSync(cfg.sessionsPath, "utf8"));
-    return Array.isArray(d.sessions) ? d : { sessions: [] };
+    return {
+      ...d,
+      sessions: Array.isArray(d.sessions) ? d.sessions : [],
+      folders: Array.isArray(d.folders) ? d.folders : []
+    };
   } catch (e) {
-    return { sessions: [] };
+    return { sessions: [], folders: [] };
   }
 }
 

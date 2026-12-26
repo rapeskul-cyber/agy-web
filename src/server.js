@@ -1731,6 +1731,7 @@ function copyCode(btn) {
 
     if (url.pathname === "/api/agy/chat/sessions" && req.method === "GET") {
       const db = agy.loadChatSessions(cfg);
+      const folders = Array.isArray(db.folders) ? db.folders : [];
       const list = [...db.sessions]
         .sort((a, b) => {
           const pa = a.pinned ? 1 : 0;
@@ -1743,10 +1744,87 @@ function copyCode(btn) {
           title: ss.title,
           model: ss.model,
           pinned: Boolean(ss.pinned),
+          folderId: ss.folderId || "",
           updatedAt: ss.updatedAt,
           messageCount: (ss.messages || []).length
         }));
-      return sendJson(res, 200, { ok: true, sessions: list });
+      return sendJson(res, 200, { ok: true, sessions: list, folders });
+    }
+
+    if (url.pathname === "/api/agy/chat/folders/create" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const name = String(body.name || "").trim().slice(0, 60);
+      if (!name) return sendJson(res, 400, { ok: false, error: "Nama folder wajib diisi." });
+      const db = agy.loadChatSessions(cfg);
+      if (!Array.isArray(db.folders)) db.folders = [];
+      const now = new Date().toISOString();
+      const folder = {
+        id: `fld-${crypto.randomBytes(6).toString("hex")}`,
+        name,
+        createdAt: now,
+        updatedAt: now
+      };
+      db.folders.push(folder);
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, { ok: true, folder, folders: db.folders });
+    }
+
+    if (url.pathname === "/api/agy/chat/folders/rename" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const id = String(body.id || "").trim();
+      const name = String(body.name || "").trim().slice(0, 60);
+      if (!id || !name) return sendJson(res, 400, { ok: false, error: "ID dan nama folder wajib diisi." });
+      const db = agy.loadChatSessions(cfg);
+      if (!Array.isArray(db.folders)) db.folders = [];
+      const folder = db.folders.find(f => f.id === id);
+      if (!folder) return sendJson(res, 404, { ok: false, error: "Folder tidak ditemukan." });
+      folder.name = name;
+      folder.updatedAt = new Date().toISOString();
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, { ok: true, folder, folders: db.folders });
+    }
+
+    if (url.pathname === "/api/agy/chat/folders/delete" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const id = String(body.id || "").trim();
+      const deleteSessions = Boolean(body.deleteSessions);
+      if (!id) return sendJson(res, 400, { ok: false, error: "ID folder wajib diisi." });
+      const db = agy.loadChatSessions(cfg);
+      if (!Array.isArray(db.folders)) db.folders = [];
+      const idx = db.folders.findIndex(f => f.id === id);
+      if (idx === -1) return sendJson(res, 404, { ok: false, error: "Folder tidak ditemukan." });
+      db.folders.splice(idx, 1);
+      let removedSessions = 0;
+      if (deleteSessions) {
+        const before = db.sessions.length;
+        db.sessions = db.sessions.filter(s => s.folderId !== id);
+        removedSessions = before - db.sessions.length;
+      } else {
+        for (const s of db.sessions) {
+          if (s.folderId === id) delete s.folderId;
+        }
+      }
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, { ok: true, folders: db.folders, removedSessions });
+    }
+
+    if (url.pathname === "/api/agy/chat/sessions/move" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const id = String(body.id || "").trim();
+      const folderId = String(body.folderId || "").trim();
+      if (!id) return sendJson(res, 400, { ok: false, error: "ID sesi wajib diisi." });
+      const db = agy.loadChatSessions(cfg);
+      const sess = db.sessions.find(x => x.id === id);
+      if (!sess) return sendJson(res, 404, { ok: false, error: "Sesi tidak ditemukan." });
+      if (folderId) {
+        const exists = (db.folders || []).some(f => f.id === folderId);
+        if (!exists) return sendJson(res, 404, { ok: false, error: "Folder tujuan tidak ditemukan." });
+        sess.folderId = folderId;
+      } else {
+        delete sess.folderId;
+      }
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, { ok: true, folderId: sess.folderId || "", sessionId: sess.id });
     }
 
     if (url.pathname === "/api/agy/chat/sessions/search" && req.method === "POST") {
@@ -2517,7 +2595,7 @@ function copyCode(btn) {
     }
 
     if (url.pathname === "/api/agy/chat/stream" && req.method === "POST") {
-      const { message, model, conversationId, attachments, agentMode, addDirs, isBtw } = await readJsonBody(req);
+      const { message, model, conversationId, attachments, agentMode, addDirs, isBtw, folderId } = await readJsonBody(req);
       const attList = Array.isArray(attachments) ? attachments.filter(a => a && a.path) : [];
       if ((!message || !String(message).trim()) && attList.length === 0) {
         return sendJson(res, 400, { ok: false, error: "Pesan atau file tidak boleh kosong." });
@@ -2536,6 +2614,8 @@ function copyCode(btn) {
 
       const webSettings = settings.loadSettings(cfg);
       const dbCheck = agy.loadChatSessions(cfg);
+      const rawFolderId = String(folderId || "").trim();
+      const validFolderId = (rawFolderId && (dbCheck.folders || []).some(f => f.id === rawFolderId)) ? rawFolderId : "";
       let activeSess = rawConvId ? dbCheck.sessions.find(x => x.id === rawConvId) : null;
       let isSyntheticId = rawConvId.startsWith("fork-") || rawConvId.startsWith("cmp-") || rawConvId.startsWith("imp-") || Boolean(activeSess && activeSess.needsReseed);
       let cliConvId = (rawConvId && !isSyntheticId && !isBtw) ? rawConvId : "";
@@ -2741,6 +2821,7 @@ function copyCode(btn) {
             id: currentSessId,
             title: baseText.slice(0, 48) || "Sesi Chat",
             model: chosenModel,
+            ...(validFolderId ? { folderId: validFolderId } : {}),
             createdAt: nowInit,
             updatedAt: nowInit,
             usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },
@@ -2853,6 +2934,7 @@ function copyCode(btn) {
             id: lookupId,
             title: baseText.slice(0, 48) || "Sesi Chat",
             model: chosenModel,
+            ...(validFolderId ? { folderId: validFolderId } : {}),
             createdAt: nowFin,
             updatedAt: nowFin,
             usageTotals: { input: 0, output: 0, thinking: 0, cache: 0, total: 0 },

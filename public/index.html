@@ -978,16 +978,21 @@
             <span class="text-xs md:text-[11px] font-semibold tracking-wide" style="color:var(--md-subtext)">Semua</span>
             <div class="flex items-center gap-1">
               <button type="button" onclick="openImportModal(); if(window.innerWidth<768) toggleSidebar(false);"
-                class="h-6 px-2 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
+                class="h-6 px-1.5 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
                 style="color:var(--md-primary)" title="Import sesi dari CLI / IDE / harness lain">
                 <i data-lucide="download" class="w-3 h-3"></i>
                 <span>Import</span>
               </button>
               <button type="button" onclick="exportAllChatSessions();"
-                class="h-6 px-2 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
+                class="h-6 px-1.5 rounded-lg text-[10.5px] font-medium m3-hover transition flex items-center gap-1"
                 style="color:var(--md-subtext)" title="Export semua sesi chat (JSON)">
                 <i data-lucide="upload" class="w-3 h-3"></i>
                 <span>Export</span>
+              </button>
+              <button type="button" onclick="openFolderModal('create');"
+                class="w-6 h-6 rounded-lg flex items-center justify-center m3-hover transition"
+                style="color:var(--md-text)" title="Buat Folder Baru">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
               </button>
               <button type="button" onclick="resetAgyChat(); if(window.innerWidth<768) toggleSidebar(false);"
                 class="w-6 h-6 rounded-lg flex items-center justify-center m3-hover transition"
@@ -2478,6 +2483,12 @@
         <i data-lucide="file-json" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
         <span>Export JSON (.json)</span>
       </button>
+      <button type="button" id="session-sheet-move"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="folder-input" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Pindahkan ke folder</span>
+      </button>
       <button type="button" id="session-sheet-pin"
         class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
         style="color:var(--md-text)">
@@ -2518,6 +2529,80 @@
           class="px-4 py-2 rounded-full text-[13px] font-semibold transition"
           style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">Ganti nama</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Create / Rename Folder Modal -->
+  <div id="folder-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+    style="background:rgba(0,0,0,0.52)" onclick="if(event.target===this) closeFolderModal()">
+    <div class="w-full max-w-sm rounded-[24px] p-5 space-y-4 shadow-2xl"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <h3 id="folder-modal-title" class="text-[16px] font-semibold leading-snug">Buat folder baru</h3>
+      <input id="folder-modal-input" type="text" maxlength="60"
+        class="w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none"
+        style="background:var(--md-surf-low);border:1.5px solid var(--md-primary);color:var(--md-text)"
+        placeholder="Misal: Kerja, Proyek APK, Riset..."
+        onkeydown="if(event.key==='Enter'){event.preventDefault();confirmFolderModal();}else if(event.key==='Escape'){closeFolderModal();}" />
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onclick="closeFolderModal()"
+          class="px-4 py-2 rounded-full text-[13px] font-medium m3-hover transition"
+          style="color:var(--md-primary)">Batal</button>
+        <button type="button" id="folder-modal-submit" onclick="confirmFolderModal()"
+          class="px-4 py-2 rounded-full text-[13px] font-semibold transition"
+          style="background:var(--md-btn-pri);color:var(--md-on-btn-pri)">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folder Action Sheet -->
+  <div id="folder-action-sheet" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
+    style="background:rgba(0,0,0,0.52)" onclick="if(event.target===this) closeFolderActionSheet()">
+    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[24px] px-3 pt-2.5 pb-5 sm:p-3 shadow-2xl space-y-1"
+      style="background:var(--md-surf-low);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="w-9 h-1 rounded-full mx-auto mb-2 sm:hidden" style="background:var(--md-outline)"></div>
+      <div id="folder-sheet-title" class="px-3 pb-2 text-[12px] font-semibold truncate border-b mb-1"
+        style="color:var(--md-subtext);border-color:var(--md-outline)">Folder</div>
+      <button type="button" id="folder-sheet-new-chat"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="message-square-plus" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-primary)"></i>
+        <span>Chat baru di folder ini</span>
+      </button>
+      <button type="button" id="folder-sheet-rename"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-text)">
+        <i data-lucide="pencil" class="w-4.5 h-4.5 shrink-0" style="color:var(--md-subtext)"></i>
+        <span>Ganti nama folder</span>
+      </button>
+      <button type="button" id="folder-sheet-delete"
+        class="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-[14px] font-medium m3-hover transition text-left"
+        style="color:var(--md-err-text)">
+        <i data-lucide="trash-2" class="w-4.5 h-4.5 shrink-0"></i>
+        <span>Hapus folder</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Move Session to Folder Modal -->
+  <div id="session-move-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
+    style="background:rgba(0,0,0,0.52)" onclick="if(event.target===this) closeSessionMoveModal()">
+    <div class="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[24px] p-4 shadow-2xl space-y-3"
+      style="background:var(--md-surf);border:1px solid var(--md-outline);color:var(--md-text)">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="text-[15px] font-semibold">Pindahkan ke folder</h3>
+          <p id="session-move-subtitle" class="text-[11px] truncate" style="color:var(--md-subtext)">Percakapan</p>
+        </div>
+        <button type="button" onclick="closeSessionMoveModal()" class="w-7 h-7 rounded-full flex items-center justify-center m3-hover"
+          style="color:var(--md-subtext)" title="Tutup">✕</button>
+      </div>
+      <div id="session-move-list" class="max-h-64 overflow-y-auto space-y-1 pr-0.5"></div>
+      <button type="button" onclick="openFolderModal('create', '', SESSION_MOVE_TARGET_ID)"
+        class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[13px] font-medium m3-hover transition"
+        style="color:var(--md-primary);border:1px dashed var(--md-outline)">
+        <i data-lucide="folder-plus" class="w-4 h-4"></i>
+        <span>Buat folder baru &amp; pindahkan</span>
+      </button>
     </div>
   </div>
 
@@ -3659,6 +3744,16 @@
     const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
     let OVERVIEW = null;
     let SESSIONS_CACHE = [];
+    let FOLDERS_CACHE = [];
+    let FOLDER_OPEN_MAP = (function () {
+      try {
+        const raw = localStorage.getItem("agy_folder_open_v1");
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      } catch { return {}; }
+    })();
+    let FOLDER_MODAL_STATE = { mode: "create", id: "", moveSessionId: "" };
+    let SESSION_MOVE_TARGET_ID = "";
     let SERVER_BOOT_ID = "";
 
     function checkBootId(newBootId) {
@@ -3680,6 +3775,7 @@
 
     const CHAT_STATE = {
       convId: "",
+      pendingFolderId: "",
       activeRunId: "",
       messages: [],
       pendingFiles: [],
@@ -5504,6 +5600,7 @@
       const sheet = document.getElementById("session-action-sheet");
       const titleEl = document.getElementById("session-sheet-title");
       const pinLbl = document.getElementById("session-sheet-pin-label");
+      const moveBtn = document.getElementById("session-sheet-move");
       const pinBtn = document.getElementById("session-sheet-pin");
       const shareBtn = document.getElementById("session-sheet-share");
       const exportMdBtn = document.getElementById("session-sheet-export-md");
@@ -5512,6 +5609,12 @@
       const delBtn = document.getElementById("session-sheet-delete");
       if (!sheet) return;
       if (titleEl) titleEl.textContent = s.title || "Percakapan";
+      if (moveBtn) {
+        moveBtn.onclick = () => {
+          closeSessionActionSheet();
+          openSessionMoveModal(s.id);
+        };
+      }
       if (pinLbl) pinLbl.textContent = s.pinned ? "Lepas sematan" : "Sematkan";
       if (pinBtn) {
         const ico = pinBtn.querySelector("svg,i");
@@ -5638,42 +5741,297 @@
       }
     }
 
+    function saveFolderOpenMap() {
+      try { localStorage.setItem("agy_folder_open_v1", JSON.stringify(FOLDER_OPEN_MAP)); } catch {}
+    }
+
+    function toggleFolderOpen(id) {
+      FOLDER_OPEN_MAP[id] = !FOLDER_OPEN_MAP[id];
+      saveFolderOpenMap();
+      renderSessionsSidebar();
+    }
+
+    function openFolderModal(mode = "create", id = "", moveSessionId = "") {
+      closeSessionMoveModal();
+      FOLDER_MODAL_STATE = { mode, id, moveSessionId };
+      const modal = document.getElementById("folder-modal");
+      const titleEl = document.getElementById("folder-modal-title");
+      const submitEl = document.getElementById("folder-modal-submit");
+      const inp = document.getElementById("folder-modal-input");
+      if (!modal || !inp) return;
+      const existing = mode === "rename" ? FOLDERS_CACHE.find(f => f.id === id) : null;
+      if (titleEl) titleEl.textContent = mode === "rename" ? "Ganti nama folder" : "Buat folder baru";
+      if (submitEl) submitEl.textContent = mode === "rename" ? "Ganti nama" : "Buat folder";
+      inp.value = existing ? existing.name : "";
+      modal.classList.remove("hidden");
+      setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    }
+
+    function closeFolderModal() {
+      const modal = document.getElementById("folder-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    async function confirmFolderModal() {
+      const { mode, id, moveSessionId } = FOLDER_MODAL_STATE;
+      const inp = document.getElementById("folder-modal-input");
+      const name = (inp?.value || "").trim();
+      if (!name) return;
+      closeFolderModal();
+      if (mode === "rename" && id) {
+        const r = await fetch("/api/agy/chat/folders/rename", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, name })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) return showToast(d.error || "Gagal mengganti nama folder", true);
+        showToast("Nama folder diperbarui");
+        await loadChatSessionsList();
+        return;
+      }
+      const r = await fetch("/api/agy/chat/folders/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) return showToast(d.error || "Gagal membuat folder", true);
+      if (d.folder && d.folder.id) {
+        FOLDER_OPEN_MAP[d.folder.id] = true;
+        saveFolderOpenMap();
+        if (moveSessionId) {
+          await moveSessionToFolder(moveSessionId, d.folder.id, true);
+        }
+      }
+      showToast(`Folder "${name}" dibuat`);
+      await loadChatSessionsList();
+    }
+
+    function openFolderActionSheet(id) {
+      const f = FOLDERS_CACHE.find(x => x.id === id);
+      if (!f) return;
+      const sheet = document.getElementById("folder-action-sheet");
+      const titleEl = document.getElementById("folder-sheet-title");
+      const newChatBtn = document.getElementById("folder-sheet-new-chat");
+      const renameBtn = document.getElementById("folder-sheet-rename");
+      const delBtn = document.getElementById("folder-sheet-delete");
+      if (!sheet) return;
+      if (titleEl) titleEl.textContent = f.name;
+      if (newChatBtn) {
+        newChatBtn.onclick = () => {
+          closeFolderActionSheet();
+          startNewChatInFolder(f.id);
+        };
+      }
+      if (renameBtn) {
+        renameBtn.onclick = () => {
+          closeFolderActionSheet();
+          openFolderModal("rename", f.id);
+        };
+      }
+      if (delBtn) {
+        delBtn.onclick = () => {
+          closeFolderActionSheet();
+          deleteChatFolder(f.id);
+        };
+      }
+      sheet.classList.remove("hidden");
+      if (window.lucide) lucide.createIcons({ nodes: [sheet] });
+    }
+
+    function closeFolderActionSheet() {
+      const sheet = document.getElementById("folder-action-sheet");
+      if (sheet) sheet.classList.add("hidden");
+    }
+
+    async function deleteChatFolder(id) {
+      const f = FOLDERS_CACHE.find(x => x.id === id);
+      const count = SESSIONS_CACHE.filter(s => s.folderId === id).length;
+      const desc = count > 0
+        ? `Folder "${f?.name || ""}" akan dihapus. ${count} obrolan di dalamnya tetap aman dan dipindahkan ke daftar Utama.`
+        : `Folder "${f?.name || ""}" akan dihapus.`;
+      if (!await m3Confirm("Hapus Folder", desc, "Hapus", true)) return;
+      const r = await fetch("/api/agy/chat/folders/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, deleteSessions: false })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) return showToast(d.error || "Gagal menghapus folder", true);
+      if (CHAT_STATE.pendingFolderId === id) {
+        CHAT_STATE.pendingFolderId = "";
+        if (!CHAT_STATE.convId) document.getElementById("footer-session-badge").textContent = "Sesi Baru";
+      }
+      delete FOLDER_OPEN_MAP[id];
+      saveFolderOpenMap();
+      showToast("Folder dihapus");
+      await loadChatSessionsList();
+    }
+
+    async function startNewChatInFolder(folderId) {
+      const f = FOLDERS_CACHE.find(x => x.id === folderId);
+      if (!f) return;
+      FOLDER_OPEN_MAP[folderId] = true;
+      saveFolderOpenMap();
+      await resetAgyChat(false, folderId);
+      if (window.innerWidth < 768) toggleSidebar(false);
+    }
+
+    function openSessionMoveModal(sessionId) {
+      const s = SESSIONS_CACHE.find(x => x.id === sessionId);
+      if (!s) return;
+      SESSION_MOVE_TARGET_ID = sessionId;
+      const modal = document.getElementById("session-move-modal");
+      const subEl = document.getElementById("session-move-subtitle");
+      const listEl = document.getElementById("session-move-list");
+      if (!modal || !listEl) return;
+      if (subEl) subEl.textContent = s.title || "Percakapan";
+      const cur = s.folderId || "";
+      const rowBtn = (targetId, label, countText, isActive) => `
+        <button type="button" onclick="moveSessionToFolder('${esc(sessionId)}','${esc(targetId)}')"
+          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium m3-hover transition text-left"
+          style="background:${isActive ? "var(--md-pri-cont)" : "transparent"};color:${isActive ? "var(--md-on-pri-cont)" : "var(--md-text)"}">
+          <span class="shrink-0" style="color:${isActive ? "var(--md-primary)" : "var(--md-subtext)"}">${targetId ? UI_SVG.folder : "○"}</span>
+          <span class="flex-1 truncate">${esc(label)}</span>
+          ${countText ? `<span class="text-[11px] shrink-0" style="color:var(--md-subtext)">${esc(countText)}</span>` : ""}
+          ${isActive ? `<span class="text-[11px] font-semibold shrink-0" style="color:var(--md-primary)">✓</span>` : ""}
+        </button>`;
+      listEl.innerHTML = [
+        rowBtn("", "Tanpa folder (Utama)", "", !cur),
+        ...FOLDERS_CACHE.map(f => {
+          const cnt = SESSIONS_CACHE.filter(x => x.folderId === f.id).length;
+          return rowBtn(f.id, f.name, String(cnt), cur === f.id);
+        })
+      ].join("");
+      modal.classList.remove("hidden");
+      if (window.lucide) lucide.createIcons({ nodes: [modal] });
+    }
+
+    function closeSessionMoveModal() {
+      const modal = document.getElementById("session-move-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    async function moveSessionToFolder(sessionId, folderId, silent = false) {
+      closeSessionMoveModal();
+      const r = await fetch("/api/agy/chat/sessions/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: sessionId, folderId: folderId || "" })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) return showToast(d.error || "Gagal memindahkan sesi", true);
+      if (folderId) {
+        FOLDER_OPEN_MAP[folderId] = true;
+        saveFolderOpenMap();
+      }
+      if (!silent) {
+        const f = FOLDERS_CACHE.find(x => x.id === folderId);
+        showToast(f ? `Dipindahkan ke "${f.name}"` : "Dipindahkan ke daftar Utama");
+        await loadChatSessionsList();
+      }
+    }
+
+    function renderSessionRow(s, indented = false) {
+      const active = s.id === CHAT_STATE.convId;
+      return `
+        <div class="group flex items-center gap-2 ${indented ? "pl-5 pr-2.5 md:pl-4 md:pr-2" : "px-3 md:px-2.5"} py-2.5 md:py-2 rounded-xl transition cursor-pointer active:opacity-75"
+          style="background:${active ? "var(--md-pri-cont)" : "transparent"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}"
+          onclick="onSessionRowClick('${esc(s.id)}')"
+          oncontextmenu="event.preventDefault(); openSessionActionSheet('${esc(s.id)}')"
+          ontouchstart="onSessionTouchStart(event,'${esc(s.id)}')"
+          ontouchmove="onSessionTouchMove(event)"
+          ontouchend="onSessionTouchEnd()"
+          ontouchcancel="onSessionTouchEnd()">
+          <span class="flex-1 truncate text-[13.5px] md:text-[12px] font-medium flex items-center gap-2 md:gap-1.5" title="${esc(s.title)}">${s.pinned ? `<span style="color:var(--md-primary)">${UI_SVG.pin}</span>` : ""}<span class="truncate">${esc(s.title)}</span></span>
+          <button type="button" onclick="event.stopPropagation(); openSessionActionSheet('${esc(s.id)}')"
+            class="hidden md:flex w-6 h-6 rounded-full items-center justify-center opacity-0 group-hover:opacity-100 m3-hover-strong transition shrink-0"
+            style="color:var(--md-subtext)" title="Aksi percakapan">⋮</button>
+        </div>`;
+    }
+
     function renderSessionsSidebar() {
       const box = document.getElementById("sidebar-sessions");
       const q = (document.getElementById("session-search").value || "").trim().toLowerCase();
       const filtered = SESSIONS_CACHE.filter(s => !q || String(s.title || "").toLowerCase().includes(q));
-      if (filtered.length === 0) {
+      const hasFolders = FOLDERS_CACHE.length > 0;
+      if (filtered.length === 0 && (!hasFolders || q)) {
         box.innerHTML = `<div class="px-2 py-6 text-center text-[11px]" style="color:var(--md-subtext)">${q ? "Tidak ada chat yang cocok." : "Belum ada riwayat chat."}</div>`;
         return;
       }
+
+      const folderIds = new Set(FOLDERS_CACHE.map(f => f.id));
+      const parts = [];
+
+      // 1. Pinned sessions always at top
+      const pinned = filtered.filter(s => s.pinned);
+      if (pinned.length > 0) {
+        parts.push(`
+          <div class="space-y-0.5">
+            <div class="px-3 md:px-2.5 pt-2 md:pt-1.5 pb-1 text-[11px] md:text-[10px] font-semibold tracking-wide md:uppercase" style="color:var(--md-subtext)">Disematkan</div>
+            ${pinned.map(s => renderSessionRow(s)).join("")}
+          </div>`);
+      }
+
+      // 2. Folders section
+      if (hasFolders) {
+        const folderBlocks = FOLDERS_CACHE.map(f => {
+          const items = filtered.filter(s => s.folderId === f.id);
+          if (q && items.length === 0 && !String(f.name || "").toLowerCase().includes(q)) return "";
+          const isOpen = q ? items.length > 0 : Boolean(FOLDER_OPEN_MAP[f.id]);
+          const chev = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0 transition-transform" style="transform:rotate(${isOpen ? "90deg" : "0deg"});color:var(--md-subtext)"><path d="m9 18 6-6-6-6"/></svg>`;
+          const isPending = !CHAT_STATE.convId && CHAT_STATE.pendingFolderId === f.id;
+          return `
+            <div class="space-y-0.5">
+              <div class="group flex items-center gap-1.5 px-2.5 md:px-2 py-2 md:py-1.5 rounded-xl cursor-pointer m3-hover transition"
+                style="background:${isPending ? "var(--md-pri-cont)" : "transparent"};color:var(--md-text)"
+                onclick="toggleFolderOpen('${esc(f.id)}')"
+                oncontextmenu="event.preventDefault(); openFolderActionSheet('${esc(f.id)}')">
+                ${chev}
+                <span class="shrink-0" style="color:${isPending ? "var(--md-primary)" : "var(--md-subtext)"}">${UI_SVG.folder}</span>
+                <span class="flex-1 truncate text-[13px] md:text-[12px] font-semibold" title="${esc(f.name)}">${esc(f.name)}</span>
+                <span class="text-[10.5px] px-1.5 py-0.5 rounded-full shrink-0" style="background:var(--md-surf-high);color:var(--md-subtext)">${items.length}</span>
+                <button type="button" onclick="event.stopPropagation(); startNewChatInFolder('${esc(f.id)}')"
+                  class="w-6 h-6 rounded-full flex items-center justify-center m3-hover-strong transition shrink-0"
+                  style="color:var(--md-primary)" title="Chat baru di folder ini">+</button>
+                <button type="button" onclick="event.stopPropagation(); openFolderActionSheet('${esc(f.id)}')"
+                  class="w-6 h-6 rounded-full flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 m3-hover-strong transition shrink-0"
+                  style="color:var(--md-subtext)" title="Aksi folder">⋮</button>
+              </div>
+              ${isOpen ? (items.length > 0
+                ? `<div class="space-y-0.5">${items.map(s => renderSessionRow(s, true)).join("")}</div>`
+                : `<div class="pl-8 pr-2 py-1.5 text-[11px]" style="color:var(--md-subtext)">Folder kosong · klik + untuk mulai</div>`) : ""}
+            </div>`;
+        }).filter(Boolean).join("");
+        if (folderBlocks) {
+          parts.push(`
+            <div class="space-y-0.5">
+              <div class="px-3 md:px-2.5 pt-2 md:pt-1.5 pb-1 text-[11px] md:text-[10px] font-semibold tracking-wide md:uppercase" style="color:var(--md-subtext)">Folder</div>
+              ${folderBlocks}
+            </div>`);
+        }
+      }
+
+      // 3. Uncategorized non-pinned sessions grouped by date
+      const uncategorized = filtered.filter(s => !s.pinned && (!s.folderId || !folderIds.has(s.folderId)));
       const groups = {};
-      for (const s of filtered) {
-        const g = s.pinned ? "Disematkan" : dateGroupLabel(s.updatedAt);
+      for (const s of uncategorized) {
+        const g = dateGroupLabel(s.updatedAt);
         if (!groups[g]) groups[g] = [];
         groups[g].push(s);
       }
-      box.innerHTML = Object.entries(groups).map(([label, items]) => `
-        <div class="space-y-0.5">
-          <div class="px-3 md:px-2.5 pt-2 md:pt-1.5 pb-1 text-[11px] md:text-[10px] font-semibold tracking-wide md:uppercase" style="color:var(--md-subtext)">${esc(label)}</div>
-          ${items.map(s => {
-            const active = s.id === CHAT_STATE.convId;
-            return `
-              <div class="group flex items-center gap-2 px-3 md:px-2.5 py-2.5 md:py-2 rounded-xl transition cursor-pointer active:opacity-75"
-                style="background:${active ? "var(--md-pri-cont)" : "transparent"};color:${active ? "var(--md-on-pri-cont)" : "var(--md-text)"}"
-                onclick="onSessionRowClick('${esc(s.id)}')"
-                oncontextmenu="event.preventDefault(); openSessionActionSheet('${esc(s.id)}')"
-                ontouchstart="onSessionTouchStart(event,'${esc(s.id)}')"
-                ontouchmove="onSessionTouchMove(event)"
-                ontouchend="onSessionTouchEnd()"
-                ontouchcancel="onSessionTouchEnd()">
-                <span class="flex-1 truncate text-[13.5px] md:text-[12px] font-medium flex items-center gap-2 md:gap-1.5" title="${esc(s.title)}">${s.pinned ? `<span style="color:var(--md-primary)">${UI_SVG.pin}</span>` : ""}<span class="truncate">${esc(s.title)}</span></span>
-                <button type="button" onclick="event.stopPropagation(); openSessionActionSheet('${esc(s.id)}')"
-                  class="hidden md:flex w-6 h-6 rounded-full items-center justify-center opacity-0 group-hover:opacity-100 m3-hover-strong transition shrink-0"
-                  style="color:var(--md-subtext)" title="Aksi percakapan">⋮</button>
-              </div>`;
-          }).join("")}
-        </div>
-      `).join("");
+      for (const [label, items] of Object.entries(groups)) {
+        parts.push(`
+          <div class="space-y-0.5">
+            <div class="px-3 md:px-2.5 pt-2 md:pt-1.5 pb-1 text-[11px] md:text-[10px] font-semibold tracking-wide md:uppercase" style="color:var(--md-subtext)">${esc(label)}</div>
+            ${items.map(s => renderSessionRow(s)).join("")}
+          </div>`);
+      }
+
+      box.innerHTML = parts.length > 0
+        ? parts.join("")
+        : `<div class="px-2 py-6 text-center text-[11px]" style="color:var(--md-subtext)">${q ? "Tidak ada chat yang cocok." : "Belum ada riwayat chat."}</div>`;
     }
 
     async function togglePinSession(id, pinned) {
@@ -5693,6 +6051,7 @@
         const r = await fetch("/api/agy/chat/sessions");
         const d = await r.json();
         SESSIONS_CACHE = d.sessions || [];
+        FOLDERS_CACHE = d.folders || [];
         renderSessionsSidebar();
       } catch (e) {
         document.getElementById("sidebar-sessions").innerHTML = `<div class="px-2 py-4 text-center text-[11px]" style="color:var(--md-err-text)">Gagal memuat sesi.</div>`;
@@ -5907,6 +6266,7 @@
       }
       CHAT_STATE.showAllMsgs = false;
       CHAT_STATE.convId = d.session.id;
+      CHAT_STATE.pendingFolderId = "";
       restoreChatDraft(CHAT_STATE.convId);
       syncUrlConvId(CHAT_STATE.convId);
       CHAT_STATE.messages = d.session.messages || [];
@@ -5966,7 +6326,7 @@
       }
     }
 
-    async function resetAgyChat(skipConfirm = false) {
+    async function resetAgyChat(skipConfirm = false, targetFolderId = "") {
       if (!skipConfirm && WEB_SETTINGS?.confirmChatActions && (CHAT_STATE.messages.length > 0 || CHAT_STATE.abortCtrl)) {
         if (!await m3Confirm("Mulai Obrolan Baru?", "Percakapan saat ini tetap tersimpan di sidebar.", "Chat Baru", false)) return;
       }
@@ -5978,13 +6338,15 @@
       document.getElementById("chat-status").textContent = "Siap";
       CHAT_STATE.showAllMsgs = false;
       CHAT_STATE.convId = "";
+      CHAT_STATE.pendingFolderId = targetFolderId || "";
       CHAT_STATE.activeRunId = "";
       restoreChatDraft("");
       syncUrlConvId("");
       CHAT_STATE.messages = [];
       CHAT_STATE.pendingFiles = [];
       renderPendingFiles();
-      document.getElementById("footer-session-badge").textContent = "Sesi Baru";
+      const targetFolder = targetFolderId ? FOLDERS_CACHE.find(f => f.id === targetFolderId) : null;
+      document.getElementById("footer-session-badge").textContent = targetFolder ? `Folder: ${targetFolder.name} · Sesi Baru` : "Sesi Baru";
       renderChatMessages();
       renderSessionsSidebar();
       renderQueueStrip();
@@ -7865,6 +8227,7 @@
             message: effectiveMsg,
             model: SELECTED_MODEL,
             conversationId: CHAT_STATE.convId,
+            folderId: CHAT_STATE.convId ? "" : (CHAT_STATE.pendingFolderId || ""),
             attachments: uploaded,
             agentMode: overrideMode,
             addDirs: CHAT_STATE.addDirs,
