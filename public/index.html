@@ -2349,6 +2349,12 @@
         <div id="import-search-row" class="flex items-center gap-2">
           <input id="import-search" type="text" oninput="renderImportList()" placeholder="Cari judul, workspace, atau ID sesi..."
             class="m3-input flex-1 px-3 py-2 text-xs" />
+          <label class="m3-btn m3-btn-pri px-3 py-2 text-xs shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+            title="Import 1 atau banyak file JSON hasil Export AGY Web">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span>Import JSON</span>
+            <input type="file" accept=".json,application/json" multiple class="hidden" onchange="importChatSessionsFromFiles(this)" />
+          </label>
           <button onclick="loadImportDiscover()" class="m3-btn m3-btn-tonal px-3 py-2 text-xs shrink-0">Segarkan</button>
         </div>
         <div id="import-bulk-bar" class="hidden flex items-center justify-between gap-2 flex-wrap px-2.5 py-1.5 rounded-xl text-[11px]"
@@ -8386,10 +8392,93 @@
       }
     }
 
-    function onImportFilePicked(inputEl) {
+    async function importChatSessionsFromFiles(inputEl) {
+      const files = Array.from(inputEl.files || []);
+      inputEl.value = "";
+      if (!files.length) return;
+      let totalImported = 0;
+      let totalSkipped = 0;
+      let lastSingleId = "";
+      for (const f of files) {
+        if (f.size > 24 * 1024 * 1024) {
+          showToast(`File ${f.name} melebihi batas 24 MB`, true);
+          continue;
+        }
+        try {
+          const text = await f.text();
+          const parsed = JSON.parse(text);
+          const r = await fetch("/api/agy/chat/sessions/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(parsed)
+          });
+          const d = await r.json();
+          if (!r.ok || !d.ok) {
+            showToast(`${f.name}: ${d.error || "Gagal import"}`, true);
+            continue;
+          }
+          totalImported += Number(d.importedCount || 0);
+          totalSkipped += Number(d.skippedCount || 0);
+          if (d.importedCount === 1 && Array.isArray(d.sessions) && d.sessions[0]?.id) {
+            lastSingleId = d.sessions[0].id;
+          }
+        } catch (e) {
+          showToast(`${f.name}: JSON tidak valid`, true);
+        }
+      }
+      if (totalImported > 0) {
+        closeImportModal();
+        await loadChatSessionsList();
+        if (files.length === 1 && totalImported === 1 && lastSingleId) {
+          await openChatSession(lastSingleId);
+        }
+        showToast(`Berhasil import ${totalImported} sesi${totalSkipped ? ` (${totalSkipped} dilewati)` : ""}!`);
+      }
+    }
+
+    async function onImportFilePicked(inputEl) {
       const f = inputEl.files && inputEl.files[0];
       if (!f) return;
-      if (f.size > 4 * 1024 * 1024) { showToast("Ukuran file maksimal 4 MB", true); inputEl.value = ""; return; }
+      if (f.size > 24 * 1024 * 1024) { showToast("Ukuran file maksimal 24 MB", true); inputEl.value = ""; return; }
+      if (/\.json$/i.test(f.name)) {
+        try {
+          const text = await f.text();
+          const parsed = JSON.parse(text);
+          const isAgyExport = Boolean(
+            parsed && typeof parsed === "object" && (
+              parsed.format === "agy-web-session-export" ||
+              parsed.format === "agy-web-sessions-backup" ||
+              Array.isArray(parsed.sessions) ||
+              (parsed.session && Array.isArray(parsed.session.messages)) ||
+              (Array.isArray(parsed) && parsed.some(x => x && Array.isArray(x.messages)))
+            )
+          );
+          if (isAgyExport) {
+            inputEl.value = "";
+            const r = await fetch("/api/agy/chat/sessions/import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(parsed)
+            });
+            const d = await r.json();
+            if (!r.ok || !d.ok) return showToast(d.error || "Gagal import sesi JSON", true);
+            closeImportModal();
+            await loadChatSessionsList();
+            if (d.importedCount === 1 && d.sessions?.[0]?.id) {
+              await openChatSession(d.sessions[0].id);
+            }
+            return showToast(`Berhasil import ${d.importedCount} sesi!`);
+          }
+          const titleInp = document.getElementById("import-paste-title");
+          if (!titleInp.value.trim()) titleInp.value = f.name.replace(/\.[^.]+$/, "");
+          document.getElementById("import-paste-content").value = text;
+          inputEl.value = "";
+          return;
+        } catch (e) {
+          // fallback to plain text reader below
+        }
+      }
+      if (f.size > 4 * 1024 * 1024) { showToast("Ukuran file teks maksimal 4 MB", true); inputEl.value = ""; return; }
       const titleInp = document.getElementById("import-paste-title");
       if (!titleInp.value.trim()) titleInp.value = f.name.replace(/\.[^.]+$/, "");
       const reader = new FileReader();

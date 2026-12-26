@@ -1970,6 +1970,123 @@ function copyCode(btn) {
       return res.end(payload);
     }
 
+    if (url.pathname === "/api/agy/chat/sessions/import" && req.method === "POST") {
+      const body = await readJsonBody(req, 25 * 1024 * 1024);
+      if (!body || (typeof body !== "object" && !Array.isArray(body))) {
+        return sendJson(res, 400, { ok: false, error: "Payload JSON tidak valid." });
+      }
+      const mode = String(body.mode || "duplicate").toLowerCase() === "overwrite" ? "overwrite" : "duplicate";
+      let rawSessions = [];
+      if (Array.isArray(body)) {
+        rawSessions = body;
+      } else if (Array.isArray(body.sessions)) {
+        rawSessions = body.sessions;
+      } else if (body.session && typeof body.session === "object") {
+        rawSessions = [body.session];
+      } else if (body.payload && typeof body.payload === "object") {
+        if (Array.isArray(body.payload.sessions)) rawSessions = body.payload.sessions;
+        else if (body.payload.session && typeof body.payload.session === "object") rawSessions = [body.payload.session];
+        else if (Array.isArray(body.payload.messages)) rawSessions = [body.payload];
+      } else if (Array.isArray(body.messages)) {
+        rawSessions = [body];
+      }
+
+      if (!rawSessions.length) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: "Tidak ada sesi valid di file JSON. Pastikan hasil export AGY Web atau memiliki array messages."
+        });
+      }
+
+      const db = agy.loadChatSessions(cfg);
+      if (!Array.isArray(db.sessions)) db.sessions = [];
+      const existingById = new Map(db.sessions.map((s, idx) => [s.id, idx]));
+      const nowIso = new Date().toISOString();
+      const imported = [];
+      let skippedCount = 0;
+
+      for (const raw of rawSessions) {
+        if (!raw || typeof raw !== "object" || !Array.isArray(raw.messages)) {
+          skippedCount++;
+          continue;
+        }
+        const normalizedMsgs = [];
+        for (const m of raw.messages) {
+          if (!m || typeof m !== "object") continue;
+          const rawRole = String(m.role || m.sender || "user").toLowerCase();
+          const role = rawRole === "assistant" || rawRole === "model" || rawRole === "ai" || rawRole === "bot"
+            ? "assistant"
+            : "user";
+          const text = typeof m.text === "string"
+            ? m.text
+            : (typeof m.content === "string" ? m.content : "");
+          const msg = {
+            role,
+            text
+          };
+          if (m.ts || m.timestamp || m.createdAt) msg.ts = String(m.ts || m.timestamp || m.createdAt);
+          if (typeof m.thinking === "string" && m.thinking) msg.thinking = m.thinking;
+          if (typeof m.thinkingTokens === "number") msg.thinkingTokens = m.thinkingTokens;
+          if (Array.isArray(m.toolCalls) && m.toolCalls.length) msg.toolCalls = m.toolCalls;
+          if (Array.isArray(m.attachments) && m.attachments.length) msg.attachments = m.attachments;
+          if (m.meta && typeof m.meta === "object") msg.meta = m.meta;
+          if (m.isReviewNote) msg.isReviewNote = true;
+          normalizedMsgs.push(msg);
+        }
+
+        const rawId = typeof raw.id === "string" && /^[a-zA-Z0-9_-]{4,80}$/.test(raw.id.trim())
+          ? raw.id.trim()
+          : "";
+        let nextId = rawId || crypto.randomUUID();
+        let overwriteIdx = -1;
+        if (existingById.has(nextId)) {
+          if (mode === "overwrite") {
+            overwriteIdx = existingById.get(nextId);
+          } else {
+            nextId = crypto.randomUUID();
+          }
+        }
+
+        const cleanSess = {
+          id: nextId,
+          title: String(raw.title || `Imported (${nextId.slice(0, 8)})`).trim().slice(0, 120) || "Sesi Impor",
+          model: typeof raw.model === "string" ? raw.model.trim() : "",
+          pinned: Boolean(raw.pinned),
+          ...(raw.pinned && raw.pinnedAt ? { pinnedAt: String(raw.pinnedAt) } : {}),
+          createdAt: typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : nowIso,
+          updatedAt: typeof raw.updatedAt === "string" && raw.updatedAt ? raw.updatedAt : nowIso,
+          messages: normalizedMsgs
+        };
+
+        if (overwriteIdx >= 0) {
+          db.sessions[overwriteIdx] = cleanSess;
+        } else {
+          db.sessions.push(cleanSess);
+          existingById.set(cleanSess.id, db.sessions.length - 1);
+        }
+        imported.push({
+          id: cleanSess.id,
+          title: cleanSess.title,
+          model: cleanSess.model,
+          pinned: cleanSess.pinned,
+          updatedAt: cleanSess.updatedAt,
+          messageCount: cleanSess.messages.length
+        });
+      }
+
+      if (!imported.length) {
+        return sendJson(res, 400, { ok: false, error: "Tidak ada sesi valid yang berhasil diimpor." });
+      }
+
+      agy.saveChatSessions(cfg, db);
+      return sendJson(res, 200, {
+        ok: true,
+        importedCount: imported.length,
+        skippedCount,
+        sessions: imported
+      });
+    }
+
     if (url.pathname === "/api/agy/chat/sessions/rename" && req.method === "POST") {
       const { id, title } = await readJsonBody(req);
       if (!id || !title || !String(title).trim()) {
